@@ -1,9 +1,11 @@
 "use client";
 
+import { useCatStockLabel } from "@/components/categorias-provider";
+
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { fmtUsd } from "@/lib/format";
-import { STOCK_CATS, CAT_STOCK_LABEL, type StockCategoria } from "@/lib/analiticas";
+import { STOCK_CATS, type StockCategoria } from "@/lib/analiticas";
 
 /** Entrada/stock/salida, verde-índigo-rojo -- mismo criterio que
  * `FlujoCaja` (ingresos verde, egresos rojo): el color identifica la
@@ -36,6 +38,7 @@ export function InventarioFlow({
   /** Ítems dados de baja en el período (sin unidades registradas). */
   bajas: number;
 }) {
+  const catStockLabel = useCatStockLabel();
   const conMovimiento =
     STOCK_CATS.some((c) => entradas[c] > 0 || salidas[c] > 0) || bajas > 0;
 
@@ -90,13 +93,13 @@ export function InventarioFlow({
           <div key={c} className="flex flex-col items-center gap-2">
             <div
               className="flex items-end gap-2"
-              title={`${CAT_STOCK_LABEL[c]}: +${entradas[c]} u entraron, ${stock[c].unidades} u en stock (${fmtUsd(stock[c].valor)} a costo), −${salidas[c]} u salieron en el período`}
+              title={`${catStockLabel[c]}: +${entradas[c]} u entraron, ${stock[c].unidades} u en stock (${fmtUsd(stock[c].valor)} a costo), −${salidas[c]} u salieron en el período`}
             >
               <Barra v={entradas[c]} color={ETAPA_COLOR.entrada} label="Entra" />
               <Barra v={stock[c].unidades} color={ETAPA_COLOR.stock} label="Stock" />
               <Barra v={salidas[c]} color={ETAPA_COLOR.salida} label="Sale" />
             </div>
-            <p className="text-xs font-medium text-neutral-600">{CAT_STOCK_LABEL[c]}</p>
+            <p className="text-xs font-medium text-neutral-600">{catStockLabel[c]}</p>
           </div>
         ))}
       </div>

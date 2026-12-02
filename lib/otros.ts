@@ -48,7 +48,8 @@ export function movimientoStockOtro(
       return { ok: false, error: `Falta la unidad (serial) de «${o.nombre}».` };
     }
     const estado = o.unidades[idx].estado ?? "disponible";
-    if (sentido === "egreso" && estado !== "disponible") {
+    // Una unidad reservada (p. ej. por un turno) se puede vender igual.
+    if (sentido === "egreso" && estado !== "disponible" && estado !== "reservado") {
       return { ok: false, error: `La unidad ${mov.serial} de «${o.nombre}» no está disponible.` };
     }
     const unidades = o.unidades.map((u, i) =>

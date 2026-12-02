@@ -1,3 +1,5 @@
+import type { CategoriaInventario } from "@/lib/types";
+import { nombreTipo } from "@/lib/categorias";
 /** Lógica pura del form de "Nueva venta" -- sin Supabase, testeable sin
  * red. Extraída de `app/ventas/page.tsx` (antes vivía inline en el
  * componente del modal). */
@@ -11,13 +13,27 @@ export type PagoDraft = { montoUsd: number };
 
 export type Rubro = NonNullable<VentaItem["categoria"]>;
 
+/** Nombres por defecto de los rubros. Celulares/Notebooks toman el nombre que
+ * eligió la tienda con `rubroLabels(categorias)` (plan 030); `otro` agrupa
+ * todas las categorías de «Otros». */
 export const RUBRO_LABEL: Record<Rubro, string> = {
   celular: "Celulares",
   notebook: "Notebooks",
   servicio: "Reparaciones",
-  otro: "Accesorios",
-  libre: "Otros",
+  otro: "Otros productos",
+  libre: "Ítems libres",
 };
+
+export type RubroLabels = Record<Rubro, string>;
+
+/** Rubros con los nombres de Celulares/Notebooks de la tienda. */
+export function rubroLabels(categorias: CategoriaInventario[]): RubroLabels {
+  return {
+    ...RUBRO_LABEL,
+    celular: nombreTipo(categorias, "celular"),
+    notebook: nombreTipo(categorias, "notebook"),
+  };
+}
 
 export const RUBRO_ORDEN = Object.keys(RUBRO_LABEL) as Rubro[];
 
@@ -29,8 +45,9 @@ export const RUBRO_ORDEN = Object.keys(RUBRO_LABEL) as Rubro[];
 /** `false` para un pago en canje («Mercadería») o a cuenta corriente: son
  * los dos medios que **no** son una caja ni generan `movimientos_caja`
  * (plan 020). La caja real la elige el usuario, va en `cajaId`. */
-export function pagoGeneraMovimientoCaja(p: Pick<Pago, "medio">): boolean {
-  return p.medio !== "cuenta_corriente" && p.medio !== "canje";
+export function pagoGeneraMovimientoCaja(p: Pick<Pago, "medio" | "senaTurnoId">): boolean {
+  // La seña de un turno ya entró a caja al agendarlo.
+  return p.medio !== "cuenta_corriente" && p.medio !== "canje" && !p.senaTurnoId;
 }
 
 /** El celular que entró por un canje solo se puede dar de baja al eliminar
@@ -330,7 +347,10 @@ export type GraficosVentas = {
 
 /** Agrega la facturación por día y el mix por rubro del período filtrado.
  * Puro para testear sin Supabase; `lib/db/ventas.ts` le pasa las filas. */
-export function graficosDeVentas(ventas: VentaParaGraficos[]): GraficosVentas {
+export function graficosDeVentas(
+  ventas: VentaParaGraficos[],
+  labels: RubroLabels = RUBRO_LABEL,
+): GraficosVentas {
   const porDia = new Map<string, number>();
   const porRubro = new Map<Rubro, number>();
   for (const v of ventas) {
@@ -350,7 +370,7 @@ export function graficosDeVentas(ventas: VentaParaGraficos[]): GraficosVentas {
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([iso, value]) => ({ label: labelDia(iso), value })),
     porRubro: RUBRO_ORDEN.filter((r) => (porRubro.get(r) ?? 0) > 0).map((r) => ({
-      label: RUBRO_LABEL[r],
+      label: labels[r],
       value: porRubro.get(r)!,
     })),
   };

@@ -24,3 +24,4 @@ Verificación).
 | [027](027-recargo-por-caja.md) | Recargo por caja en vez de por medio de pago (Configuración → Cajas) | HECHO en código — migración `20261125210000_cajas_recargo` aplicada; falta verificar en el navegador |
 | [028](028-pedidos-items-sena.md) | Agenda → Pedidos: varios productos con precio, seña y saldo por abonar | HECHO en código — falta aplicar la migración `20261126100000_pedidos_items_sena` y verificar en el navegador |
 | [029](029-invitar-sin-instagram-roles-multiples.md) | Configuración: invitar sin Instagram + varios roles por usuario (ej. Vendedor y Técnico) | HECHO en código — migración `20261126110000_profiles_roles_multiples` aplicada (25/11); falta verificar en el navegador |
+| [030](030-categorias-inventario.md) | Categorías de inventario editables por tienda | HECHO en código — migración `20261202100000_categorias_inventario` aplicada (01/12); falta verificar en el navegador con sesión |

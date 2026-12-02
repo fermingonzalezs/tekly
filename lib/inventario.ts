@@ -1,11 +1,12 @@
 import { diasEntre, hoyISO } from "@/lib/date-presets";
 import { otroCantidad, otroValorStock } from "@/lib/otros";
-import { celularStatus, otroCategoria } from "@/lib/status";
+import { celularStatus } from "@/lib/status";
+import { categoriasOtros } from "@/lib/categorias";
 import type {
+  CategoriaInventario as CategoriaDeLaTienda,
   Celular,
   CelularStatus,
   Notebook,
-  OtroCategoria,
   OtroItem,
   Repuesto,
 } from "@/lib/types";
@@ -112,32 +113,28 @@ export function valorPorProveedor(repuestos: Repuesto[], limite = 8): Barra[] {
     .slice(0, limite);
 }
 
-/** Orden fijo de las categorías de "Otros" (mismo orden ⇒ mismos colores). */
-export const OTRO_CATEGORIAS: OtroCategoria[] = [
-  "ipad",
-  "airpods",
-  "tablet",
-  "accesorio",
-  "otro",
-];
-
-/** Unidades en stock por categoría de "Otros" -- alimenta la dona. Una
+/** Unidades en stock por categoría de "Otros" -- alimenta la dona. En el
+ *  orden de las categorías de la tienda (mismo orden ⇒ mismos colores); una
  *  categoría sin unidades no genera segmento. */
-export function unidadesPorCategoria(otros: OtroItem[]): Barra[] {
-  return OTRO_CATEGORIAS.map((categoria) => ({
-    label: otroCategoria[categoria].label,
+export function unidadesPorCategoria(otros: OtroItem[], categorias: CategoriaDeLaTienda[]): Barra[] {
+  return categoriasOtros(categorias).map((c) => ({
+    label: c.nombre,
     value: otros
-      .filter((o) => o.categoria === categoria)
+      .filter((o) => o.categoriaId === c.id)
       .reduce((a, o) => a + otroCantidad(o), 0),
   })).filter((b) => b.value > 0);
 }
 
 /** Valor a costo por categoría de "Otros" (ranking descendente). */
-export function valorPorCategoria(otros: OtroItem[], limite = 8): Barra[] {
-  return OTRO_CATEGORIAS.map((categoria) => ({
-    label: otroCategoria[categoria].label,
+export function valorPorCategoria(
+  otros: OtroItem[],
+  categorias: CategoriaDeLaTienda[],
+  limite = 8,
+): Barra[] {
+  return categoriasOtros(categorias).map((c) => ({
+    label: c.nombre,
     value: otros
-      .filter((o) => o.categoria === categoria)
+      .filter((o) => o.categoriaId === c.id)
       .reduce((a, o) => a + otroValorStock(o), 0),
   }))
     .filter((b) => b.value > 0)

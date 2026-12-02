@@ -1,5 +1,7 @@
 "use client";
 
+import { useCategorias, useTipoItemLabel } from "@/components/categorias-provider";
+import { nombreTipo } from "@/lib/categorias";
 import { Button } from "@/components/ui/button";
 import { useMemo, useState, useTransition } from "react";
 import { Search } from "lucide-react";
@@ -55,6 +57,7 @@ export function RecuentosClient({
   initialMovimientos: MovimientoItem[];
   user: SessionUser;
 }) {
+  const itemTipoLabel = useTipoItemLabel();
   const esAdmin = tieneRol(user, "admin");
   const [vista, setVista] = useState<"recuentos" | "movimientos">("recuentos");
 
@@ -220,7 +223,7 @@ export function RecuentosClient({
                   <option value="todos">Todos los tipos</option>
                   {(Object.keys(ITEM_TIPO_LABEL) as MovimientoItem["itemTipo"][]).map((t) => (
                     <option key={t} value={t}>
-                      {ITEM_TIPO_LABEL[t]}
+                      {itemTipoLabel[t]}
                     </option>
                   ))}
                 </Select>
@@ -344,13 +347,14 @@ export function RecuentosClient({
 }
 
 function MovimientoCard({ movimiento: m }: { movimiento: MovimientoItem }) {
+  const itemTipoLabel = useTipoItemLabel();
   const info = movimientoTipo[m.tipo];
   return (
     <Card className="p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-neutral-900">
-            {ITEM_TIPO_LABEL[m.itemTipo]} · {m.itemNombre}
+            {itemTipoLabel[m.itemTipo]} · {m.itemNombre}
           </p>
           <p className="truncate text-xs text-neutral-500">
             {m.fecha} {m.hora} · {m.usuario}
@@ -367,6 +371,7 @@ function MovimientoCard({ movimiento: m }: { movimiento: MovimientoItem }) {
 }
 
 function MovimientoRow({ movimiento: m }: { movimiento: MovimientoItem }) {
+  const itemTipoLabel = useTipoItemLabel();
   const info = movimientoTipo[m.tipo];
   return (
     <tr className="border-t border-neutral-100 first:border-t-0">
@@ -381,7 +386,7 @@ function MovimientoRow({ movimiento: m }: { movimiento: MovimientoItem }) {
         </span>
       </td>
       <td className="max-w-[180px] truncate px-5 py-2">
-        <span className="text-neutral-500">{ITEM_TIPO_LABEL[m.itemTipo]}</span> {m.itemNombre}
+        <span className="text-neutral-500">{itemTipoLabel[m.itemTipo]}</span> {m.itemNombre}
       </td>
       <td className="px-5 py-2 text-center">{m.usuario}</td>
       <td className="max-w-[320px] truncate px-5 py-2">{m.detalle}</td>
@@ -411,6 +416,7 @@ function RecuentoCard({
   onRevisar: () => void;
   onVer: () => void;
 }) {
+  const recuentoTipoLabel = { ...RECUENTO_TIPO_LABEL, celulares: nombreTipo(useCategorias(), "celular") };
   const info = recuentoEstadoInfo(r);
   const puedeRevisar = esAdmin && r.estado === "pendiente";
   return (
@@ -418,7 +424,7 @@ function RecuentoCard({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-neutral-900">
-            {RECUENTO_TIPO_LABEL[r.tipo]} · {r.fecha} {r.hora}
+            {recuentoTipoLabel[r.tipo]} · {r.fecha} {r.hora}
           </p>
           <p className="truncate text-xs text-neutral-500">
             {r.responsable} · {r.lineas.length} diferencia{r.lineas.length === 1 ? "" : "s"}
@@ -461,6 +467,7 @@ function RecuentoRow({
   onRevisar: () => void;
   onVer: () => void;
 }) {
+  const recuentoTipoLabel = { ...RECUENTO_TIPO_LABEL, celulares: nombreTipo(useCategorias(), "celular") };
   const info = recuentoEstadoInfo(r);
   const puedeRevisar = esAdmin && r.estado === "pendiente";
   return (
@@ -469,7 +476,7 @@ function RecuentoRow({
         {r.fecha}
         <span className="block text-xs text-neutral-500">{r.hora}</span>
       </td>
-      <td className="px-5 py-2 text-center">{RECUENTO_TIPO_LABEL[r.tipo]}</td>
+      <td className="px-5 py-2 text-center">{recuentoTipoLabel[r.tipo]}</td>
       <td className="px-5 py-2 text-center">{r.responsable}</td>
       <td className="px-5 py-2 text-center tabular-nums">{r.lineas.length}</td>
       <td className="px-5 py-2 text-center">
@@ -555,6 +562,7 @@ function RevisarRecuentoDialog({
    * footer solo tiene "Cerrar" -- no llama a `resolverRecuentoAction`. */
   readOnly?: boolean;
 }) {
+  const recuentoTipoLabel = { ...RECUENTO_TIPO_LABEL, celulares: nombreTipo(useCategorias(), "celular") };
   const [resoluciones, setResoluciones] = useState<Record<string, RecuentoResolucion>>(() =>
     Object.fromEntries((recuento?.lineas ?? []).map((l) => [l.itemId, "pendiente" as const])),
   );
@@ -584,7 +592,7 @@ function RevisarRecuentoDialog({
       size="lg"
       title={
         recuento
-          ? `${readOnly ? "Recuento" : "Revisar recuento"} · ${RECUENTO_TIPO_LABEL[recuento.tipo]}`
+          ? `${readOnly ? "Recuento" : "Revisar recuento"} · ${recuentoTipoLabel[recuento.tipo]}`
           : ""
       }
       description={

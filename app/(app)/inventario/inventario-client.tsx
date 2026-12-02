@@ -1,5 +1,16 @@
 "use client";
 
+import { useCategorias } from "@/components/categorias-provider";
+import { condicionLabel as condicionVarianteLabel } from "@/lib/variantes";
+import {
+  categoriasConPestana,
+  categoriasEnOtros,
+  categoriasOtros,
+  indiceColorCategoria,
+  nombreCategoria,
+  nombreTipo,
+} from "@/lib/categorias";
+import { vendible } from "@/lib/carrito-venta";
 import { Fragment, useEffect, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -26,12 +37,11 @@ import {
   bateriaCelular,
   esCelularNuevo,
   celularStatus,
-  otroCategoria,
   repuestoEstado,
   dotClass,
 } from "@/lib/status";
 import { filterPill, thDivider } from "@/lib/ui-styles";
-import { GHOST_STRIPES } from "@/lib/chart";
+import { GHOST_STRIPES, chartColor } from "@/lib/chart";
 import { fmtUsd } from "@/lib/format";
 import { otroCantidad, otroCostoPromedio } from "@/lib/otros";
 import {
@@ -53,12 +63,12 @@ import {
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
 import type {
+  CategoriaInventario,
   Celular,
   CelularStatus,
   Movimiento,
   Notebook,
   NotebookCondicion,
-  OtroCategoria,
   OtroItem,
   OtroUnidad,
   Repuesto,
@@ -107,13 +117,21 @@ import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
 
 type Tab = "celulares" | "notebooks" | "repuestos" | "otros";
-const CATS: OtroCategoria[] = [
-  "ipad",
-  "airpods",
-  "tablet",
-  "accesorio",
-  "otro",
-];
+/** Plan 030: cada categoría de Otros con «pestaña propia» es una pestaña
+ * (`cat-<id>`) que muestra la misma tabla de Otros filtrada; la pestaña
+ * «Otros» (`resto`) muestra las demás, con un selector de categoría. */
+type CatOtros = "resto" | string;
+type TabVista = Tab | `cat-${string}`;
+/** `?tab=cat-<id>` o la clave de una categoría con pestaña (`?tab=ipad`). */
+function catOtrosDeParam(t: string | null, categorias: CategoriaInventario[]): CatOtros | null {
+  if (!t) return null;
+  const conPestana = categoriasConPestana(categorias);
+  const id = t.startsWith("cat-") ? t.slice(4) : t;
+  return conPestana.find((c) => c.id === id || c.clave === id)?.id ?? null;
+}
+function enCatOtros(o: OtroItem, cat: CatOtros, conPestana: Set<string>): boolean {
+  return cat === "resto" ? !conPestana.has(o.categoriaId) : o.categoriaId === cat;
+}
 
 function MovimientosLog({ movimientos }: { movimientos: Movimiento[] | null }) {
   return (
@@ -250,11 +268,19 @@ export function InventarioClient({
   // (más abajo) ya los usa.
   const urlParams = useSearchParams();
   const tabParam = urlParams.get("tab");
+  // Categorías de la tienda (plan 030): nombres y pestañas.
+  const categorias = useCategorias();
+  const catParam = catOtrosDeParam(tabParam, categorias);
   const [tab, setTab] = useState<Tab>(
     tabParam === "notebooks" || tabParam === "repuestos" || tabParam === "otros"
       ? tabParam
-      : "celulares",
+      : catParam
+        ? "otros"
+        : "celulares",
   );
+  const [otrosCat, setOtrosCat] = useState<CatOtros>(catParam ?? "resto");
+  /** Dentro de la pestaña «Otros»: filtro por categoría ("" = todas). */
+  const [catFiltroOtros, setCatFiltroOtros] = useState("");
   const [celulares, setCelulares] = useState<Celular[]>(initialCelulares);
   const [notebooks, setNotebooks] = useState<Notebook[]>(initialNotebooks);
   const [repuestos, setRepuestos] = useState<Repuesto[]>(initialRepuestos);
@@ -418,6 +444,10 @@ export function InventarioClient({
       tabParam === "otros"
     ) {
       setTab(tabParam);
+      setOtrosCat("resto");
+    } else if (catOtrosDeParam(tabParam, categorias)) {
+      setTab("otros");
+      setOtrosCat(catOtrosDeParam(tabParam, categorias)!);
     } else if (tabParam === "equipos") {
       // Links viejos (?tab=equipos) -> Celulares.
       setTab("celulares");
@@ -456,18 +486,43 @@ export function InventarioClient({
         r.modelo.toLowerCase().includes(needle) ||
         r.proveedor.toLowerCase().includes(needle)),
   );
-  const otrosFiltrados = otros.filter(
+  const conPestana = new Set(categoriasConPestana(categorias).map((c) => c.id));
+  const catsEnOtros = categoriasEnOtros(categorias);
+  const otrosVista = otros.filter((o) => enCatOtros(o, otrosCat, conPestana));
+  const otrosFiltrados = otrosVista.filter(
     (o) =>
       (otroFiltro === "todos" || o.serializado) &&
+      (otrosCat !== "resto" || !catFiltroOtros || o.categoriaId === catFiltroOtros) &&
       (!needle || o.nombre.toLowerCase().includes(needle)),
   );
 
-  const tabOptions = [
-    { value: "celulares" as Tab, label: "Celulares", count: celulares.length },
-    { value: "notebooks" as Tab, label: "Notebooks", count: notebooks.length },
-    { value: "repuestos" as Tab, label: "Repuestos", count: repuestos.length },
-    { value: "otros" as Tab, label: "Otros", count: otros.length },
+  // Celulares · Notebooks · categorías con pestaña propia · Repuestos ·
+  // Otros (el resto; se oculta si no queda ninguna categoría ni producto ahí).
+  const enResto = otros.filter((o) => enCatOtros(o, "resto", conPestana)).length;
+  const tabOptions: { value: TabVista; label: string; count: number }[] = [
+    { value: "celulares", label: nombreTipo(categorias, "celular"), count: celulares.length },
+    { value: "notebooks", label: nombreTipo(categorias, "notebook"), count: notebooks.length },
+    ...categoriasConPestana(categorias).map((c) => ({
+      value: `cat-${c.id}` as TabVista,
+      label: c.nombre,
+      count: otros.filter((o) => o.categoriaId === c.id).length,
+    })),
+    { value: "repuestos", label: "Repuestos", count: repuestos.length },
+    ...(catsEnOtros.length > 0 || enResto > 0
+      ? [{ value: "otros" as TabVista, label: "Otros", count: enResto }]
+      : []),
   ];
+  const tabVista: TabVista = tab === "otros" && otrosCat !== "resto" ? `cat-${otrosCat}` : tab;
+  function cambiarTabVista(v: TabVista) {
+    setCatFiltroOtros("");
+    if (v.startsWith("cat-")) {
+      switchTab("otros");
+      setOtrosCat(v.slice(4));
+    } else {
+      switchTab(v as Tab);
+      setOtrosCat("resto");
+    }
+  }
 
   // Derivados de la tab activa. Las tarjetas y los gráficos son una foto del
   // inventario completo (no de la búsqueda): el buscador filtra la tabla, no
@@ -482,13 +537,13 @@ export function InventarioClient({
       .reduce((a, n) => a + n.costoUsd, 0),
   })).filter((b) => b.value > 0);
   const rep = resumenRepuestos(repuestos);
-  const ot = resumenOtros(otros);
+  const ot = resumenOtros(otrosVista);
   const estadoSlices = celularesPorEstado(celulares);
   const agingRows = agingCelulares(celulares, movimientos, hoy);
   const stockMinRows = stockVsMinimo(repuestos);
   const proveedorRows = valorPorProveedor(repuestos);
-  const categoriaUnidades = unidadesPorCategoria(otros);
-  const categoriaValor = valorPorCategoria(otros);
+  const categoriaUnidades = unidadesPorCategoria(otrosVista, categorias);
+  const categoriaValor = valorPorCategoria(otrosVista, categorias);
 
   /** Acciones de variante de la vista agrupada (Celulares y Notebooks). */
   function cambiarActivaVariante(v: Variante, activa: boolean) {
@@ -544,7 +599,18 @@ export function InventarioClient({
         </Button>
       )}
       {/* Plan 025: toda entrada de stock pasa por una compra. */}
-      <ButtonLink href="/compras?accion=nueva-compra" icon={Plus} variant="tonal" fullOnMobile>
+      <ButtonLink
+        href={
+          // Desde la pestaña de una categoría de Otros, la compra abre el alta
+          // de un producto de esa categoría (plan 030).
+          tab === "otros" && otrosCat !== "resto"
+            ? `/compras?accion=nueva-compra&categoria=${otrosCat}`
+            : "/compras?accion=nueva-compra"
+        }
+        icon={Plus}
+        variant="tonal"
+        fullOnMobile
+      >
         Ingresar equipo
       </ButtonLink>
     </div>
@@ -643,17 +709,34 @@ export function InventarioClient({
         <option value="sin">Sin stock</option>
       </Select>
     ) : (
-      <Select
-        value={otroFiltro}
-        onChange={(e) =>
-          setOtroFiltro(e.target.value as "todos" | "serializado")
-        }
-        className={cn("w-full md:w-52", filterPill)}
-        aria-label="Filtrar por tipo"
-      >
-        <option value="todos">Todos los productos</option>
-        <option value="serializado">Serializados</option>
-      </Select>
+      <>
+        {otrosCat === "resto" && catsEnOtros.length > 1 && (
+          <Select
+            value={catFiltroOtros}
+            onChange={(e) => setCatFiltroOtros(e.target.value)}
+            className={cn("w-full md:w-52", filterPill)}
+            aria-label="Filtrar por categoría"
+          >
+            <option value="">Todas las categorías</option>
+            {catsEnOtros.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre}
+              </option>
+            ))}
+          </Select>
+        )}
+        <Select
+          value={otroFiltro}
+          onChange={(e) =>
+            setOtroFiltro(e.target.value as "todos" | "serializado")
+          }
+          className={cn("w-full md:w-52", filterPill)}
+          aria-label="Filtrar por tipo"
+        >
+          <option value="todos">Todos los productos</option>
+          <option value="serializado">Serializados</option>
+        </Select>
+      </>
     );
 
   const filtrosActivos =
@@ -663,7 +746,7 @@ export function InventarioClient({
         ? notebookFiltro !== "todos"
         : tab === "repuestos"
           ? repuestoFiltro !== "todos"
-          : otroFiltro !== "todos")
+          : otroFiltro !== "todos" || !!catFiltroOtros)
       ? 1
       : 0;
   const filtrosActivosTotal =
@@ -745,7 +828,7 @@ export function InventarioClient({
             <>
               <StatCard
                 align="left"
-                label="Celulares"
+                label={nombreTipo(categorias, "celular")}
                 value={eq.total}
                 hint="unidades"
               />
@@ -790,7 +873,7 @@ export function InventarioClient({
             <>
               <StatCard
                 align="left"
-                label="Notebooks"
+                label={nombreTipo(categorias, "notebook")}
                 value={nb.total}
                 hint="unidades"
               />
@@ -901,8 +984,8 @@ export function InventarioClient({
             contadorFiltros={filtrosActivosTotal + (q ? 1 : 0)}
             tabs={
               <Tabs
-                value={tab}
-                onChange={switchTab}
+                value={tabVista}
+                onChange={cambiarTabVista}
                 className="w-full justify-between md:w-auto md:justify-start"
                 options={tabOptions}
               />
@@ -1005,7 +1088,7 @@ export function InventarioClient({
                           <p className="text-base font-semibold tabular-nums">
                             {fmtUsd(e.precioUsd)}
                           </p>
-                          {e.estado === "disponible" && (
+                          {vendible(e.estado) && (
                             <BotonCarrito tipo="celular" id={e.id} nombre={[e.modelo, e.almacenamiento, e.color].filter(Boolean).join(" ")} precioUsd={e.precioUsd} />
                           )}
                           <CopiarTexto texto={copyCelular(e)} />
@@ -1151,7 +1234,7 @@ export function InventarioClient({
                           </td>
                           <td className="w-px whitespace-nowrap px-3 py-2 text-center">
                             <div className="inline-flex items-center gap-1">
-                              {e.estado === "disponible" && (
+                              {vendible(e.estado) && (
                                 <BotonCarrito tipo="celular" id={e.id} nombre={[e.modelo, e.almacenamiento, e.color].filter(Boolean).join(" ")} precioUsd={e.precioUsd} />
                               )}
                               <CopiarTexto texto={copyCelular(e)} />
@@ -1275,7 +1358,7 @@ export function InventarioClient({
                       <p className="text-base font-semibold tabular-nums">
                         {fmtUsd(n.precioUsd)}
                       </p>
-                      {n.estado === "disponible" && (
+                      {vendible(n.estado) && (
                         <BotonCarrito tipo="notebook" id={n.id} nombre={[n.modelo, n.cpu, n.memoria].filter(Boolean).join(" ")} precioUsd={n.precioUsd} />
                       )}
                       <CopiarTexto texto={copyNotebook(n)} />
@@ -1423,7 +1506,7 @@ export function InventarioClient({
                       </td>
                       <td className="w-px whitespace-nowrap px-3 py-2 text-center">
                         <div className="inline-flex items-center gap-1">
-                          {n.estado === "disponible" && (
+                          {vendible(n.estado) && (
                             <BotonCarrito tipo="notebook" id={n.id} nombre={[n.modelo, n.cpu, n.memoria].filter(Boolean).join(" ")} precioUsd={n.precioUsd} />
                           )}
                           <CopiarTexto texto={copyNotebook(n)} />
@@ -1795,12 +1878,10 @@ export function InventarioClient({
                             </p>
                             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                               <span
-                                className={cn(
-                                  "h-1.5 w-1.5 rounded-full",
-                                  dotClass[otroCategoria[o.categoria].tone],
-                                )}
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ background: chartColor(indiceColorCategoria(categorias, o.categoriaId)) }}
                               />
-                              {otroCategoria[o.categoria].label}
+                              {nombreCategoria(categorias, o.categoriaId)}
                             </span>
                           </div>
 
@@ -1950,12 +2031,10 @@ export function InventarioClient({
                               <td className="px-5 py-2 text-center">
                                 <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                                   <span
-                                    className={cn(
-                                      "h-1.5 w-1.5 rounded-full",
-                                      dotClass[otroCategoria[o.categoria].tone],
-                                    )}
+                                    className="h-1.5 w-1.5 rounded-full"
+                                    style={{ background: chartColor(indiceColorCategoria(categorias, o.categoriaId)) }}
                                   />
-                                  {otroCategoria[o.categoria].label}
+                                  {nombreCategoria(categorias, o.categoriaId)}
                                 </span>
                               </td>
                               {puedeVerCosto && (
@@ -2334,7 +2413,7 @@ export function InventarioClient({
                 nombre: r.nombre,
                 sistema: r.stock,
               }))
-            : otros.flatMap((o) =>
+            : otrosVista.flatMap((o) =>
                 o.serializado
                   ? []
                   : [{ id: o.id, nombre: o.nombre, sistema: o.cantidad }],
@@ -3720,8 +3799,17 @@ function OtroFormDialog({
 }) {
   const [nombre, setNombre] = useState(item?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(item?.descripcion ?? "");
-  const [categoria, setCategoria] = useState<OtroCategoria>(
-    item?.categoria ?? "otro",
+  const categorias = useCategorias();
+  // La propia aunque esté desactivada; si no, las activas de Otros.
+  const opcionesCategoria = categoriasOtros(categorias).filter(
+    (c) => c.activa || c.id === item?.categoriaId,
+  );
+  const [categoria, setCategoria] = useState<string>(
+    item?.categoriaId ?? opcionesCategoria[0]?.id ?? "",
+  );
+  const pideBateria = !!categorias.find((c) => c.id === categoria)?.pideBateria;
+  const [condicion, setCondicion] = useState(
+    (item && !item.serializado ? item.condicion : undefined) ?? "NUEVO",
   );
   const [precioUsd, setPrecioUsd] = useState(item?.precioUsd ?? 0);
   const [serializado, setSerializado] = useState(item?.serializado ?? false);
@@ -3737,6 +3825,10 @@ function OtroFormDialog({
           serial: u.serial,
           color: u.color ?? "",
           costoUsd: u.costoUsd,
+          condicion: u.condicion ?? "NUEVO",
+          bateria: u.bateria != null ? String(u.bateria) : "",
+          notas: u.notas ?? "",
+          estado: u.estado,
         }))
       : [emptyUnidad()],
   );
@@ -3753,6 +3845,11 @@ function OtroFormDialog({
       serial: u.serial.trim(),
       color: u.color.trim() || undefined,
       costoUsd: u.costoUsd,
+      condicion: u.condicion,
+      bateria: bateriaUnidad(u, pideBateria),
+      notas: u.notas.trim() || undefined,
+      // Sin esto una unidad vendida o reservada volvía a «disponible» al guardar.
+      ...(u.estado ? { estado: u.estado } : {}),
     }));
   const costoPromedio = unidadesLimpias.length
     ? Math.round(
@@ -3767,8 +3864,7 @@ function OtroFormDialog({
     if (v) {
       setUnidadesManual(
         Array.from({ length: Math.max(cantidad, 1) }, () => ({
-          serial: "",
-          color: "",
+          ...emptyUnidad(condicion),
           costoUsd,
         })),
       );
@@ -3792,7 +3888,7 @@ function OtroFormDialog({
       .split(/[\n,]+/)
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((serial) => ({ serial, color: bulkColor, costoUsd: bulkCosto }));
+      .map((serial) => ({ ...emptyUnidad(), serial, color: bulkColor, costoUsd: bulkCosto }));
     if (!nuevas.length) return;
     setUnidadesManual((p) => [...p.filter((u) => u.serial.trim()), ...nuevas]);
     setBulkText("");
@@ -3814,7 +3910,7 @@ function OtroFormDialog({
         onClose={onClose}
         size="3xl"
         title={item ? `Producto · ${item.nombre}` : "Producto"}
-        description={item ? otroCategoria[item.categoria].label : ""}
+        description={item ? nombreCategoria(categorias, item.categoriaId) : ""}
         footer={
           <>
             {onDelete && (
@@ -3840,7 +3936,8 @@ function OtroFormDialog({
                     id: item.id,
                     nombre: nombre.trim(),
                     descripcion: descripcion.trim() || undefined,
-                    categoria,
+                    categoriaId: categoria,
+                    condicion: serializado ? undefined : condicion,
                     precioUsd,
                     ...(serializado
                       ? { serializado: true, unidades: unidadesLimpias }
@@ -3869,15 +3966,11 @@ function OtroFormDialog({
                 />
               </Field>
               <Field label="Categoría">
-                <Select
-                  value={categoria}
-                  onChange={(e) =>
-                    setCategoria(e.target.value as OtroCategoria)
-                  }
-                >
-                  {CATS.map((c) => (
-                    <option key={c} value={c}>
-                      {otroCategoria[c].label}
+                <Select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+                  {opcionesCategoria.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                      {c.activa ? "" : " (desactivada)"}
                     </option>
                   ))}
                 </Select>
@@ -3949,6 +4042,17 @@ function OtroFormDialog({
                   />
                 )}
               </Field>
+              {!serializado && (
+                <Field label="Condición">
+                  <Select value={condicion} onChange={(e) => setCondicion(e.target.value)}>
+                    {CONDICIONES_CELULAR.map((c) => (
+                      <option key={c} value={c}>
+                        {condicionVarianteLabel(c)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               {serializado && (
                 <Field
                   label="Unidades"
@@ -3958,13 +4062,16 @@ function OtroFormDialog({
                     <div className="flex items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
                       <span className="flex-1">Serial</span>
                       <span className="w-28 text-center">Color</span>
+                      <span className="w-24 text-center">Condición</span>
+                      {pideBateria && <span className="w-20 text-center">Batería %</span>}
                       {puedeVerCosto && (
                         <span className="w-24 text-center">Costo</span>
                       )}
                       <span className="w-9" />
                     </div>
                     {unidadesManual.map((u, i) => (
-                      <div key={i} className="flex items-center gap-2">
+                      <div key={i} className="space-y-1.5">
+                      <div className="flex items-center gap-2">
                         <Input
                           className="min-w-0 flex-1"
                           value={u.serial}
@@ -3981,6 +4088,31 @@ function OtroFormDialog({
                           }
                           placeholder="Color"
                         />
+                        <Select
+                          className="w-24 shrink-0"
+                          value={u.condicion}
+                          aria-label={`Condición de la unidad ${i + 1}`}
+                          onChange={(e) => updUnidad(i, { condicion: e.target.value })}
+                        >
+                          {CONDICIONES_CELULAR.map((c) => (
+                            <option key={c} value={c}>
+                              {condicionVarianteLabel(c)}
+                            </option>
+                          ))}
+                        </Select>
+                        {pideBateria && (
+                          <Input
+                            className="w-20 shrink-0"
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={esCelularNuevo(u.condicion) ? "" : u.bateria}
+                            disabled={esCelularNuevo(u.condicion)}
+                            placeholder={esCelularNuevo(u.condicion) ? "—" : "%"}
+                            aria-label={`Batería de la unidad ${i + 1}`}
+                            onChange={(e) => updUnidad(i, { bateria: e.target.value })}
+                          />
+                        )}
                         {puedeVerCosto && (
                           <Input
                             className="w-24"
@@ -4003,6 +4135,13 @@ function OtroFormDialog({
                           onClick={() => rmUnidad(i)}
                           disabled={unidadesManual.length === 1}
                         />
+                      </div>
+                      <Input
+                        value={u.notas}
+                        onChange={(e) => updUnidad(i, { notas: e.target.value })}
+                        placeholder="Observaciones (opcional)"
+                        aria-label={`Observaciones de la unidad ${i + 1}`}
+                      />
                       </div>
                     ))}
                   </div>
@@ -4087,8 +4226,31 @@ function OtroFormDialog({
   );
 }
 
-type DraftUnidad = { serial: string; color: string; costoUsd: number };
-const emptyUnidad = (): DraftUnidad => ({ serial: "", color: "", costoUsd: 0 });
+type DraftUnidad = {
+  serial: string;
+  color: string;
+  costoUsd: number;
+  condicion: string;
+  /** "" = sin dato; solo si la categoría pide batería y no es NUEVO. */
+  bateria: string;
+  notas: string;
+  /** Al editar: el estado de la unidad (vendida/reservada) se conserva. */
+  estado?: OtroUnidad["estado"];
+};
+const emptyUnidad = (condicion = "NUEVO"): DraftUnidad => ({
+  serial: "",
+  color: "",
+  costoUsd: 0,
+  condicion,
+  bateria: "",
+  notas: "",
+});
+/** Batería de una unidad de Otros: solo si la categoría la pide y no es
+ * NUEVO (plan 030). `undefined` = no aplica o sin dato. */
+const bateriaUnidad = (u: Pick<DraftUnidad, "bateria" | "condicion">, pide: boolean) =>
+  pide && !esCelularNuevo(u.condicion) && u.bateria.trim() !== ""
+    ? Math.max(0, Math.min(100, Math.round(Number(u.bateria) || 0)))
+    : undefined;
 
 export function IngresoDialog({
   open,
@@ -4100,13 +4262,17 @@ export function IngresoDialog({
   onIngreso,
   onNuevo,
   modoCompra = false,
+  categoriaInicial,
 }: {
   open: boolean;
   onClose: () => void;
   titulo: string;
   categoria?: boolean;
   defaultId?: string;
-  existentes: { id: string; label: string; serializado?: boolean }[];
+  existentes: { id: string; label: string; serializado?: boolean; categoriaId?: string }[];
+  /** Otros: categoría con la que arranca un producto nuevo (desde la pestaña
+   * de esa categoría). */
+  categoriaInicial?: string;
   onIngreso: (
     id: string,
     cantidad: number,
@@ -4117,9 +4283,12 @@ export function IngresoDialog({
     nombre: string,
     precioCompra: number,
     cantidad: number,
-    cat?: OtroCategoria,
+    /** Otros: `CategoriaInventario.id`. */
+    cat?: string,
     unidades?: OtroUnidad[],
     precioVenta?: number,
+    /** Otros por cantidad: condición del producto. */
+    condicion?: string,
   ) => void | Promise<void>;
   /** Plan 025: el formulario se usa para armar el carrito de una compra.
    * `onSubmit` solo agrega el ítem (no guarda) y el dialog se cierra, sin el
@@ -4131,8 +4300,16 @@ export function IngresoDialog({
   );
   const [sel, setSel] = useState(defaultId ?? existentes[0]?.id ?? "");
   const [nombre, setNombre] = useState("");
-  const [cat, setCat] = useState<OtroCategoria>("accesorio");
-  const [serializadoNuevo, setSerializadoNuevo] = useState(false);
+  // Otros (plan 030): categorías activas de la tienda; la elegida define si
+  // arranca por unidad con serie y si pide batería.
+  const categoriasActivas = categoriasOtros(useCategorias(), true);
+  const catInicial =
+    categoriasActivas.find((c) => c.id === categoriaInicial) ?? categoriasActivas[0];
+  const [cat, setCat] = useState<string>(catInicial?.id ?? "");
+  const [serializadoNuevo, setSerializadoNuevo] = useState(
+    categoria ? catInicial?.vendePor === "unidad" : false,
+  );
+  const [condicionNuevo, setCondicionNuevo] = useState("NUEVO");
   const [cantidad, setCantidad] = useState(1);
   const [precio, setPrecio] = useState(0);
   const [precioVenta, setPrecioVenta] = useState(0);
@@ -4148,10 +4325,16 @@ export function IngresoDialog({
   const [bulkColor, setBulkColor] = useState("");
   const [bulkCosto, setBulkCosto] = useState(0);
 
+  const [bulkCondicion, setBulkCondicion] = useState("NUEVO");
+
   const locked = !!defaultId;
   const existenteSel = existentes.find((x) => x.id === sel);
   const esSerializado =
     modo === "existente" ? !!existenteSel?.serializado : serializadoNuevo;
+  const categoriaElegida = categoriasActivas.find(
+    (c) => c.id === (modo === "existente" ? existenteSel?.categoriaId : cat),
+  );
+  const pideBateria = !!categoria && !!categoriaElegida?.pideBateria;
 
   const unidadesFinal: OtroUnidad[] =
     modoCarga === "bulk"
@@ -4163,6 +4346,7 @@ export function IngresoDialog({
             serial,
             color: bulkColor.trim() || undefined,
             costoUsd: bulkCosto,
+            ...(categoria ? { condicion: bulkCondicion } : {}),
           }))
       : unidadesManual
           .filter((u) => u.serial.trim())
@@ -4170,6 +4354,13 @@ export function IngresoDialog({
             serial: u.serial.trim(),
             color: u.color.trim() || undefined,
             costoUsd: u.costoUsd,
+            ...(categoria
+              ? {
+                  condicion: u.condicion,
+                  bateria: bateriaUnidad(u, pideBateria),
+                  notas: u.notas.trim() || undefined,
+                }
+              : {}),
           }));
   const costoPromedioNuevos = unidadesFinal.length
     ? Math.round(
@@ -4188,9 +4379,18 @@ export function IngresoDialog({
       p.length > 1 ? p.filter((_, idx) => idx !== i) : p,
     );
 
+  // Batería obligatoria en las usadas si la categoría la pide (mismo
+  // criterio que celulares).
+  const faltaBateria =
+    pideBateria &&
+    modoCarga === "manual" &&
+    unidadesManual.some(
+      (u) => u.serial.trim() && !esCelularNuevo(u.condicion) && u.bateria.trim() === "",
+    );
   const valid =
-    (modo === "existente" ? !!sel : !!nombre.trim()) &&
+    (modo === "existente" ? !!sel : !!nombre.trim() && (!categoria || !!cat)) &&
     (modo === "nuevo" && categoria ? precioVenta > 0 : true) &&
+    !faltaBateria &&
     (esSerializado
       ? unidadesFinal.length > 0 && unidadesFinal.every((u) => u.costoUsd > 0)
       : cantidad > 0 && precio > 0);
@@ -4216,6 +4416,7 @@ export function IngresoDialog({
         categoria ? cat : undefined,
         esSerializado ? unidadesFinal : undefined,
         categoria ? precioVenta : undefined,
+        categoria && !esSerializado ? condicionNuevo : undefined,
       );
     }
   }
@@ -4332,11 +4533,15 @@ export function IngresoDialog({
                 <Field label="Categoría">
                   <Select
                     value={cat}
-                    onChange={(e) => setCat(e.target.value as OtroCategoria)}
+                    onChange={(e) => {
+                      setCat(e.target.value);
+                      const c = categoriasActivas.find((x) => x.id === e.target.value);
+                      if (c) setSerializadoNuevo(c.vendePor === "unidad");
+                    }}
                   >
-                    {CATS.map((c) => (
-                      <option key={c} value={c}>
-                        {otroCategoria[c].label}
+                    {categoriasActivas.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nombre}
                       </option>
                     ))}
                   </Select>
@@ -4371,6 +4576,17 @@ export function IngresoDialog({
                     placeholder="Lo que paga el cliente"
                   />
                 </Field>
+                {!serializadoNuevo && (
+                  <Field label="Condición">
+                    <Select value={condicionNuevo} onChange={(e) => setCondicionNuevo(e.target.value)}>
+                      {CONDICIONES_CELULAR.map((c) => (
+                        <option key={c} value={c}>
+                          {condicionVarianteLabel(c)}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                )}
               </GrillaCampos>
             )}
           </>
@@ -4402,11 +4618,14 @@ export function IngresoDialog({
                   <div className="flex items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
                     <span className="flex-1">Serial</span>
                     <span className="w-28 text-center">Color</span>
+                    {categoria && <span className="w-24 text-center">Condición</span>}
+                    {pideBateria && <span className="w-20 text-center">Batería %</span>}
                     <span className="w-24 text-center">Costo</span>
                     <span className="w-9" />
                   </div>
                   {unidadesManual.map((u, i) => (
-                    <div key={i} className="flex items-center gap-2">
+                    <div key={i} className="space-y-1.5">
+                    <div className="flex items-center gap-2">
                       <Input
                         className="min-w-0 flex-1"
                         value={u.serial}
@@ -4423,6 +4642,33 @@ export function IngresoDialog({
                         }
                         placeholder="Color"
                       />
+                      {categoria && (
+                        <Select
+                          className="w-24 shrink-0"
+                          value={u.condicion}
+                          aria-label={`Condición de la unidad ${i + 1}`}
+                          onChange={(e) => updUnidad(i, { condicion: e.target.value })}
+                        >
+                          {CONDICIONES_CELULAR.map((c) => (
+                            <option key={c} value={c}>
+                              {condicionVarianteLabel(c)}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
+                      {pideBateria && (
+                        <Input
+                          className="w-20 shrink-0"
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={esCelularNuevo(u.condicion) ? "" : u.bateria}
+                          disabled={esCelularNuevo(u.condicion)}
+                          placeholder={esCelularNuevo(u.condicion) ? "—" : "%"}
+                          aria-label={`Batería de la unidad ${i + 1}`}
+                          onChange={(e) => updUnidad(i, { bateria: e.target.value })}
+                        />
+                      )}
                       <Input
                         className="w-24"
                         type="number"
@@ -4443,6 +4689,15 @@ export function IngresoDialog({
                         onClick={() => rmUnidad(i)}
                         disabled={unidadesManual.length === 1}
                       />
+                    </div>
+                    {categoria && (
+                      <Input
+                        value={u.notas}
+                        onChange={(e) => updUnidad(i, { notas: e.target.value })}
+                        placeholder="Observaciones (opcional): sin caja, rayón en el marco…"
+                        aria-label={`Observaciones de la unidad ${i + 1}`}
+                      />
+                    )}
                     </div>
                   ))}
                 </div>
@@ -4472,6 +4727,17 @@ export function IngresoDialog({
                       placeholder="Opcional"
                     />
                   </Field>
+                  {categoria && (
+                    <Field label="Condición (para todos)">
+                      <Select value={bulkCondicion} onChange={(e) => setBulkCondicion(e.target.value)}>
+                        {CONDICIONES_CELULAR.map((c) => (
+                          <option key={c} value={c}>
+                            {condicionVarianteLabel(c)}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  )}
                   <Field label="Costo c/u (U$)">
                     <Input
                       type="number"
@@ -4538,7 +4804,7 @@ export function IngresoDialog({
         },
         ...(modo === "nuevo" && categoria
           ? [
-              { label: "Categoría", value: otroCategoria[cat].label },
+              { label: "Categoría", value: categoriaElegida?.nombre ?? "—" },
               { label: "Precio de venta", value: fmtUsd(precioVenta) },
             ]
           : []),

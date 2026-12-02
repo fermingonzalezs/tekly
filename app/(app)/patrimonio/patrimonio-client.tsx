@@ -1,5 +1,6 @@
 "use client";
 
+import { useRenombrarInventario } from "@/components/categorias-provider";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
@@ -33,6 +34,8 @@ export function PatrimonioClient({
   variacion: VariacionPatrimonio | null;
   desdeFoto: string | null;
 }) {
+  const renombrar = useRenombrarInventario();
+  const porCategoria = p.activo.inventario.porCategoria.map(renombrar);
   const deltaHint = variacion ? `vs ${variacion.contraMes}` : undefined;
   const liquidez =
     p.activo.total > 0
@@ -46,11 +49,11 @@ export function PatrimonioClient({
     { label: "Anticipos", value: p.activo.anticipos.total },
   ].filter((d) => d.value > 0);
 
-  const inventarioRows = p.activo.inventario.porCategoria
+  const inventarioRows = porCategoria
     .filter((c) => c.valor > 0 || c.unidades > 0)
     .map((c) => ({ label: c.label, value: c.valor }));
 
-  const sinCosto = p.activo.inventario.porCategoria.reduce((a, c) => a + c.sinCosto, 0);
+  const sinCosto = porCategoria.reduce((a, c) => a + c.sinCosto, 0);
 
   return (
     <div className="space-y-6">
@@ -264,7 +267,7 @@ export function PatrimonioClient({
               </tr>
             </thead>
             <tbody>
-              {p.activo.inventario.porCategoria.map((c) => (
+              {porCategoria.map((c) => (
                 <FilaCategoria key={c.key} c={c} />
               ))}
             </tbody>

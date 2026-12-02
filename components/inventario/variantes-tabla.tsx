@@ -1,5 +1,6 @@
 "use client";
 
+import { vendible } from "@/lib/carrito-venta";
 import { BotonCarrito } from "@/components/ventas/carrito-venta";
 import { Fragment, useMemo, useState } from "react";
 import {
@@ -35,6 +36,13 @@ import type { Celular, Notebook, Variante, VarianteCategoria } from "@/lib/types
  * Los filtros de la sección (búsqueda/estado) se aplican a las **unidades**:
  * una variante sin unidades que coincidan no se muestra (salvo que no haya
  * ningún filtro activo, donde se ven todas para poder cargarles stock). */
+/** Columna con chevron (grupo / variante): va al principio de la celda (no
+ * centrada), así los chevrons y los nombres quedan en línea. */
+const COLUMNA_ARBOL = "flex min-w-0 items-center justify-start gap-2";
+/** El global centra todo `th` sin opt-out por clase: la primera columna del
+ * árbol se alinea al principio con estilo inline. */
+const AL_PRINCIPIO = { textAlign: "left" } as const;
+
 export function VariantesTabla({
   categoria = "celular",
   variantes: todasLasVariantes,
@@ -127,7 +135,7 @@ export function VariantesTabla({
       <table className="w-full text-sm">
         <thead>
           <tr className="text-xs">
-            <th className={th}>Grupo</th>
+            <th className={th} style={AL_PRINCIPIO}>Grupo</th>
             <th className={th}>Variantes</th>
             <th className={th}>Disponibles</th>
             <th className={th}>Precio</th>
@@ -165,13 +173,13 @@ export function VariantesTabla({
                   onClick={() => setGruposInvertidos((s) => toggle(s, grupo.clave))}
                 >
                   <td className="px-4 py-2.5">
-                    <span className="flex items-center justify-center gap-2 font-semibold text-neutral-900">
+                    <span className={cn(COLUMNA_ARBOL, "font-semibold text-neutral-900")}>
                       {abierto ? (
-                        <ChevronDown className="h-4 w-4 text-neutral-500" />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-neutral-500" />
                       ) : (
-                        <ChevronRight className="h-4 w-4 text-neutral-500" />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-neutral-500" />
                       )}
-                      {grupo.grupo}
+                      <span className="min-w-0 truncate">{grupo.grupo}</span>
                     </span>
                   </td>
                   <td className="px-4 py-2.5 tabular-nums text-neutral-600">
@@ -222,7 +230,7 @@ export function VariantesTabla({
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="text-xs">
-                              <th className={cn("px-4 py-2", thDivider)}>Variante</th>
+                              <th className={cn("px-4 py-2", thDivider)} style={AL_PRINCIPIO}>Variante</th>
                               {esNotebook && (
                                 <th className={cn("px-4 py-2", thDivider)}>Memoria</th>
                               )}
@@ -338,7 +346,7 @@ function VarianteRows({
         onClick={onToggle}
       >
         <td className="px-4 py-2">
-          <span className="flex items-center justify-center gap-2">
+          <span className={COLUMNA_ARBOL}>
             {expandida ? (
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
             ) : (
@@ -509,7 +517,7 @@ function UnidadesSubtabla({
               </td>
               <td className="w-px px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center gap-1">
-                  {u.estado === "disponible" && (
+                  {vendible(u.estado) && (
                     <BotonCarrito
                       tipo="celular"
                       id={u.id}
@@ -603,7 +611,7 @@ function NotebooksSubtabla({
               </td>
               <td className="w-px px-3 py-2" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center gap-1">
-                  {u.estado === "disponible" && (
+                  {vendible(u.estado) && (
                     <BotonCarrito
                       tipo="notebook"
                       id={u.id}

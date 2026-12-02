@@ -1,7 +1,7 @@
 import type { Celular, Ticket, TicketStatus, Turno, TurnoTipo, Venta } from "@/lib/types";
 import type { DashPeriodo } from "@/lib/mock-data";
 import { fmtUsd } from "@/lib/format";
-import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, margenPonderado, margenVenta } from "@/lib/ventas";
+import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, margenPonderado, margenVenta, type RubroLabels } from "@/lib/ventas";
 import { TICKET_FLOW, turnoTipo } from "@/lib/status";
 
 const MESES = [
@@ -247,6 +247,7 @@ export function ventaGananciaPorPeriodo(
 export function ventasPorRubro(
   ventas: Venta[],
   hoy = new Date(),
+  labels: RubroLabels = RUBRO_LABEL,
 ): Record<DashPeriodo, { label: string; value: number }[]> {
   const build = (periodo: DashPeriodo) => {
     const dias = new Set(diasDelPeriodo(periodo, hoy).map(claveDia));
@@ -259,7 +260,7 @@ export function ventasPorRubro(
       }
     }
     return RUBRO_ORDEN.map((cat) => ({
-      label: RUBRO_LABEL[cat],
+      label: labels[cat],
       value: Math.round(totales.get(cat) ?? 0),
     }));
   };
@@ -288,6 +289,7 @@ export function ventasRecientes(
   ventas: Venta[],
   n = 8,
   hoy = new Date(),
+  labels: RubroLabels = RUBRO_LABEL,
 ): VentaReciente[] {
   return [...ventas]
     .sort((a, b) => b.fechaISO.localeCompare(a.fechaISO))
@@ -299,16 +301,16 @@ export function ventasRecientes(
       monto: v.totalUsd,
       hace: tiempoRelativo(v.fechaISO, hoy),
       vendedor: v.vendedor,
-      ...rubroPrincipal(v),
+      ...rubroPrincipal(v, labels),
     }));
 }
 
-function rubroPrincipal(v: Venta): { rubro: string; rubroIdx: number } {
+function rubroPrincipal(v: Venta, labels: RubroLabels): { rubro: string; rubroIdx: number } {
   const principal = [...v.items].sort(
     (a, b) => b.precioUsd * b.cantidad - a.precioUsd * a.cantidad,
   )[0];
   const cat = principal ? categoriaDe(principal) : "libre";
-  return { rubro: RUBRO_LABEL[cat], rubroIdx: RUBRO_ORDEN.indexOf(cat) };
+  return { rubro: labels[cat], rubroIdx: RUBRO_ORDEN.indexOf(cat) };
 }
 
 /** "hoy" / "ayer" / "hace 3 d" / "4 oct" -- `fechaISO` parseado con `.slice()`

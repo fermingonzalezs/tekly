@@ -4,20 +4,16 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
-import { RUBRO_LABEL, RUBRO_ORDEN, type Rubro } from "@/lib/ventas";
+import { RUBRO_ORDEN, rubroLabels, type Rubro } from "@/lib/ventas";
+import { useCategorias } from "@/components/categorias-provider";
 import type { RubroMes } from "@/lib/analiticas";
 import { fmtUsd } from "@/lib/format";
 import { chartColor } from "@/lib/chart";
 
 type CatKey = Rubro;
 
-const CATS: { key: CatKey; label: string; color: string }[] = RUBRO_ORDEN.map((key, i) => ({
-  key,
-  label: RUBRO_LABEL[key],
-  color: chartColor(i),
-}));
 const COLOR: Record<CatKey, string> = Object.fromEntries(
-  CATS.map((c) => [c.key, c.color]),
+  RUBRO_ORDEN.map((key, i) => [key, chartColor(i)]),
 ) as Record<CatKey, string>;
 // orden de apilado, de abajo hacia arriba
 const STACK: CatKey[] = RUBRO_ORDEN;
@@ -29,6 +25,9 @@ const total = (m: RubroMes) => RUBRO_ORDEN.reduce((a, k) => a + m[k], 0);
 
 export function TendenciaRubros({ data, className }: { data: RubroMes[]; className?: string }) {
   const [hover, setHover] = useState<number | null>(null);
+  // Celulares/Notebooks con el nombre de la tienda (plan 030).
+  const labels = rubroLabels(useCategorias());
+  const CATS = RUBRO_ORDEN.map((key) => ({ key, label: labels[key], color: COLOR[key] }));
 
   const rows = data;
   const n = rows.length;

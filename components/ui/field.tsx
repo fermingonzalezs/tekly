@@ -1,5 +1,22 @@
-import { forwardRef } from "react";
+"use client";
+
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
+
+// En el server `useLayoutEffect` avisa por consola; allá no hay nada que medir.
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** Letra mínima a la que puede achicarse un desplegable para que su texto
+ * entre entero (regla: ningún texto cortado en una casilla). */
+const SELECT_FONT_MIN_PX = 11;
+
+let canvasMedida: CanvasRenderingContext2D | null = null;
+function anchoTexto(texto: string, font: string): number {
+  canvasMedida ??= document.createElement("canvas").getContext("2d");
+  if (!canvasMedida) return 0;
+  canvasMedida.font = font;
+  return canvasMedida.measureText(texto).width;
+}
 
 const base =
   "h-9 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none transition-colors focus:border-accent disabled:bg-neutral-50 disabled:text-neutral-400";
@@ -30,12 +47,63 @@ export const Input = forwardRef<
   return <input ref={ref} className={cn(base, className)} {...props} />;
 });
 
+/**
+ * Desplegable. **Nunca corta el texto elegido**: si la opción no entra en el
+ * ancho de la casilla, achica la letra lo justo (hasta `SELECT_FONT_MIN_PX`)
+ * y, si aun así no entra, deja el texto completo en el `title`. Se vuelve a
+ * medir al cambiar el valor, las opciones o el ancho.
+ */
 export function Select({
   className,
   ...props
 }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const ref = useRef<HTMLSelectElement>(null);
+
+  const ajustar = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.removeProperty("font-size");
+    el.removeAttribute("title");
+    const texto = el.options[el.selectedIndex]?.text ?? "";
+    if (!texto || el.clientWidth === 0) return;
+    const cs = getComputedStyle(el);
+    const disponible =
+      el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+    const base = parseFloat(cs.fontSize);
+    const ancho = anchoTexto(texto, `${cs.fontWeight} ${base}px ${cs.fontFamily}`);
+    if (ancho <= disponible) return;
+    const tamano = Math.max(SELECT_FONT_MIN_PX, Math.floor((base * disponible) / ancho * 10) / 10);
+    // `important`: le gana a un tamaño fijado con `!text-[..]` en la clase.
+    el.style.setProperty("font-size", `${tamano}px`, "important");
+    if (anchoTexto(texto, `${cs.fontWeight} ${tamano}px ${cs.fontFamily}`) > disponible) {
+      el.title = texto;
+    }
+  }, []);
+
+  useIsoLayoutEffect(ajustar, [ajustar, props.value, props.defaultValue, props.children]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => ajustar());
+    ro.observe(el);
+    // Sora carga después del primer render: medir de nuevo con la fuente real.
+    document.fonts?.ready.then(ajustar).catch(() => {});
+    return () => ro.disconnect();
+  }, [ajustar]);
+
+  const { onChange } = props;
   return (
-    <select className={cn(base, "pr-8", className)} {...props} />
+    <select
+      ref={ref}
+      className={cn(base, "pr-8", className)}
+      {...props}
+      onChange={(e) => {
+        onChange?.(e);
+        // No controlado (sin `value`): el efecto no se entera del cambio.
+        if (props.value === undefined) ajustar();
+      }}
+    />
   );
 }
 

@@ -1,3 +1,4 @@
+import { CATEGORIAS_DEFAULT } from "./categorias";
 import { describe, expect, it } from "vitest";
 import {
   coincideCondicion,
@@ -50,14 +51,14 @@ function repuesto(
 
 function otro(
   id: string,
-  categoria: OtroItem["categoria"],
+  categoria: string,
   cantidad: number,
   costoUsd = 10,
 ): OtroItem {
   return {
     id,
     nombre: `Otro ${id}`,
-    categoria,
+    categoriaId: categoria,
     precioUsd: 20,
     serializado: false,
     cantidad,
@@ -162,14 +163,14 @@ describe("unidadesPorCategoria / valorPorCategoria", () => {
   ];
 
   it("agrupa unidades por categoría en orden fijo", () => {
-    expect(unidadesPorCategoria(otros)).toEqual([
+    expect(unidadesPorCategoria(otros, CATEGORIAS_DEFAULT)).toEqual([
       { label: "iPad", value: 3 },
       { label: "AirPods", value: 4 },
     ]);
   });
 
   it("agrupa valor por categoría y ordena descendente", () => {
-    expect(valorPorCategoria(otros)).toEqual([
+    expect(valorPorCategoria(otros, CATEGORIAS_DEFAULT)).toEqual([
       { label: "iPad", value: 300 },
       { label: "AirPods", value: 100 },
     ]);
@@ -218,7 +219,7 @@ describe("resumenOtros", () => {
       {
         id: "2",
         nombre: "AirPods",
-        categoria: "airpods",
+        categoriaId: "airpods",
         precioUsd: 50,
         serializado: true,
         unidades: [
@@ -296,7 +297,7 @@ describe("valorInventario", () => {
         {
           id: "o2",
           nombre: "AirPods",
-          categoria: "airpods",
+          categoriaId: "airpods",
           precioUsd: 50,
           serializado: true,
           unidades: [

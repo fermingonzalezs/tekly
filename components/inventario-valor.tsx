@@ -1,3 +1,4 @@
+import { useRenombrarInventario } from "@/components/categorias-provider";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
@@ -30,8 +31,10 @@ export function InventarioValor({
     otros,
   });
 
+  const renombrar = useRenombrarInventario();
   const rows = porCategoria
     .filter((c) => c.valor > 0 || c.unidades > 0)
+    .map(renombrar)
     .map((c) => ({ label: c.label, value: c.valor }));
   const total = totalReal || 1;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTipoItemLabel } from "@/components/categorias-provider";
 import { Button, IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -34,7 +35,6 @@ import {
   costoFinalUnitario,
   resumenCompraStock,
   serieDeItem,
-  TIPO_ITEM_COMPRA_LABEL,
   type ItemCompraStock,
   type TipoItemCompra,
 } from "@/lib/compras";
@@ -146,6 +146,7 @@ export function ComprasClient({
   cajas: Caja[];
   stock: StockParaCompra;
 }) {
+  const tipoItemLabel = useTipoItemLabel();
   const { publish } = useRealtime();
   const esAdmin = tieneRol(user, "admin");
   const [list, setList] = useState<Compra[]>(initialCompras);
@@ -177,10 +178,13 @@ export function ComprasClient({
   // useState inicial, para que también funcione estando ya parado en
   // /compras -- el componente no se remonta en la misma ruta.
   const [varianteInicial, setVarianteInicial] = useState<string | null>(null);
+  const [categoriaInicial, setCategoriaInicial] = useState<string | null>(null);
   useEffect(() => {
     if (searchParams.get("accion") !== "nueva-compra") return;
     // ?variante=<id>: «Agregar unidad» desde la vista agrupada de Inventario.
     setVarianteInicial(searchParams.get("variante"));
+    // ?categoria=<id>: «Ingresar» desde la pestaña de una categoría de Otros.
+    setCategoriaInicial(searchParams.get("categoria"));
     setCreating(true);
     router.replace("/compras"); // limpia el param -- evita reabrir con back/refresh
   }, [searchParams, router]);
@@ -322,9 +326,9 @@ export function ComprasClient({
                 aria-label="Filtrar por tipo"
               >
                 <option value="todos">Todos los tipos</option>
-                {(Object.keys(TIPO_ITEM_COMPRA_LABEL) as TipoItemCompra[]).map((t) => (
+                {(Object.keys(tipoItemLabel) as TipoItemCompra[]).map((t) => (
                   <option key={t} value={t}>
-                    {TIPO_ITEM_COMPRA_LABEL[t]}
+                    {tipoItemLabel[t]}
                   </option>
                 ))}
               </Select>
@@ -705,7 +709,7 @@ export function ComprasClient({
       )}
 
       <NuevaCompraDialog
-        key={creating ? `n-${varianteInicial ?? ""}` : "n0"}
+        key={creating ? `n-${varianteInicial ?? ""}-${categoriaInicial ?? ""}` : "n0"}
         open={creating}
         onClose={() => {
           setCreating(false);
@@ -723,6 +727,7 @@ export function ComprasClient({
         cajas={cajas}
         stock={stock}
         varianteInicialId={varianteInicial}
+        categoriaInicialId={categoriaInicial}
       />
     </SeccionTabla>
   );
@@ -932,6 +937,7 @@ function IngresosTabla({
   ingresos: IngresoStock[];
   onOpenCompra: (compraId: string) => void;
 }) {
+  const tipoItemLabel = useTipoItemLabel();
   return (
     <Card className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -963,7 +969,7 @@ function IngresosTabla({
                 <td className="px-4 py-2">
                   <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <Icono className="h-3.5 w-3.5" aria-hidden />
-                    {TIPO_ITEM_COMPRA_LABEL[i.tipo]}
+                    {tipoItemLabel[i.tipo]}
                   </span>
                 </td>
                 <td className="px-4 py-2 text-center">
@@ -1012,6 +1018,7 @@ function NuevaCompraDialog({
   cajas,
   stock,
   varianteInicialId,
+  categoriaInicialId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1019,7 +1026,10 @@ function NuevaCompraDialog({
   cajas: Caja[];
   stock: StockParaCompra;
   varianteInicialId?: string | null;
+  /** Otros: abre el alta de un producto de esta categoría (plan 030). */
+  categoriaInicialId?: string | null;
 }) {
+  const tipoItemLabel = useTipoItemLabel();
   const [proveedor, setProveedor] = useState("");
   // Medio y caja salen de las cajas reales (mismo criterio que el pago de
   // Ventas): solo se ofrecen los medios con alguna caja activa, y la caja
@@ -1045,7 +1055,13 @@ function NuevaCompraDialog({
   const [variantes, setVariantes] = useState(stock.variantes);
   const varianteInicial = variantes.find((v) => v.id === varianteInicialId) ?? null;
   const [agregando, setAgregando] = useState<TipoItemCompra | null>(
-    varianteInicial ? (varianteInicial.categoria === "notebook" ? "notebook" : "celular") : null,
+    varianteInicial
+      ? varianteInicial.categoria === "notebook"
+        ? "notebook"
+        : "celular"
+      : categoriaInicialId
+        ? "otro"
+        : null,
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -1099,8 +1115,8 @@ function NuevaCompraDialog({
   }
 
   const botonesTipo: { tipo: TipoItemCompra; label: string }[] = [
-    { tipo: "celular", label: "Celular" },
-    { tipo: "notebook", label: "Notebook" },
+    { tipo: "celular", label: tipoItemLabel.celular },
+    { tipo: "notebook", label: tipoItemLabel.notebook },
     { tipo: "repuesto", label: "Repuesto" },
     { tipo: "otro", label: "Otro producto" },
   ];
@@ -1252,7 +1268,7 @@ function NuevaCompraDialog({
                   <tbody>
                     {carrito.map((it, idx) => (
                       <tr key={idx} className="border-t border-neutral-100">
-                        <td className="px-3 py-2">{TIPO_ITEM_COMPRA_LABEL[it.tipo]}</td>
+                        <td className="px-3 py-2">{tipoItemLabel[it.tipo]}</td>
                         <td className="px-3 py-2">{it.detalle}</td>
                         <td className="px-3 py-2 font-mono text-xs">{serieDeItem(it) || "—"}</td>
                         <td className="px-3 py-2 tabular-nums">{it.cantidad}</td>
@@ -1444,18 +1460,19 @@ function NuevaCompraDialog({
       onClose={() => setAgregando(null)}
       titulo="producto"
       categoria
-      existentes={stock.otros.map((o) => ({ id: o.id, label: o.nombre, serializado: o.serializado }))}
+      categoriaInicial={categoriaInicialId ?? undefined}
+      existentes={stock.otros.map((o) => ({ id: o.id, label: o.nombre, serializado: o.serializado, categoriaId: o.categoriaId }))}
       onIngreso={(id, cantidad, precio, unidades) => {
         const o = stock.otros.find((x) => x.id === id);
         agregar({ tipo: "otro", detalle: o?.nombre ?? "Producto", cantidad, costoUsd: precio, otroId: id, unidades });
       }}
-      onNuevo={(nombre, precio, cantidad, cat, unidades, precioVenta) =>
+      onNuevo={(nombre, precio, cantidad, cat, unidades, precioVenta, condicion) =>
         agregar({
           tipo: "otro",
           detalle: nombre,
           cantidad,
           costoUsd: precio,
-          nuevo: { nombre, categoria: cat ?? "accesorio", precioVenta: precioVenta ?? 0 },
+          nuevo: { nombre, categoriaId: cat ?? "", condicion, precioVenta: precioVenta ?? 0 },
           unidades,
         })
       }

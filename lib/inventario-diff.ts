@@ -65,8 +65,11 @@ export function diffOtro(antes: OtroItem, despues: OtroItem): string {
   if (antes.nombre !== despues.nombre) {
     cambios.push(`nombre ${antes.nombre} → ${despues.nombre}`);
   }
-  if (antes.categoria !== despues.categoria) {
-    cambios.push(`categoría ${antes.categoria} → ${despues.categoria}`);
+  if (antes.categoriaId !== despues.categoriaId) {
+    cambios.push("categoría");
+  }
+  if ((antes.condicion ?? "") !== (despues.condicion ?? "")) {
+    cambios.push(`condición ${antes.condicion || "—"} → ${despues.condicion || "—"}`);
   }
   if (antes.precioUsd !== despues.precioUsd) {
     cambios.push(`venta ${fmtUsd(antes.precioUsd)} → ${fmtUsd(despues.precioUsd)}`);

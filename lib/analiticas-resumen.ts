@@ -53,6 +53,7 @@ import {
 import { enRango, hoyISO, sumarDias, type Rango } from "@/lib/date-presets";
 import {
   RUBRO_LABEL,
+  type RubroLabels,
   RUBRO_ORDEN,
   categoriaDe,
   margenPonderado,
@@ -85,6 +86,9 @@ export type ContextoAnaliticas = {
   rangoAnterior: Rango | null;
   preset: string;
   hoy: Date;
+  /** Nombres de los rubros con los de Celulares/Notebooks de la tienda
+   * (`rubroLabels`). Sin él, los de siempre. */
+  rubros?: RubroLabels;
 };
 
 export type Row = { label: string; value: number };
@@ -230,12 +234,12 @@ export function resumenVentas(
     }
   }
   const rubroTreemap = RUBRO_ORDEN.map((cat, i) => ({
-    label: RUBRO_LABEL[cat],
+    label: (ctx.rubros ?? RUBRO_LABEL)[cat],
     value: Math.round(rubroTotales.get(cat) ?? 0),
     color: chartColor(i),
   }));
 
-  const margenTipo = margenPorTipo(filtradas);
+  const margenTipo = margenPorTipo(filtradas, ctx.rubros);
   const porDiaSemana = ventasPorDiaSemana(filtradas, ctx.rango, ctx.hoy);
   const acumulada = acumuladoDelRango(filtradas, ctx.rango, ctx.hoy);
 
@@ -405,7 +409,7 @@ export function resumenFinanzas(
   const netoUsd = ingresosUsd - egresosUsd;
 
   const ventasFiltradas = ventas.filter((v) => enRango(v.fechaISO, ctx.rango));
-  const margenTipo = margenPorTipo(ventasFiltradas);
+  const margenTipo = margenPorTipo(ventasFiltradas, ctx.rubros);
   const gananciaVentas = margenTipo.reduce((a, r) => a + r.gananciaUsd, 0);
 
   const ventasAnt = ctx.rangoAnterior
@@ -600,8 +604,10 @@ export function resumenInventario(
 
   const totalUnidadesStock =
     STOCK_CATS.reduce((a, c) => a + stockPorCat[c].unidades, 0) || 1;
+  // Celulares con el nombre de la tienda (plan 030).
+  const stockLabel = { ...CAT_STOCK_LABEL, celular: (ctx.rubros ?? RUBRO_LABEL).celular };
   const unidadesSlices = STOCK_CATS.map((c, i) => ({
-    label: CAT_STOCK_LABEL[c],
+    label: stockLabel[c],
     pct: Math.round((stockPorCat[c].unidades / totalUnidadesStock) * 100),
     color: chartColor(i),
     valueLabel: `${stockPorCat[c].unidades} u`,

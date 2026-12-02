@@ -270,7 +270,7 @@ describe("ventasPorRubro", () => {
     ];
     const mes = porLabel(ventasPorRubro(ventas, hoy).mes);
     expect(mes.Celulares).toBe(60);
-    expect(mes.Accesorios).toBe(40);
+    expect(mes["Otros productos"]).toBe(40);
     expect(mes.Reparaciones).toBe(0);
   });
 
@@ -283,7 +283,7 @@ describe("ventasPorRubro", () => {
     ];
     const mes = porLabel(ventasPorRubro(ventas, hoy).mes);
     expect(mes.Celulares).toBe(90);
-    expect(mes.Otros).toBe(60);
+    expect(mes["Ítems libres"]).toBe(60);
   });
 });
 

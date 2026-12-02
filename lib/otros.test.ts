@@ -5,7 +5,7 @@ import type { OtroItem } from "./types";
 const funda: OtroItem = {
   id: "o1",
   nombre: "Funda",
-  categoria: "accesorio",
+  categoriaId: "accesorio",
   precioUsd: 15,
   serializado: false,
   cantidad: 2,
@@ -15,7 +15,7 @@ const funda: OtroItem = {
 const airpods: OtroItem = {
   id: "o2",
   nombre: "AirPods",
-  categoria: "accesorio",
+  categoriaId: "accesorio",
   precioUsd: 200,
   serializado: true,
   unidades: [
@@ -39,6 +39,14 @@ describe("movimientoStockOtro", () => {
     const d = movimientoStockOtro(airpods, { cantidad: 1, serial: "A2" }, "ingreso");
     expect(d.ok && "unidades" in d.patch && d.patch.unidades[1].estado).toBe("disponible");
     expect(movimientoStockOtro(airpods, { cantidad: 1 }, "egreso").ok).toBe(false);
+  });
+  it("serializado: una unidad reservada se puede vender igual", () => {
+    const reservados = {
+      ...airpods,
+      unidades: [{ serial: "R1", costoUsd: 120, estado: "reservado" as const }],
+    } as OtroItem;
+    const r = movimientoStockOtro(reservados, { cantidad: 1, serial: "R1" }, "egreso");
+    expect(r.ok && "unidades" in r.patch && r.patch.unidades[0].estado).toBe("vendido");
   });
   it("disponibles", () => {
     expect(otroDisponibles(funda)).toBe(2);

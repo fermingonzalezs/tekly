@@ -10,8 +10,10 @@ import {
   SENA_MOV_COLS,
   type SenaMovRow,
 } from "@/lib/db/senas";
+import { senaEnUsd } from "@/lib/turno-venta";
 import type {
   CelularStatus,
+  MedioPago,
   OtroUnidad,
   Pago,
   Turno,
@@ -43,9 +45,12 @@ type TurnoRow = {
   tienda_id: string | null;
   tiendas: { nombre: string } | null;
   movimientos_caja?: SenaMovRow[];
+  venta_id: string | null;
+  ventas: { numero: number } | null;
+  stock_reservado: boolean;
 };
 
-const TURNO_COLS = `id, fecha, hora, duracion_min, cliente, cliente_id, tipo, estado, ticket_id, celular_ids, items_otros, pagos, nota, atiende_id, atiende:profiles!atiende_id(nombre), tienda_id, tiendas(nombre), movimientos_caja(${SENA_MOV_COLS})`;
+const TURNO_COLS = `id, fecha, hora, duracion_min, cliente, cliente_id, tipo, estado, ticket_id, celular_ids, items_otros, pagos, nota, atiende_id, atiende:profiles!atiende_id(nombre), tienda_id, tiendas(nombre), venta_id, ventas(numero), stock_reservado, movimientos_caja(${SENA_MOV_COLS})`;
 
 function toTurno(row: TurnoRow): Turno {
   return {
@@ -70,6 +75,9 @@ function toTurno(row: TurnoRow): Turno {
     atiende: row.atiende?.nombre ?? null,
     tiendaId: row.tienda_id ?? undefined,
     tienda: row.tiendas?.nombre ?? undefined,
+    // Mismo id legible que `Venta.id` (lo usa el link «Ver venta»).
+    ventaId: row.ventas ? `V-${row.ventas.numero}` : undefined,
+    stockReservado: row.stock_reservado ?? false,
   };
 }
 
@@ -147,6 +155,10 @@ function columnas(data: TurnoDatos) {
   };
 }
 
+/** Si el turno tiene algo que reservar y se pidió reservarlo. */
+const reservaStock = (data: TurnoDatos) =>
+  data.reservarStock && (data.celularIds.length > 0 || data.itemsOtros.length > 0);
+
 async function setEstadoCelulares(ids: string[], estado: CelularStatus, soloDesde?: CelularStatus) {
   if (!ids.length) return;
   const supabase = createServerClient();
@@ -157,7 +169,7 @@ async function setEstadoCelulares(ids: string[], estado: CelularStatus, soloDesd
 }
 
 /** Reserva (`reservar = true`) o libera los ítems de "Otros" de un turno. */
-async function moverStockOtros(items: TurnoOtroItem[], reservar: boolean) {
+export async function moverStockOtros(items: TurnoOtroItem[], reservar: boolean) {
   const supabase = createServerClient();
   for (const item of items) {
     const { data: otroRow, error: readError } = await supabase
@@ -200,7 +212,11 @@ export async function createTurno(data: TurnoDatos): Promise<Turno> {
   const sena = await resolverSenaCaja(data.sena);
   const { data: row, error } = await supabase
     .from("turnos")
-    .insert({ ...columnas(data), estado: "confirmado" satisfies TurnoEstado })
+    .insert({
+      ...columnas(data),
+      estado: "confirmado" satisfies TurnoEstado,
+      stock_reservado: reservaStock(data),
+    })
     .select(TURNO_COLS)
     .single();
   if (error) throw error;
@@ -228,7 +244,7 @@ export async function createTurno(data: TurnoDatos): Promise<Turno> {
   return toTurno(row as unknown as TurnoRow);
 }
 
-async function getTurno(id: string): Promise<Turno> {
+export async function getTurno(id: string): Promise<Turno> {
   const supabase = createServerClient();
   const { data, error } = await supabase.from("turnos").select(TURNO_COLS).eq("id", id).single();
   if (error) throw error;
@@ -243,7 +259,7 @@ export async function updateTurno(id: string, data: TurnoDatos): Promise<Turno> 
   const supabase = createServerClient();
   const { data: previo, error: readError } = await supabase
     .from("turnos")
-    .select(`celular_ids, items_otros, movimientos_caja(${SENA_MOV_COLS})`)
+    .select(`celular_ids, items_otros, stock_reservado, movimientos_caja(${SENA_MOV_COLS})`)
     .eq("id", id)
     .single();
   if (readError) throw readError;
@@ -264,7 +280,8 @@ export async function updateTurno(id: string, data: TurnoDatos): Promise<Turno> 
 
   const { data: row, error } = await supabase
     .from("turnos")
-    .update(columnas(data))
+    // Lo que ya estaba reservado sigue reservado aunque ahora no se pida.
+    .update({ ...columnas(data), stock_reservado: !!previo.stock_reservado || reservaStock(data) })
     .eq("id", id)
     .select(TURNO_COLS)
     .single();
@@ -287,7 +304,8 @@ export async function updateTurno(id: string, data: TurnoDatos): Promise<Turno> 
   const antesOtros = (previo.items_otros ?? []) as TurnoOtroItem[];
   const quitados = antesOtros.filter((a) => !data.itemsOtros.some((d) => clave(d) === clave(a)));
   const nuevos = data.itemsOtros.filter((d) => !antesOtros.some((a) => clave(a) === clave(d)));
-  await moverStockOtros(quitados, false);
+  // Solo se devuelve lo que el turno había descontado de verdad.
+  if (previo.stock_reservado) await moverStockOtros(quitados, false);
   if (data.reservarStock) await moverStockOtros(nuevos, true);
 
   if (accionSena === "reemplazar") {
@@ -297,6 +315,68 @@ export async function updateTurno(id: string, data: TurnoDatos): Promise<Turno> 
   }
 
   return toTurno(row as unknown as TurnoRow);
+}
+
+/** «Pasar a venta»: el stock que el turno había reservado vuelve a estar
+ * libre para que la venta lo descuente una sola vez (celulares `reservado` →
+ * `disponible`, Otros devueltos). `reservarStockTurno` lo deshace si la venta
+ * falla. No-op si el turno no reservó. */
+export async function liberarStockTurno(t: Turno): Promise<void> {
+  if (!t.stockReservado) return;
+  await setEstadoCelulares(t.celularIds ?? [], "disponible", "reservado");
+  await moverStockOtros(t.itemsOtros ?? [], false);
+}
+
+export async function reservarStockTurno(t: Turno): Promise<void> {
+  if (!t.stockReservado) return;
+  await setEstadoCelulares(t.celularIds ?? [], "reservado", "disponible");
+  await moverStockOtros(t.itemsOtros ?? [], true);
+}
+
+/** La venta salió del turno: queda atendido, vinculado a la venta y sin
+ * reserva (lo que no se vendió ya volvió al stock). `ventaId` = `Venta.id`. */
+export async function marcarTurnoVendido(turnoId: string, ventaId: string): Promise<void> {
+  const supabase = createServerClient();
+  // `Venta.id` es el número legible («V-1042»): se busca la fila real.
+  const { data: venta, error: ventaError } = await supabase
+    .from("ventas")
+    .select("id")
+    .eq("numero", Number(ventaId.replace(/^V-/, "")))
+    .single();
+  if (ventaError) throw ventaError;
+  const { error } = await supabase
+    .from("turnos")
+    .update({ estado: "atendido" satisfies TurnoEstado, venta_id: venta.id, stock_reservado: false })
+    .eq("id", turnoId);
+  if (error) throw error;
+}
+
+/** La seña del turno como `Pago` de la venta («Pasar a venta»): monto en U$
+ * desde lo que entró a caja (nunca desde el cliente), sin movimiento nuevo
+ * (`senaTurnoId`). `undefined` = el turno no tiene seña. */
+export async function pagoSenaTurno(t: Turno, dolarVenta: number): Promise<Pago | undefined> {
+  if (!t.sena) return undefined;
+  const supabase = createServerClient();
+  const { data, error } = await supabase
+    .from("cajas")
+    .select("moneda, medio_pago")
+    .eq("id", t.sena.cajaId)
+    .maybeSingle();
+  if (error) throw error;
+  const caja = data as { moneda: "usd" | "ars"; medio_pago: MedioPago } | null;
+  const montoUsd = senaEnUsd(t.sena, caja?.moneda, dolarVenta);
+  if (montoUsd <= 0) return undefined;
+  return {
+    medio: caja?.medio_pago ?? "pesos",
+    montoUsd,
+    caja: caja?.moneda ?? "usd",
+    cajaId: t.sena.cajaId,
+    sena: true,
+    senaTurnoId: t.id,
+    ...(caja?.moneda === "ars"
+      ? { cotizacion: t.sena.cotizacion ?? dolarVenta, montoArs: t.sena.monto }
+      : {}),
+  };
 }
 
 export async function setTurnoEstado(id: string, estado: TurnoEstado): Promise<Turno> {

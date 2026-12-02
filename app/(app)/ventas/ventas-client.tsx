@@ -65,7 +65,8 @@ import {
   categoriaDe,
   motivoNoConfirmable,
   VENDEDOR_LIBRE_MAX,
-  RUBRO_LABEL,
+  RUBRO_ORDEN,
+  rubroLabels,
   MODALIDAD_LABEL,
   MODALIDADES,
   type ResumenVentas,
@@ -104,6 +105,7 @@ import type {
   Tienda,
   TiendaSeleccion,
   OtroItem,
+  Turno,
   Pago,
   Repuesto,
   Servicio,
@@ -118,7 +120,16 @@ import { ClientePicker } from "@/components/ui/cliente-picker";
 import { useOutsideClick } from "@/components/ui/use-outside-click";
 import { createVentaAction, deleteVentaAction } from "./actions";
 import { diferenciaDeVenta, precioMayoristaDe, precioSegunModalidad } from "@/lib/precios";
-import { filtrarDisponibles, type ItemCarrito } from "@/lib/carrito-venta";
+import { filtrarDisponibles, vendible } from "@/lib/carrito-venta";
+import { useCategorias } from "@/components/categorias-provider";
+import { garantiaDeCategoria, nombreCategoria, nombreTipo } from "@/lib/categorias";
+import {
+  PRECARGA_VACIA,
+  precargaDeTurno,
+  puedePasarAVenta,
+  senaEnUsd,
+  type PrecargaVenta,
+} from "@/lib/turno-venta";
 import { leerCarrito, vaciarCarrito } from "@/components/ventas/carrito-venta";
 
 const PROCEDENCIAS = [
@@ -166,6 +177,16 @@ function itemMargenLabel(i: VentaItem): string {
 /** «U$850»: dólares sin espacio entre el símbolo y el número (Nueva venta). */
 function usdPegado(n: number): string {
   return "U$" + fmtNum(Math.round(n));
+}
+
+/** Unidad reservada (p. ej. por un turno): se puede vender igual, solo se avisa. */
+function ChipReservado() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-700">
+      <span className={cn("h-1.5 w-1.5 rounded-full", dotClass.amber)} />
+      Reservado
+    </span>
+  );
 }
 
 function ChipRegalo() {
@@ -288,6 +309,8 @@ export type CrearVentaInput = {
   pagos: (Pago & { canje?: CanjeEquipo })[];
   /** Vuelto entregado (caja + U$); el server lee medio/moneda de la caja. */
   vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago };
+  /** «Pasar a venta» desde un turno: el server toma su seña y su reserva. */
+  turnoId?: string;
   /** Faltante de cobro aceptado en el cartel «¿Seguro…?» (U$, 0 = completo). */
   diferenciaAceptadaUsd?: number;
   margenPct: number;
@@ -316,6 +339,7 @@ export function VentasClient({
   totalItems,
   openId,
   ventaAbierta,
+  turnoOrigen = null,
   clientesOpciones,
   celulares,
   notebooks,
@@ -345,6 +369,8 @@ export function VentasClient({
   totalItems: number;
   openId: string | null;
   ventaAbierta: Venta | null;
+  /** `?turno=<id>` («Pasar a venta» desde la Agenda): el turno a precargar. */
+  turnoOrigen?: Turno | null;
   clientesOpciones: ClienteOpcion[];
   celulares: Celular[];
   notebooks: Notebook[];
@@ -378,6 +404,9 @@ export function VentasClient({
 
   const searchParams = useSearchParams();
   const router = useRouter();
+  // Nombres de Celulares/Notebooks de la tienda (plan 030).
+  const categorias = useCategorias();
+  const rubros = rubroLabels(categorias);
   const acc: AccionesVentas = acciones ?? {
     crearVenta: createVentaAction,
     eliminarVenta: deleteVentaAction,
@@ -385,8 +414,10 @@ export function VentasClient({
   };
   const [isPending, startTransition] = useTransition();
   const [creating, setCreating] = useState(false);
-  /** Unidades que llegan del carrito de Inventario («Pasar a la venta»). */
-  const [precarga, setPrecarga] = useState<ItemCarrito[]>([]);
+  /** Lo que entra ya cargado en Nueva venta: el carrito de Inventario o un
+   * turno de la Agenda («Pasar a venta»). */
+  const [precarga, setPrecarga] = useState<PrecargaVenta>(PRECARGA_VACIA);
+  const [precargaDeCarrito, setPrecargaDeCarrito] = useState(false);
   const [openOverride, setOpenOverride] = useState<string | null | undefined>(
     undefined,
   );
@@ -464,19 +495,42 @@ export function VentasClient({
   // ya cargadas: solo las que siguen disponibles; el resto se avisa.
   useEffect(() => {
     if (searchParams.get("accion") !== "nueva-venta") return;
+    const avisarAfuera = (nombres: string[]) => {
+      if (nombres.length === 0) return;
+      setAviso(
+        `${nombres.join(", ")} ya no ${nombres.length === 1 ? "está disponible" : "están disponibles"} y no se ${nombres.length === 1 ? "agregó" : "agregaron"} a la venta.`,
+      );
+    };
     if (searchParams.get("carrito") === "1") {
       const { entran, afuera } = filtrarDisponibles(leerCarrito(), {
-        celulares: new Set(celulares.filter((c) => c.estado === "disponible").map((c) => c.id)),
-        notebooks: new Set(notebooks.filter((n) => n.estado === "disponible").map((n) => n.id)),
+        celulares: new Set(celulares.filter((c) => vendible(c.estado)).map((c) => c.id)),
+        notebooks: new Set(notebooks.filter((n) => vendible(n.estado)).map((n) => n.id)),
       });
-      setPrecarga(entran);
-      if (afuera.length > 0) {
+      setPrecarga({ items: entran.map((i) => ({ tipo: i.tipo, id: i.id })) });
+      setPrecargaDeCarrito(true);
+      avisarAfuera(afuera.map((i) => i.nombre));
+    } else if (searchParams.get("turno")) {
+      setPrecargaDeCarrito(false);
+      if (turnoOrigen && turnoOrigen.id === searchParams.get("turno") && puedePasarAVenta(turnoOrigen)) {
+        const monedaSena = cajas.find((c) => c.id === turnoOrigen.sena?.cajaId)?.moneda;
+        const { precarga: p, afuera } = precargaDeTurno(
+          turnoOrigen,
+          { celulares, otros },
+          senaEnUsd(turnoOrigen.sena, monedaSena, dolarVenta),
+        );
+        setPrecarga(p);
+        avisarAfuera(afuera);
+      } else {
+        setPrecarga(PRECARGA_VACIA);
         setAviso(
-          `${afuera.map((i) => i.nombre).join(", ")} ya no ${afuera.length === 1 ? "está disponible" : "están disponibles"} y no se ${afuera.length === 1 ? "agregó" : "agregaron"} a la venta.`,
+          turnoOrigen?.ventaId
+            ? `Este turno ya se pasó a la venta ${turnoOrigen.ventaId}.`
+            : "No se encontró el turno (o está cancelado): la venta arranca vacía.",
         );
       }
     } else {
-      setPrecarga([]);
+      setPrecarga(PRECARGA_VACIA);
+      setPrecargaDeCarrito(false);
     }
     setCreating(true);
     router.replace(basePath);
@@ -584,16 +638,26 @@ export function VentasClient({
         <ReciboGarantiaItems
           items={itemsVenta.map((i) => ({
             detalle: i.detalle,
-            serial: i.celularId
-              ? celularesPorId.get(i.celularId)?.imei
-              : i.notebookId
-                ? notebooksPorId.get(i.notebookId)?.numeroSerie
-                : undefined,
+            serial:
+              i.serial ??
+              (i.celularId
+                ? celularesPorId.get(i.celularId)?.imei
+                : i.notebookId
+                  ? notebooksPorId.get(i.notebookId)?.numeroSerie
+                  : undefined),
             garantia: i.celularId
               ? negocio.garantiaTexto || "—"
               : i.notebookId
                 ? notebooksPorId.get(i.notebookId)?.garantia || negocio.garantiaTexto || "—"
-                : "—",
+                : i.otroId
+                  ? // Otros: la garantía de su categoría, si no la del negocio (plan 030).
+                    garantiaDeCategoria(
+                      categorias.find(
+                        (c) => c.id === otros.find((o) => o.id === i.otroId)?.categoriaId,
+                      ),
+                      negocio.garantiaTexto,
+                    )
+                  : "—",
           }))}
         />
         <ReciboNota titulo="Condiciones de garantía" texto={negocio.garantiaCondiciones} />
@@ -623,11 +687,11 @@ export function VentasClient({
                     // Precio de lista: el descuento va como ajuste aparte.
                     montoUsd: i.cantidad * (i.precioListaUsd ?? i.precioUsd),
                     montoLabel: i.regalo ? "Regalo" : undefined,
-                    serial: i.celularId
+                    serial: i.serial ?? (i.celularId
                       ? celularesPorId.get(i.celularId)?.imei
                       : i.notebookId
                         ? notebooksPorId.get(i.notebookId)?.numeroSerie
-                        : undefined,
+                        : undefined),
                   }))}
                   ajustes={
                     recibo.venta.regalo
@@ -648,7 +712,7 @@ export function VentasClient({
                   titulo="Forma de pago"
                   lineas={[
                     ...recibo.venta.pagos.map((p) => ({
-                      detalle: (p.sena ? "Seña · " : "") + medioPagoCfg[p.medio].label,
+                      detalle: (p.senaTurnoId ? "Seña del turno · " : p.sena ? "Seña · " : "") + medioPagoCfg[p.medio].label,
                       montoUsd: p.montoUsd,
                       montoLabel: montoPagoLabel(p),
                     })),
@@ -872,10 +936,11 @@ export function VentasClient({
                   aria-label="Filtrar por tipo"
                 >
                   <option value="">Todo</option>
-                  <option value="celular">Celulares</option>
-                  <option value="servicio">Reparaciones</option>
-                  <option value="otro">Accesorios</option>
-                  <option value="libre">Otros</option>
+                  {RUBRO_ORDEN.map((r) => (
+                    <option key={r} value={r}>
+                      {rubros[r]}
+                    </option>
+                  ))}
                 </Select>
                 {filtros.preset === "personalizado" && (
                   <div className="flex items-center gap-2">
@@ -920,7 +985,7 @@ export function VentasClient({
                   )}
                   {filtros.tipo && (
                     <FiltroChip
-                      label={`Tipo: ${RUBRO_LABEL[filtros.tipo]}`}
+                      label={`Tipo: ${rubros[filtros.tipo]}`}
                       onClear={() => actualizar({ tipo: "" })}
                     />
                   )}
@@ -996,7 +1061,7 @@ export function VentasClient({
           setCreating(false);
           // Cancelar no vacía el carrito (sigue en Inventario), pero el
           // próximo «Nueva venta» arranca vacío.
-          setPrecarga([]);
+          setPrecarga(PRECARGA_VACIA);
         }}
         clientesOpciones={clientesOpciones}
         celulares={celulares}
@@ -1017,10 +1082,9 @@ export function VentasClient({
         onCreate={(v) => {
           setCreating(false);
           // La venta salió del carrito: se vacía (si se cancela, queda).
-          if (precarga.length > 0) {
-            vaciarCarrito();
-            setPrecarga([]);
-          }
+          if (precargaDeCarrito) vaciarCarrito();
+          setPrecarga(PRECARGA_VACIA);
+          setPrecargaDeCarrito(false);
           setVentaOk(
             [v.id, v.cliente, v.regalo ? "Regalo" : "U$" + fmtNum(Math.round(v.totalUsd))].join(" · "),
           );
@@ -1373,8 +1437,8 @@ function VentasTabla({
                   {tiendaDe(v) && <TiendaTag nombre={tiendaDe(v)!} className="mt-1" />}
                 </td>
                 <td className="max-w-[160px] truncate px-5 py-2 text-center">{v.cliente}</td>
-                <td className="max-w-[260px] truncate px-5 py-2 text-neutral-600 text-center">
-                  {v.items.map((i) => i.detalle).join(" · ")}
+                <td className="max-w-[260px] px-5 py-2 text-neutral-600 text-center">
+                  <ItemsConSerie items={v.items} />
                 </td>
                 <td className="px-5 py-2">
                   <PagoChip pagos={v.pagos} />
@@ -1476,6 +1540,7 @@ function ItemsVendidosTabla({
   onLimpiar: () => void;
   onNueva: () => void;
 }) {
+  const rubros = rubroLabels(useCategorias());
   const colSpan = puedeVerCosto ? 8 : 6;
   return (
     <>
@@ -1501,7 +1566,7 @@ function ItemsVendidosTabla({
               </p>
               <span className="flex shrink-0 items-center gap-1.5">
                 {i.regalo && <ChipRegalo />}
-                <span className="text-xs text-neutral-500">{RUBRO_LABEL[categoriaDe(i)]}</span>
+                <span className="text-xs text-neutral-500">{rubros[categoriaDe(i)]}</span>
               </span>
             </div>
             {serial && (
@@ -1639,6 +1704,26 @@ function TiendaTag({ nombre, className }: { nombre: string; className?: string }
   );
 }
 
+/** Ítems de una venta en la tabla: uno por línea y, debajo, su IMEI / número
+ * de serie entre paréntesis cuando lo tiene. */
+function ItemsConSerie({ items }: { items: VentaItem[] }) {
+  return (
+    <span className="flex flex-col gap-1">
+      {items.map((i, k) => {
+        const serie = i.serial ?? i.otroSerial;
+        return (
+          <span key={k} className="block min-w-0">
+            <span className="block truncate">{i.detalle}</span>
+            {serie && (
+              <span className="block truncate font-mono text-[11px] text-neutral-500">({serie})</span>
+            )}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function VentaCardMobile({
   venta: v,
   tienda,
@@ -1668,9 +1753,9 @@ function VentaCardMobile({
       <div className="flex items-stretch gap-3 p-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium text-neutral-900">{v.cliente}</p>
-          <p className="mt-0.5 truncate text-xs text-neutral-500">
-            {v.items.map((i) => i.detalle).join(" · ")}
-          </p>
+          <div className="mt-0.5 text-xs text-neutral-500">
+            <ItemsConSerie items={v.items} />
+          </div>
           {tienda && <TiendaTag nombre={tienda} className="mt-1.5" />}
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5">
             <PagoChip pagos={v.pagos} />
@@ -1852,9 +1937,14 @@ function VentaDetalle({
         <Card className="divide-y divide-neutral-100 overflow-hidden md:hidden">
           {venta.items.map((i, idx) => (
             <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                <span className="min-w-0 truncate text-sm text-neutral-900">{i.detalle}</span>
-                {i.regalo && !venta.regalo && <ChipRegalo />}
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="min-w-0 truncate text-sm text-neutral-900">{i.detalle}</span>
+                  {i.regalo && !venta.regalo && <ChipRegalo />}
+                </span>
+                {i.serial && (
+                  <span className="truncate font-mono text-xs text-neutral-500">{i.serial}</span>
+                )}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-neutral-500">
                 ×{i.cantidad}
@@ -1928,6 +2018,11 @@ function VentaDetalle({
                       <span className="truncate">{i.detalle}</span>
                       {i.regalo && !venta.regalo && <ChipRegalo />}
                     </span>
+                    {i.serial && (
+                      <span className="mt-0.5 block font-mono text-xs text-neutral-500">
+                        {i.serial}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-center tabular-nums">{i.cantidad}</td>
                   {puedeVerCosto && (
@@ -2029,7 +2124,7 @@ function VentaDetalle({
                   </span>
                   {p.sena && (
                     <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-accent">
-                      Seña
+                      {p.senaTurnoId ? "Seña del turno" : "Seña"}
                     </span>
                   )}
                   {p.medio !== "canje" && (
@@ -2167,6 +2262,8 @@ type DraftItem = VentaItem & {
   precioListaCat?: number;
   precioMayoristaCat?: number | null;
   precioManual?: boolean;
+  /** La unidad estaba reservada (turno): se vende igual, solo se avisa. */
+  reservado?: boolean;
 };
 
 /** Costo / ganancia / margen de la venta que se está cargando (solo
@@ -2230,11 +2327,20 @@ const TONO_FILA_PAGO: Record<TonoFilaPago, string> = {
 
 /** Etiqueta al inicio de cada fila del bloque «Pago» (Método N / Seña /
  * Vuelto). Ancho fijo para que las filas queden alineadas. */
-function EtiquetaFilaPago({ tono, children }: { tono: TonoFilaPago; children: string }) {
+function EtiquetaFilaPago({
+  tono,
+  children,
+  className,
+}: {
+  tono: TonoFilaPago;
+  children: string;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
-        "w-[5.5rem] shrink-0 rounded-md px-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wider",
+        className,
+        "shrink-0 whitespace-nowrap rounded-md px-2 py-1 sm:w-full sm:px-1 text-center text-[11px] font-semibold uppercase tracking-wide",
         TONO_FILA_PAGO[tono],
       )}
     >
@@ -2243,59 +2349,24 @@ function EtiquetaFilaPago({ tono, children }: { tono: TonoFilaPago; children: st
   );
 }
 
-/** Fila de Seña / Vuelto sin cargar: siempre a la vista para que se vea que
- * existe; elegir un medio la habilita (caja y monto quedan en «—»). */
-function FilaPagoVacia({
-  etiqueta,
-  tono,
-  vacio,
-  medios,
-  onMedio,
-}: {
-  etiqueta: string;
-  tono: TonoFilaPago;
-  vacio: string;
-  medios: MedioPago[];
-  onMedio: (medio: MedioPago | "") => void;
-}) {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-dashed border-neutral-200">
-      <div className="flex min-w-max items-center justify-center gap-2 p-1">
-        <EtiquetaFilaPago tono={tono}>{etiqueta}</EtiquetaFilaPago>
-        <Select
-          value=""
-          onChange={(e) => onMedio(e.target.value as MedioPago | "")}
-          className="w-40 shrink-0 !text-center ![text-align-last:center]"
-          aria-label={`Medio de ${etiqueta.toLowerCase()}`}
-          disabled={medios.length === 0}
-        >
-          <option value="">{vacio}</option>
-          {medios.map((m) => (
-            <option key={m} value={m}>
-              {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
-            </option>
-          ))}
-        </Select>
-        <Select
-          value=""
-          disabled
-          className="w-32 shrink-0 !text-center ![text-align-last:center]"
-          aria-label={`Caja de ${etiqueta.toLowerCase()}`}
-        >
-          <option value="">—</option>
-        </Select>
-        <Input
-          disabled
-          className="w-32 shrink-0 !text-center"
-          placeholder="—"
-          aria-label={`Monto de ${etiqueta.toLowerCase()}`}
-        />
-        {/* Lugar del botón de quitar, para que las columnas no se corran. */}
-        <span className="w-10 shrink-0" />
-      </div>
-    </div>
-  );
-}
+/** Fila del bloque «Pago» (Método N / Seña / Vuelto), sin scroll horizontal
+ * y sin textos cortados. Desde `md` (el bloque va a todo el ancho del modal)
+ * es una sola fila: etiqueta · medio · caja · monto · quitar. En mobile, dos
+ * columnas: etiqueta | quitar, y abajo medio, caja y monto a todo el ancho. */
+const FILA_PAGO =
+  "grid grid-cols-2 items-center gap-x-2 gap-y-1.5 rounded-lg border border-neutral-200 p-1.5 md:grid-cols-[4.75rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]";
+const ETIQUETA_FILA_PAGO = "justify-self-start md:justify-self-stretch";
+// Selects de la fila: letra 13px y poco relleno (la flecha nativa ya ocupa
+// su lugar) para que «💳 Tarjeta de crédito» o el nombre de la caja entren.
+const SELECT_FILA_PAGO = "!pl-2 !pr-7 !text-[13px]";
+const MEDIO_FILA_PAGO =
+  "row-start-2 col-start-1 col-span-2 w-full min-w-0 !text-center ![text-align-last:center] md:col-span-1 md:row-start-1 md:col-start-2 " +
+  SELECT_FILA_PAGO;
+const CAJA_FILA_PAGO = "row-start-3 col-start-1 col-span-2 w-full min-w-0 md:col-span-1 md:row-start-1 md:col-start-3";
+const SELECT_CENTRADO = "!text-center ![text-align-last:center] " + SELECT_FILA_PAGO;
+const QUITAR_FILA_PAGO = "row-start-1 col-start-2 justify-self-end md:col-start-5";
+const MONTO_FILA_PAGO =
+  "col-span-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 md:col-span-1 md:row-start-1 md:col-start-4";
 
 type CatItem = {
   key: string;
@@ -2312,6 +2383,10 @@ type CatItem = {
   disponibles?: number;
   /** Repuesto del stock (solo en el buscador de regalos). */
   repuestoId?: string;
+  /** Unidad reservada (p. ej. por un turno): se puede vender igual. */
+  reservado?: boolean;
+  /** «Otros»: su categoría (para el chip del buscador). */
+  categoriaId?: string;
 };
 
 const origenTone: Record<Origen, "violet" | "blue" | "green" | "gray"> = {
@@ -2355,6 +2430,7 @@ function draftDeCatalogo(c: CatItem, mayorista: number | null, modalidad: Modali
     precioUsd: precioSegunModalidad(c.precioUsd, mayorista, modalidad),
     precioListaCat: c.precioUsd,
     precioMayoristaCat: mayorista,
+    reservado: c.reservado || undefined,
   };
 }
 
@@ -2370,6 +2446,38 @@ function catDeCelular(e: Celular): CatItem {
     costoUsd: e.costoUsd,
     precioUsd: e.precioUsd,
     serial: e.imei,
+    reservado: e.estado === "reservado" || undefined,
+  };
+}
+
+/** Opción del catálogo para un producto de «Otros»: una unidad puntual si es
+ * serializado (`serial`), o el producto por cantidad. La usan el buscador y
+ * la precarga de un turno. `undefined` si la unidad no existe. */
+function catDeOtro(o: OtroItem, serial?: string): CatItem {
+  if (o.serializado) {
+    const u = o.unidades.find((x) => x.serial === serial);
+    return {
+      key: "o-" + o.id + "-" + serial,
+      origen: "otro",
+      refId: o.id,
+      nombre: [o.nombre, u?.color].filter(Boolean).join(" "),
+      costoUsd: u?.costoUsd,
+      precioUsd: o.precioUsd,
+      serial,
+      otroSerial: serial,
+      reservado: u?.estado === "reservado" || undefined,
+      categoriaId: o.categoriaId,
+    };
+  }
+  return {
+    key: "o-" + o.id,
+    origen: "otro",
+    refId: o.id,
+    nombre: o.nombre,
+    costoUsd: otroCostoPromedio(o),
+    precioUsd: o.precioUsd,
+    disponibles: o.cantidad,
+    categoriaId: o.categoriaId,
   };
 }
 
@@ -2389,6 +2497,7 @@ function catDeNotebook(n: Notebook): CatItem {
     costoUsd: n.costoUsd,
     precioUsd: n.precioUsd,
     serial: n.numeroSerie || undefined,
+    reservado: n.estado === "reservado" || undefined,
   };
 }
 
@@ -2418,6 +2527,7 @@ function ItemBuscador({
   /** Id de la lista (accesibilidad): distinto si hay dos buscadores. */
   listId?: string;
 }) {
+  const categorias = useCategorias();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -2426,36 +2536,18 @@ function ItemBuscador({
 
   const catalogo: CatItem[] = useMemo(
     () => [
-      ...celulares.filter((e) => e.estado === "disponible").map(catDeCelular),
-      ...notebooks.filter((n) => n.estado === "disponible").map(catDeNotebook),
+      // Lo reservado (p. ej. por un turno) también se vende: se marca «Reservado».
+      ...celulares.filter((e) => vendible(e.estado)).map(catDeCelular),
+      ...notebooks.filter((n) => vendible(n.estado)).map(catDeNotebook),
       // «Otros»: solo lo que hay en stock. Serializados, una opción por
       // unidad disponible; por cantidad, una opción con su tope.
       ...otros.flatMap((o): CatItem[] =>
         o.serializado
           ? o.unidades
-              .filter((u) => (u.estado ?? "disponible") === "disponible")
-              .map((u) => ({
-                key: "o-" + o.id + "-" + u.serial,
-                origen: "otro" as const,
-                refId: o.id,
-                nombre: [o.nombre, u.color].filter(Boolean).join(" "),
-                costoUsd: u.costoUsd,
-                precioUsd: o.precioUsd,
-                serial: u.serial,
-                otroSerial: u.serial,
-              }))
+              .filter((u) => vendible(u.estado ?? "disponible"))
+              .map((u) => catDeOtro(o, u.serial))
           : o.cantidad > 0
-            ? [
-                {
-                  key: "o-" + o.id,
-                  origen: "otro" as const,
-                  refId: o.id,
-                  nombre: o.nombre,
-                  costoUsd: otroCostoPromedio(o),
-                  precioUsd: o.precioUsd,
-                  disponibles: o.cantidad,
-                },
-              ]
+            ? [catDeOtro(o)]
             : [],
       ),
       ...servicios
@@ -2579,7 +2671,13 @@ function ItemBuscador({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Badge tone={c.repuestoId ? "amber" : origenTone[c.origen]}>
-                  {c.repuestoId ? "Repuesto" : origenLabel[c.origen]}
+                  {c.repuestoId
+                    ? "Repuesto"
+                    : c.origen === "celular" || c.origen === "notebook"
+                      ? nombreTipo(categorias, c.origen, { singular: true })
+                      : c.origen === "otro"
+                        ? nombreCategoria(categorias, c.categoriaId)
+                        : origenLabel[c.origen]}
                 </Badge>
                 <span className="truncate">{c.nombre}</span>
                 {c.serial && c.serial !== "—" && (
@@ -2587,6 +2685,7 @@ function ItemBuscador({
                     {c.serial}
                   </span>
                 )}
+                {c.reservado && <ChipReservado />}
               </span>
               <span className="shrink-0 font-semibold text-neutral-500">
                 {fmtUsd(c.precioUsd)}
@@ -2636,11 +2735,11 @@ function NuevaVentaDialog({
   cajas,
   negocio,
   variantes = [],
-  dolarVenta,
+  dolarVenta: dolarVentaApi,
   user,
   crearVenta,
   modoDemo = false,
-  precarga = [],
+  precarga = PRECARGA_VACIA,
 }: {
   open: boolean;
   onClose: () => void;
@@ -2660,10 +2759,11 @@ function NuevaVentaDialog({
   user: SessionUser;
   crearVenta: (input: CrearVentaInput) => Promise<Venta>;
   modoDemo?: boolean;
-  /** Unidades que vienen del carrito de Inventario: entran ya cargadas. */
-  precarga?: ItemCarrito[];
+  /** Lo que entra ya cargado: unidades del carrito de Inventario, o los
+   * productos, el cliente, la tienda y la seña de un turno. */
+  precarga?: PrecargaVenta;
 }) {
-  const [cliente, setCliente] = useState<ClienteSeleccion | null>(null);
+  const [cliente, setCliente] = useState<ClienteSeleccion | null>(precarga.cliente ?? null);
 
   // Vendedor: se elige un usuario del sistema o «Otro», y en ese caso el
   // nombre se escribe en la misma casilla. Arranca en el usuario actual.
@@ -2673,7 +2773,9 @@ function NuevaVentaDialog({
   const [vendedorLibre, setVendedorLibre] = useState("");
   const vendedorEsLibre = vendedorSel === VENDEDOR_LIBRE;
   // Tienda: "" = la principal (nombre del negocio), un id, o TIENDA_NUEVA.
-  const [tiendaSel, setTiendaSel] = useState("");
+  const [tiendaSel, setTiendaSel] = useState(
+    precarga.tiendaId && tiendas.some((t) => t.id === precarga.tiendaId) ? precarga.tiendaId : "",
+  );
   const [tiendaNueva, setTiendaNueva] = useState("");
   const tienda: TiendaSeleccion =
     tiendaSel === TIENDA_NUEVA
@@ -2749,13 +2851,20 @@ function NuevaVentaDialog({
   };
 
   const [items, setItems] = useState<DraftItem[]>(() =>
-    precarga.flatMap((p) => {
+    precarga.items.flatMap((p) => {
       const c =
         p.tipo === "celular"
-          ? celulares.filter((x) => x.id === p.id && x.estado === "disponible").map(catDeCelular)[0]
-          : notebooks.filter((x) => x.id === p.id && x.estado === "disponible").map(catDeNotebook)[0];
+          ? celulares.filter((x) => x.id === p.id && vendible(x.estado)).map(catDeCelular)[0]
+          : p.tipo === "notebook"
+            ? notebooks.filter((x) => x.id === p.id && vendible(x.estado)).map(catDeNotebook)[0]
+            : (() => {
+                const o = otros.find((x) => x.id === p.id);
+                return o ? catDeOtro(o, p.serial) : undefined;
+              })();
+      if (!c) return [];
       // La modalidad arranca en «Minorista»: precio de lista.
-      return c ? [draftDeCatalogo(c, mayoristaDe(c), "minorista")] : [];
+      const draft = draftDeCatalogo(c, mayoristaDe(c), "minorista");
+      return [p.tipo === "otro" ? { ...draft, cantidad: p.cantidad } : draft];
     }),
   );
   const [pagos, setPagos] = useState<DraftPago[]>([
@@ -2767,6 +2876,29 @@ function NuevaVentaDialog({
   ]);
   // Vuelto que se le dio al cliente (fila «Vuelto», siempre visible): sale de una caja.
   const [vuelto, setVuelto] = useState<DraftVuelto | null>(null);
+  // Cotización del dólar para los pagos en pesos: arranca en la de la API
+  // (y la sigue mientras nadie la toque) pero se puede cambiar a mano. Es la
+  // que se guarda en la venta (`dolarVenta` → `Pago.cotizacion`).
+  const [cotizacion, setCotizacion] = useState(dolarVentaApi);
+  const [cotizacionManual, setCotizacionManual] = useState(false);
+  useEffect(() => {
+    // Llega la cotización de la API (o cambia): los pesos ya cargados se
+    // mantienen (`cambiarCotizacion`).
+    if (!cotizacionManual && dolarVentaApi > 0 && dolarVentaApi !== cotizacion) {
+      cambiarCotizacion(dolarVentaApi);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dolarVentaApi, cotizacionManual]);
+  const dolarVenta = cotizacion > 0 ? cotizacion : dolarVentaApi;
+  /** Cambia la cotización sin cambiar los pesos ya cargados: los pagos y el
+   * vuelto en cajas ARS conservan sus pesos y se recalcula su U$. */
+  function cambiarCotizacion(nueva: number) {
+    if (!(nueva > 0)) return;
+    const factor = dolarVenta / nueva;
+    setPagos((ps) => ps.map((p) => (p.caja === "ars" ? { ...p, montoUsd: p.montoUsd * factor } : p)));
+    setVuelto((v) => (v && v.caja === "ars" ? { ...v, montoUsd: v.montoUsd * factor } : v));
+    setCotizacion(nueva);
+  }
   // Descuento sobre el total: monto fijo (U$) o porcentaje. Solo descuenta.
   const [descuentoTipo, setDescuentoTipo] = useState<"usd" | "pct">("usd");
   const [descuentoValor, setDescuentoValor] = useState("");
@@ -2804,7 +2936,19 @@ function NuevaVentaDialog({
   const margenPct = rentabilidad.margenPct ?? 0;
   // Venta de regalo: todos los ítems son regalo → total 0, no se cobra.
   const ventaRegalo = esVentaRegalo(items);
-  const pagosEfectivos = ventaRegalo ? [] : pagos;
+  // Seña del turno de origen («Pasar a venta»): ya está en caja, cuenta como
+  // cobrada y no se vuelve a cargar. Si cubre todo, el «Método 1» vacío no
+  // hace falta.
+  const senaTurnoUsd = ventaRegalo ? 0 : (precarga.turno?.senaUsd ?? 0);
+  const pagosEfectivos = ventaRegalo
+    ? []
+    : senaTurnoUsd > 0
+      ? pagos.filter((p) => p.montoUsd > 0 || p.medio === "canje" || p.sena)
+      : pagos;
+  const pagosConSenaTurno =
+    senaTurnoUsd > 0
+      ? [...pagosEfectivos, { montoUsd: senaTurnoUsd, medio: "pesos" as const }]
+      : pagosEfectivos;
   // Lo que ya está en la venta, para no ofrecerlo dos veces en los buscadores.
   const clavesStock = items
     .map((i) =>
@@ -2817,7 +2961,7 @@ function NuevaVentaDialog({
     )
     .filter(Boolean);
   const vueltoEfectivo = ventaRegalo ? null : vuelto;
-  const restante = calcularRestante(totalPrecio, pagosEfectivos, vueltoEfectivo?.montoUsd ?? 0);
+  const restante = calcularRestante(totalPrecio, pagosConSenaTurno, vueltoEfectivo?.montoUsd ?? 0);
   const clienteNombre = cliente?.nombre ?? "";
 
   const motivo = motivoNoConfirmable({
@@ -2827,12 +2971,15 @@ function NuevaVentaDialog({
       : (vendedores.find((v) => v.id === vendedorSel)?.nombre ?? ""),
     ...(tiendaSel === TIENDA_NUEVA ? { tiendaNueva } : {}),
     items: items.map((i) => ({ detalle: i.detalle, precioUsd: i.precioUsd, regalo: i.regalo })),
-    pagos: pagosEfectivos.map((p) => ({
-      montoUsd: p.montoUsd,
-      medio: p.medio,
-      canjeEquipo: p.canje?.modelo,
-      sena: p.sena,
-    })),
+    pagos: [
+      ...pagosEfectivos.map((p) => ({
+        montoUsd: p.montoUsd,
+        medio: p.medio,
+        canjeEquipo: p.canje?.modelo,
+        sena: p.sena,
+      })),
+      ...(senaTurnoUsd > 0 ? [{ montoUsd: senaTurnoUsd, medio: "pesos" as const }] : []),
+    ],
     vuelto: vueltoEfectivo ?? undefined,
     subtotalUsd: subtotalPrecio,
     ajusteUsd: ajustePedido,
@@ -3015,7 +3162,7 @@ function NuevaVentaDialog({
           tienda,
           procedencia,
           modalidad,
-          items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, ...i }) => ({
+          items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, reservado, ...i }) => ({
             ...i,
             // El server prorratea la diferencia: se manda el precio de lista.
             costoUsd: costoUnitarioItem(i, costoRepuesto),
@@ -3032,6 +3179,7 @@ function NuevaVentaDialog({
               }
             : undefined,
           diferenciaAceptadaUsd: diferenciaPendiente,
+          turnoId: precarga.turno?.id,
           margenPct: Math.round(margenPct * 10) / 10,
           tipo: items.some((i) => i.origen === "celular" || i.origen === "notebook")
             ? "venta"
@@ -3091,7 +3239,7 @@ function NuevaVentaDialog({
         </>
       }
     >
-      <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-5 lg:space-y-0">
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
         <div className="space-y-5">
         <Card className="p-4">
           <Eyebrow>Cliente</Eyebrow>
@@ -3192,6 +3340,7 @@ function NuevaVentaDialog({
                 </Field>
               </GrillaCampos>
             </Card>
+        </div>
 
         <Card className="p-4">
           <Eyebrow>Ítems</Eyebrow>
@@ -3218,6 +3367,7 @@ function NuevaVentaDialog({
                     <span className="min-w-0 flex-1 truncate uppercase text-neutral-900">
                       {it.detalle}
                     </span>
+                    {it.reservado && <ChipReservado />}
                     {it.regalo ? (
                       <ChipRegalo />
                     ) : esAdmin ? (
@@ -3342,9 +3492,9 @@ function NuevaVentaDialog({
             </div>
           )}
         </Card>
-        </div>
 
-        <Card className="p-4">
+        {/* Pago a todo el ancho: cada método entra en una sola fila. */}
+        <Card className="p-4 lg:col-span-2">
           <Eyebrow>Pago</Eyebrow>
 
           {ventaRegalo ? (
@@ -3353,7 +3503,16 @@ function NuevaVentaDialog({
             </p>
           ) : (
           <>
-              <div className="space-y-1">
+              <div className="space-y-1.5">
+                {senaTurnoUsd > 0 && (
+                  <div className="flex items-center gap-2 rounded-lg border border-neutral-200 p-1.5">
+                    <EtiquetaFilaPago tono="sena" className="!w-[4.75rem]">Seña</EtiquetaFilaPago>
+                    <p className="min-w-0 flex-1 text-center text-[13px] text-neutral-700">
+                      Del turno · <span className="font-semibold tabular-nums">{fmtUsd(senaTurnoUsd)}</span>{" "}
+                      <span className="text-neutral-500">(ya está en caja)</span>
+                    </p>
+                  </div>
+                )}
                 {[...pagosNormales, ...(pagoSena ? [pagoSena] : [])].map((p, idx) => {
                   const recargoPct = p.recargoPct ?? 0;
                   // La seña puede ir a cualquier caja; un pago, a las de su medio.
@@ -3363,68 +3522,89 @@ function NuevaVentaDialog({
                       ? cajasDeMedio(p.medio)
                       : [];
                   return (
-                    <div
-                      key={p._k}
-                      className="overflow-x-auto rounded-lg border border-neutral-200"
-                    >
-                      <div className="flex min-w-max items-center justify-center gap-2 p-1">
-                        <EtiquetaFilaPago tono={p.sena ? "sena" : "metodo"}>
-                          {p.sena ? "Seña" : `Método ${idx + 1}`}
-                        </EtiquetaFilaPago>
-                        <Select
-                          value={p.medio}
-                          onChange={(e) => {
-                            const medio = e.target.value as MedioPagoVenta | "";
-                            if (p.sena) return elegirMedioSena(medio as MedioPago | "");
-                            if (!medio) return;
-                            updPago(p._k, { ...medioAPago(medio), canje: undefined });
-                            if (medio === "canje") setCanjeModalKey(p._k);
-                          }}
-                          className="w-40 shrink-0 !text-center ![text-align-last:center]"
-                          aria-label={p.sena ? "Medio de la seña" : `Medio del método ${idx + 1}`}
-                        >
-                          {p.sena && <option value="">Sin seña</option>}
-                          {!modoDemo && !p.sena && (
-                            <option value="cuenta_corriente">
-                              {medioPagoCfg.cuenta_corriente.emoji} Cuenta corriente
-                            </option>
-                          )}
-                          {(p.sena ? mediosCaja : mediosDisponibles).map((m) => (
-                            <option key={m} value={m}>
-                              {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
+                    <div key={p._k} className={FILA_PAGO}>
+                      <EtiquetaFilaPago tono={p.sena ? "sena" : "metodo"} className={ETIQUETA_FILA_PAGO}>
+                        {p.sena ? "Seña" : `Método ${idx + 1}`}
+                      </EtiquetaFilaPago>
+                      <Select
+                        value={p.medio}
+                        onChange={(e) => {
+                          const medio = e.target.value as MedioPagoVenta | "";
+                          if (p.sena) return elegirMedioSena(medio as MedioPago | "");
+                          if (!medio) return;
+                          updPago(p._k, { ...medioAPago(medio), canje: undefined });
+                          if (medio === "canje") setCanjeModalKey(p._k);
+                        }}
+                        className={MEDIO_FILA_PAGO}
+                        aria-label={p.sena ? "Medio de la seña" : `Medio del método ${idx + 1}`}
+                      >
+                        {p.sena && <option value="">Sin seña</option>}
+                        {!modoDemo && !p.sena && (
+                          <option value="cuenta_corriente">
+                            {medioPagoCfg.cuenta_corriente.emoji} Cuenta corriente
+                          </option>
+                        )}
+                        {(p.sena ? mediosCaja : mediosDisponibles).map((m) => (
+                          <option key={m} value={m}>
+                            {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
+                          </option>
+                        ))}
+                        {!modoDemo &&
+                          mediosSinCaja.map((m) => (
+                            <option key={m} value={m} disabled>
+                              {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
                             </option>
                           ))}
-                          {!modoDemo &&
-                            mediosSinCaja.map((m) => (
-                              <option key={m} value={m} disabled>
-                                {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
-                              </option>
-                            ))}
+                      </Select>
+                      {cajasMedio.length > 0 ? (
+                        <Select
+                          value={p.cajaId}
+                          onChange={(e) => {
+                            const caja = cajasMedio.find((c) => c.id === e.target.value);
+                            if (caja)
+                              updPago(p._k, {
+                                cajaId: caja.id,
+                                caja: caja.moneda,
+                                recargoPct: caja.recargoPct || undefined,
+                              });
+                          }}
+                          className={cn(CAJA_FILA_PAGO, SELECT_CENTRADO)}
+                          aria-label="Caja"
+                        >
+                          {cajasMedio.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+                            </option>
+                          ))}
                         </Select>
-                        {cajasMedio.length > 0 && (
-                          <Select
-                            value={p.cajaId}
-                            onChange={(e) => {
-                              const caja = cajasMedio.find((c) => c.id === e.target.value);
-                              if (caja)
-                                updPago(p._k, {
-                                  cajaId: caja.id,
-                                  caja: caja.moneda,
-                                  recargoPct: caja.recargoPct || undefined,
-                                });
-                            }}
-                            className="w-32 shrink-0 !text-center ![text-align-last:center]"
-                            aria-label="Caja"
+                      ) : p.medio === "canje" ? (
+                        <span className={cn(CAJA_FILA_PAGO, "flex items-center justify-center gap-1 text-[11px] text-neutral-500")}>
+                          <span className="truncate">
+                            📦 {p.canje ? resumenCanje(p.canje) : "Falta el equipo"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setCanjeModalKey(p._k)}
+                            className="shrink-0 font-semibold text-accent hover:underline"
                           >
-                            {cajasMedio.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
-                              </option>
-                            ))}
-                          </Select>
-                        )}
+                            {p.canje ? "Editar" : "Completar"}
+                          </button>
+                        </span>
+                      ) : (
+                        <span className={cn(CAJA_FILA_PAGO, "text-center text-[11px] text-neutral-500")}>Sin caja</span>
+                      )}
+                      <IconButton
+                        aria-label={p.sena ? "Quitar la seña" : `Quitar el método ${idx + 1}`}
+                        icon={Trash2}
+                        variant="danger-ghost"
+                        size="md"
+                        className={QUITAR_FILA_PAGO}
+                        onClick={() => (p.sena ? elegirMedioSena("") : rmPago(p._k))}
+                        disabled={!p.sena && pagosNormales.length === 1}
+                      />
+                      <div className={MONTO_FILA_PAGO}>
                         {p.caja === "ars" ? (
-                          <div className="flex h-9 w-52 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm transition-colors focus-within:border-accent">
+                          <div className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm transition-colors focus-within:border-accent">
                             <input
                               type="text"
                               inputMode="numeric"
@@ -3447,7 +3627,7 @@ function NuevaVentaDialog({
                           </div>
                         ) : (
                           <Input
-                            className="w-32 shrink-0 !text-center tabular-nums"
+                            className="min-w-0 flex-1 !text-center tabular-nums"
                             type="text"
                             inputMode="numeric"
                             placeholder={
@@ -3481,86 +3661,52 @@ function NuevaVentaDialog({
                             +{recargoPct}% → {fmtUsd(montoConRecargo(p.montoUsd, recargoPct))}
                           </span>
                         )}
-                        {p.medio === "canje" && (
-                          <span className="flex max-w-[14rem] shrink-0 items-center gap-1 text-[11px] text-neutral-500">
-                            <span className="truncate">
-                              📦 {p.canje ? resumenCanje(p.canje) : "Falta el equipo"}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setCanjeModalKey(p._k)}
-                              className="font-semibold text-accent hover:underline"
-                            >
-                              {p.canje ? "Editar" : "Completar"}
-                            </button>
-                          </span>
-                        )}
-                        <IconButton
-                          aria-label={p.sena ? "Quitar la seña" : `Quitar el método ${idx + 1}`}
-                          icon={Trash2}
-                          variant="danger-ghost"
-                          size="lg"
-                          className="shrink-0"
-                          onClick={() => (p.sena ? elegirMedioSena("") : rmPago(p._k))}
-                          disabled={!p.sena && pagosNormales.length === 1}
-                        />
                       </div>
                     </div>
                   );
                 })}
-                {/* Seña y vuelto siempre a la vista: vacías hasta elegir un medio. */}
-                {!modoDemo && !pagoSena && (
-                  <FilaPagoVacia
-                    etiqueta="Seña"
-                    tono="sena"
-                    vacio="Sin seña"
-                    medios={mediosCaja}
-                    onMedio={elegirMedioSena}
-                  />
-                )}
-                {!modoDemo && !vuelto && (
-                  <FilaPagoVacia
-                    etiqueta="Vuelto"
-                    tono="vuelto"
-                    vacio="Sin vuelto"
-                    medios={mediosCaja}
-                    onMedio={elegirMedioVuelto}
-                  />
-                )}
                 {vuelto && (
-                  <div className="overflow-x-auto rounded-lg border border-neutral-200">
-                    <div className="flex min-w-max items-center justify-center gap-2 p-1">
-                      <EtiquetaFilaPago tono="vuelto">Vuelto</EtiquetaFilaPago>
-                      <Select
-                        value={vuelto.medio}
-                        onChange={(e) => elegirMedioVuelto(e.target.value as MedioPago | "")}
-                        className="w-40 shrink-0 !text-center ![text-align-last:center]"
-                        aria-label="Medio del vuelto"
-                      >
-                        <option value="">Sin vuelto</option>
-                        {mediosCaja.map((m) => (
-                          <option key={m} value={m}>
-                            {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
-                          </option>
-                        ))}
-                      </Select>
-                      <Select
-                        value={vuelto.cajaId}
-                        onChange={(e) => {
-                          const caja = cajasSenaVuelto.find((c) => c.id === e.target.value);
-                          if (caja) setVuelto({ ...vuelto, cajaId: caja.id, caja: caja.moneda });
-                        }}
-                        className="w-32 shrink-0 !text-center ![text-align-last:center]"
-                        aria-label="Caja de la que sale el vuelto"
-                      >
-                        {cajasSenaVuelto.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
-                          </option>
-                        ))}
-                      </Select>
+                  <div className={FILA_PAGO}>
+                    <EtiquetaFilaPago tono="vuelto" className={ETIQUETA_FILA_PAGO}>Vuelto</EtiquetaFilaPago>
+                    <Select
+                      value={vuelto.medio}
+                      onChange={(e) => elegirMedioVuelto(e.target.value as MedioPago | "")}
+                      className={MEDIO_FILA_PAGO}
+                      aria-label="Medio del vuelto"
+                    >
+                      <option value="">Sin vuelto</option>
+                      {mediosCaja.map((m) => (
+                        <option key={m} value={m}>
+                          {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={vuelto.cajaId}
+                      onChange={(e) => {
+                        const caja = cajasSenaVuelto.find((c) => c.id === e.target.value);
+                        if (caja) setVuelto({ ...vuelto, cajaId: caja.id, caja: caja.moneda });
+                      }}
+                      className={cn(CAJA_FILA_PAGO, SELECT_CENTRADO)}
+                      aria-label="Caja de la que sale el vuelto"
+                    >
+                      {cajasSenaVuelto.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+                        </option>
+                      ))}
+                    </Select>
+                    <IconButton
+                      aria-label="Quitar el vuelto"
+                      icon={Trash2}
+                      variant="danger-ghost"
+                      size="md"
+                      className={QUITAR_FILA_PAGO}
+                      onClick={() => elegirMedioVuelto("")}
+                    />
+                    <div className={MONTO_FILA_PAGO}>
                       {vuelto.caja === "ars" ? (
-                        <div className="flex h-9 w-52 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm transition-colors focus-within:border-accent">
+                        <div className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm transition-colors focus-within:border-accent">
                           <input
                             type="text"
                             inputMode="numeric"
@@ -3585,7 +3731,7 @@ function NuevaVentaDialog({
                         </div>
                       ) : (
                         <Input
-                          className="w-32 shrink-0 !text-center tabular-nums"
+                          className="min-w-0 flex-1 !text-center tabular-nums"
                           type="text"
                           inputMode="numeric"
                           placeholder="Vuelto U$"
@@ -3597,37 +3743,94 @@ function NuevaVentaDialog({
                           }}
                         />
                       )}
-                      <IconButton
-                        aria-label="Quitar el vuelto"
-                        icon={Trash2}
-                        variant="danger-ghost"
-                        size="lg"
-                        className="shrink-0"
-                        onClick={() => elegirMedioVuelto("")}
-                      />
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-                <button
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
+                  icon={Plus}
                   onClick={addPago}
                   disabled={pagos.length >= destinos.length}
-                  className="text-xs font-medium text-accent hover:underline disabled:opacity-40"
                 >
-                  + Agregar medio
-                </button>
+                  Agregar medio
+                </Button>
+                {!modoDemo && !pagoSena && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    icon={Plus}
+                    onClick={() => mediosCaja[0] && elegirMedioSena(mediosCaja[0])}
+                    disabled={mediosCaja.length === 0}
+                  >
+                    Seña
+                  </Button>
+                )}
+                {!modoDemo && !vuelto && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    icon={Plus}
+                    onClick={() => mediosCaja[0] && elegirMedioVuelto(mediosCaja[0])}
+                    disabled={mediosCaja.length === 0}
+                  >
+                    Vuelto
+                  </Button>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-neutral-600">
+                <label htmlFor="cotizacion-venta" className="font-medium">
+                  Cotización del dólar
+                </label>
+                <div className="flex h-8 w-32 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 focus-within:border-accent">
+                  <span className="text-neutral-500">$</span>
+                  <input
+                    id="cotizacion-venta"
+                    type="text"
+                    inputMode="numeric"
+                    className="min-w-0 flex-1 !text-center tabular-nums outline-none"
+                    value={fmtNum(Math.round(dolarVenta))}
+                    onChange={(e) => {
+                      const n = Number(e.target.value.replace(/\D/g, "")) || 0;
+                      if (n > 0) {
+                        setCotizacionManual(true);
+                        cambiarCotizacion(n);
+                      }
+                    }}
+                  />
+                </div>
+                {cotizacionManual && Math.round(dolarVenta) !== Math.round(dolarVentaApi) ? (
+                  <button
+                    type="button"
+                    className="font-semibold text-accent hover:underline"
+                    onClick={() => {
+                      setCotizacionManual(false);
+                      cambiarCotizacion(dolarVentaApi);
+                    }}
+                  >
+                    Usar la del día ({fmtArs(dolarVentaApi)})
+                  </button>
+                ) : (
+                  <span className="text-neutral-500">blue de hoy</span>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                 {Math.abs(restante) < 0.005 ? (
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
                     <Check className="h-3.5 w-3.5" /> Pago completo
                   </span>
                 ) : (
                   <span className="flex items-center gap-2 text-xs font-semibold">
-                    <span className={restante > 0 ? "text-amber-600" : "text-red-500"}>
+                    <span className={cn("tabular-nums", restante > 0 ? "text-amber-600" : "text-red-500")}>
                       {restante > 0 ? "Faltan " : "Sobran "}
                       {fmtUsd(Math.abs(restante))}
+                      <span className="font-medium"> · {fmtArs(Math.round(Math.abs(restante) * dolarVenta))}</span>
                     </span>
                     <Button type="button" variant="outline" size="sm" onClick={saldar}>
                       Saldar

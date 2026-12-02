@@ -16,7 +16,7 @@ import {
 } from "@/lib/demo/operaciones";
 
 /** Clave de `sessionStorage`. Versionar si cambia el shape del seed/estado. */
-const STORAGE_KEY = "tekly:demo:v2";
+const STORAGE_KEY = "tekly:demo:v3"; // v3: Otros con `categoriaId` (plan 030)
 
 /** Opciones de borrado -- mismas que `DeleteVentaOpts` de `lib/db/ventas.ts`,
  * copiadas acá para no importar un módulo `server-only`. */

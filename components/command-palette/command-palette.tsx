@@ -1,5 +1,7 @@
 "use client";
 
+import { useCategorias } from "@/components/categorias-provider";
+import { nombreTipo } from "@/lib/categorias";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, Loader2, Search, ShoppingCart, Users, Wallet, Wrench, type LucideIcon, Laptop } from "lucide-react";
@@ -58,6 +60,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const categorias = useCategorias();
   const setOpen = onOpenChange;
   const [query, setQuery] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -159,9 +162,11 @@ export function CommandPalette({
       ),
     });
   }
-  for (const { tipo, label, icon } of TIPOS) {
+  for (const { tipo, label: labelBase, icon } of TIPOS) {
     const rs = porTipo.get(tipo);
     if (!rs?.length) continue;
+    // Celulares/Notebooks con el nombre de la tienda (plan 030).
+    const label = tipo === "celular" || tipo === "notebook" ? nombreTipo(categorias, tipo) : labelBase;
     secciones.push({
       titulo: label,
       items: conIndice(

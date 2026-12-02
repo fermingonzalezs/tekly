@@ -311,7 +311,7 @@ export function crearSeedDemo(hoy: Date): DemoState {
       id: "demo-otro-1",
       nombre: "iPad 9ª gen",
       descripcion: 'iPad 10.2" 64GB',
-      categoria: "ipad",
+      categoriaId: "ipad",
       precioUsd: 420,
       serializado: true,
       unidades: [
@@ -324,7 +324,7 @@ export function crearSeedDemo(hoy: Date): DemoState {
       id: "demo-otro-2",
       nombre: "AirPods 3ª gen",
       descripcion: "AirPods con estuche de carga Lightning",
-      categoria: "airpods",
+      categoriaId: "airpods",
       precioUsd: 180,
       serializado: false,
       cantidad: 8,
@@ -333,7 +333,7 @@ export function crearSeedDemo(hoy: Date): DemoState {
     {
       id: "demo-otro-3",
       nombre: "Funda MagSafe",
-      categoria: "accesorio",
+      categoriaId: "accesorio",
       precioUsd: 30,
       serializado: false,
       cantidad: 20,

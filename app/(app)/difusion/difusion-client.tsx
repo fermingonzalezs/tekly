@@ -1,5 +1,7 @@
 "use client";
 
+import { useCategorias } from "@/components/categorias-provider";
+import { categoriasOtros, nombreTipo, resolverCategoria } from "@/lib/categorias";
 import { Button } from "@/components/ui/button";
 import { useState, useTransition } from "react";
 import { Plus, Search, Trash2 } from "lucide-react";
@@ -7,7 +9,6 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/field";
 import { StatCard } from "@/components/ui/stat-card";
-import { otroCategoria as otroCategoriaCfg } from "@/lib/status";
 import { fmtUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { filterPill, thDivider } from "@/lib/ui-styles";
@@ -23,14 +24,12 @@ import type {
   ListaDifusion,
   Notebook,
   NotebookCondicion,
-  OtroCategoria,
   OtroItem,
 } from "@/lib/types";
 import { saveListaDifusionAction } from "./actions";
 
 const rid = () => Math.random().toString(36).slice(2);
 
-const CATEGORIAS: OtroCategoria[] = ["ipad", "airpods", "tablet", "accesorio", "otro"];
 
 function descuentoLabel(l: ListaDifusion) {
   if (l.descuentoTipo === "monto") return `-${fmtUsd(l.descuentoValor)}`;
@@ -62,6 +61,7 @@ export function DifusionClient({
   notebooks: Notebook[];
   otros: OtroItem[];
 }) {
+  const categorias = useCategorias();
   const [listas, setListas] = useState<ListaDifusion[]>(initialListas);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<ListaDifusion | null>(null);
@@ -76,7 +76,7 @@ export function DifusionClient({
   );
   const viewing = listas.find((l) => l.id === viewingId) ?? null;
 
-  const totalItemsAll = listas.reduce((a, l) => a + totalItems(l, celulares, otros, notebooks), 0);
+  const totalItemsAll = listas.reduce((a, l) => a + totalItems(l, celulares, otros, notebooks, categorias), 0);
   const conDescuento = listas.filter((l) => l.descuentoTipo !== "ninguno").length;
 
   const save = (l: ListaDifusion) => {
@@ -89,7 +89,7 @@ export function DifusionClient({
 
   const copiar = async (l: ListaDifusion) => {
     try {
-      await navigator.clipboard.writeText(buildMensaje(l, celulares, otros, notebooks));
+      await navigator.clipboard.writeText(buildMensaje(l, celulares, otros, notebooks, categorias));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -145,7 +145,7 @@ export function DifusionClient({
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
                   <span>{l.secciones.length} secciones</span>
-                  <span>{totalItems(l, celulares, otros, notebooks)} ítems</span>
+                  <span>{totalItems(l, celulares, otros, notebooks, categorias)} ítems</span>
                 </div>
               </div>
               <div className="flex shrink-0 items-center border-l border-neutral-100 pl-3">
@@ -187,7 +187,7 @@ export function DifusionClient({
                 </td>
                 <td className="px-5 py-2 text-center tabular-nums">{l.secciones.length}</td>
                 <td className="px-5 py-2 text-center tabular-nums">
-                  {totalItems(l, celulares, otros, notebooks)}
+                  {totalItems(l, celulares, otros, notebooks, categorias)}
                 </td>
                 <td className="px-5 py-2 text-center font-semibold tabular-nums">
                   {descuentoLabel(l)}
@@ -211,7 +211,7 @@ export function DifusionClient({
         size="lg"
         title={viewing?.nombre ?? ""}
         description={
-          viewing ? `${viewing.secciones.length} secciones · ${totalItems(viewing, celulares, otros, notebooks)} ítems` : ""
+          viewing ? `${viewing.secciones.length} secciones · ${totalItems(viewing, celulares, otros, notebooks, categorias)} ítems` : ""
         }
         footer={
           viewing && (
@@ -243,7 +243,7 @@ export function DifusionClient({
       >
         {viewing && (
           <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-lg bg-neutral-50 p-4 text-[13px] leading-relaxed text-neutral-700">
-            {buildMensaje(viewing, celulares, otros, notebooks)}
+            {buildMensaje(viewing, celulares, otros, notebooks, categorias)}
           </pre>
         )}
       </Dialog>
@@ -285,6 +285,7 @@ function ListaEditorDialog({
   onClose: () => void;
   onSave: (l: ListaDifusion) => void;
 }) {
+  const categorias = useCategorias();
   const [draft, setDraft] = useState<ListaDifusion>(lista ?? blankLista());
   const [pending, startTransition] = useTransition();
 
@@ -434,7 +435,7 @@ function ListaEditorDialog({
             Vista previa
           </p>
           <pre className="max-h-52 overflow-y-auto whitespace-pre-wrap rounded-lg bg-neutral-50 p-3 text-start text-[13px] leading-relaxed text-neutral-700">
-            {buildMensaje(draft, celulares, otros, notebooks) || "El mensaje va a aparecer acá a medida que lo completes."}
+            {buildMensaje(draft, celulares, otros, notebooks, categorias) || "El mensaje va a aparecer acá a medida que lo completes."}
           </pre>
         </div>
       </div>
@@ -526,17 +527,18 @@ function EntradaRow({
   otros: OtroItem[];
   onRemove: () => void;
 }) {
-  const lineas = expandirEntrada(entrada, celulares, otros, notebooks);
+  const categorias = useCategorias();
+  const lineas = expandirEntrada(entrada, celulares, otros, notebooks, categorias);
   const detalle =
     entrada.tipo === "celular" ? (
       <span className="text-neutral-700">
-        <span className="font-medium">Celulares</span> · condición{" "}
+        <span className="font-medium">{nombreTipo(categorias, "celular")}</span> · condición{" "}
         {entrada.condiciones.length === 0 ? "todas" : entrada.condiciones.join(", ")}
         <span className="text-neutral-400"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"} actual{lineas.length === 1 ? "" : "es"}</span>
       </span>
     ) : entrada.tipo === "notebook" ? (
       <span className="text-neutral-700">
-        <span className="font-medium">Notebooks</span> ·{" "}
+        <span className="font-medium">{nombreTipo(categorias, "notebook")}</span> ·{" "}
         {entrada.condiciones.length === 0
           ? "nuevas y usadas"
           : entrada.condiciones.map((c) => (c === "usado" ? "usadas" : "nuevas")).join(", ")}
@@ -544,7 +546,8 @@ function EntradaRow({
       </span>
     ) : entrada.tipo === "otro" ? (
       <span className="text-neutral-700">
-        <span className="font-medium">Otros</span> · {otroCategoriaCfg[entrada.categoria].label}
+        <span className="font-medium">Otros</span> ·{" "}
+        {resolverCategoria(categorias, entrada.categoria)?.nombre ?? "Categoría borrada"}
         <span className="text-neutral-400"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"}</span>
       </span>
     ) : (
@@ -574,10 +577,12 @@ function AgregarEntrada({
   condiciones: string[];
   onAdd: (entrada: DifusionEntrada) => void;
 }) {
+  const categorias = useCategorias();
   const [tipo, setTipo] = useState<DifusionEntrada["tipo"]>("celular");
   const [seleccionadas, setSeleccionadas] = useState<string[]>([]);
   const [condicionesNb, setCondicionesNb] = useState<NotebookCondicion[]>([]);
-  const [categoria, setCategoria] = useState<OtroCategoria>("ipad");
+  const opcionesCategoria = categoriasOtros(categorias, true);
+  const [categoria, setCategoria] = useState<string>(opcionesCategoria[0]?.id ?? "");
   const [manualTexto, setManualTexto] = useState("");
   const [manualPrecio, setManualPrecio] = useState(0);
   const [manualCosto, setManualCosto] = useState(0);
@@ -680,10 +685,10 @@ function AgregarEntrada({
       )}
 
       {tipo === "otro" && (
-        <Select value={categoria} onChange={(e) => setCategoria(e.target.value as OtroCategoria)}>
-          {CATEGORIAS.map((c) => (
-            <option key={c} value={c}>
-              {otroCategoriaCfg[c].label}
+        <Select value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoría de Otros">
+          {opcionesCategoria.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nombre}
             </option>
           ))}
         </Select>

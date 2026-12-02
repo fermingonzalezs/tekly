@@ -15,6 +15,14 @@ import { tieneRol } from "@/lib/roles";
 import { errorAjuste, resolverVendedor } from "@/lib/ventas";
 import { resolveTiendaId } from "@/lib/db/tiendas";
 import { getNegocio } from "@/lib/db/configuracion";
+import {
+  getTurno,
+  liberarStockTurno,
+  marcarTurnoVendido,
+  pagoSenaTurno,
+  reservarStockTurno,
+} from "@/lib/db/turnos";
+import { puedePasarAVenta } from "@/lib/turno-venta";
 import type {
   CanjeEquipo,
   ClienteSeleccion,
@@ -49,8 +57,17 @@ export async function createVentaAction(input: {
   margenPct?: number;
   tipo: "venta" | "reparacion";
   dolarVenta: number;
+  /** «Pasar a venta» desde un turno de la Agenda. */
+  turnoId?: string;
 }) {
   const user = await requireEscritura();
+
+  // Turno de origen: se lee de la base (RLS = de la org) y se pasa a venta
+  // una sola vez. Su seña ya está en caja: cuenta como pagada.
+  const turno = input.turnoId ? await getTurno(input.turnoId) : undefined;
+  if (turno && !puedePasarAVenta(turno)) {
+    throw new Error("Este turno ya se pasó a una venta o está cancelado.");
+  }
 
   // Precio de venta: solo un admin lo cambia a mano. El resto manda el de
   // lista del stock (o el mayorista, en una venta mayorista); se compara
@@ -104,7 +121,13 @@ export async function createVentaAction(input: {
 
   const cliente = await resolveCliente(input.cliente);
 
-  const venta = await createVenta({
+  const senaTurno = turno ? await pagoSenaTurno(turno, input.dolarVenta) : undefined;
+  // Lo que el turno reservó vuelve al stock para que la venta lo descuente
+  // una sola vez; si la venta falla, se vuelve a reservar.
+  if (turno) await liberarStockTurno(turno);
+  let venta: Awaited<ReturnType<typeof createVenta>>;
+  try {
+    venta = await createVenta({
     clienteId: cliente.id,
     cliente: cliente.nombre,
     vendedorId,
@@ -115,12 +138,23 @@ export async function createVentaAction(input: {
     items: input.items,
     ajusteUsd: input.ajusteUsd ?? 0,
     regalo: input.regalo,
-    pagos: input.pagos,
+    // `senaTurnoId` solo lo pone el server (pagoSenaTurno).
+    pagos: input.pagos.map(({ senaTurnoId: _ignorado, ...p }) => p),
     vuelto: input.vuelto,
+    senaTurno,
     diferenciaAceptadaUsd: input.diferenciaAceptadaUsd ?? 0,
     tipo: input.tipo,
     dolarVenta: input.dolarVenta,
   });
+  } catch (e) {
+    if (turno) await reservarStockTurno(turno).catch(() => {});
+    throw e;
+  }
+  if (turno) {
+    await marcarTurnoVendido(turno.id, venta.id);
+    revalidatePath("/agenda");
+    revalidatePath("/dashboard");
+  }
   revalidatePath("/ventas");
   revalidatePath("/inventario");
   revalidatePath("/cajas");

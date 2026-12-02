@@ -279,13 +279,13 @@ export const repuestos: Repuesto[] = [
 
 // Otros productos (no iPhone / no repuesto): iPad, AirPods, tablets, etc.
 export const otros: OtroItem[] = [
-  { id: "o-1", nombre: "iPad 9na gen 64GB", descripcion: "Wi-Fi, gris espacial", categoria: "ipad", serializado: true, unidades: [{ serial: "IPAD9-001", color: "Gris espacial", costoUsd: 260 }, { serial: "IPAD9-002", color: "Plata", costoUsd: 265 }], precioUsd: 330 },
-  { id: "o-2", nombre: "AirPods Pro 2", descripcion: "Con cancelación de ruido, USB-C", categoria: "airpods", serializado: true, unidades: [{ serial: "APP2-001", color: "Blanco", costoUsd: 140 }, { serial: "APP2-002", color: "Blanco", costoUsd: 140 }, { serial: "APP2-003", color: "Blanco", costoUsd: 145 }, { serial: "APP2-004", color: "Blanco", costoUsd: 145 }, { serial: "APP2-005", color: "Blanco", costoUsd: 145 }], precioUsd: 190 },
-  { id: "o-3", nombre: "AirPods 3", descripcion: "Estuche de carga MagSafe", categoria: "airpods", serializado: true, unidades: [{ serial: "APP3-001", color: "Blanco", costoUsd: 110 }, { serial: "APP3-002", color: "Blanco", costoUsd: 110 }, { serial: "APP3-003", color: "Blanco", costoUsd: 112 }], precioUsd: 150 },
-  { id: "o-4", nombre: "Samsung Galaxy Tab A9", descripcion: "64GB, Wi-Fi", categoria: "tablet", serializado: true, unidades: [{ serial: "TABA9-001", color: "Gris", costoUsd: 130 }], precioUsd: 180 },
-  { id: "o-5", nombre: "Cargador USB-C 20W", descripcion: "Carga rápida, sin cable", categoria: "accesorio", serializado: false, cantidad: 24, costoUsd: 4, precioUsd: 12 },
-  { id: "o-6", nombre: "Cable Lightning 1m", descripcion: "Trenzado, compatible MFi", categoria: "accesorio", serializado: false, cantidad: 40, costoUsd: 2, precioUsd: 8 },
-  { id: "o-7", nombre: "Apple Watch SE 40mm", descripcion: "GPS, caja de aluminio", categoria: "otro", serializado: true, unidades: [{ serial: "AWSE-001", color: "Medianoche", costoUsd: 190 }], precioUsd: 250 },
+  { id: "o-1", nombre: "iPad 9na gen 64GB", descripcion: "Wi-Fi, gris espacial", categoriaId: "ipad", serializado: true, unidades: [{ serial: "IPAD9-001", color: "Gris espacial", costoUsd: 260 }, { serial: "IPAD9-002", color: "Plata", costoUsd: 265 }], precioUsd: 330 },
+  { id: "o-2", nombre: "AirPods Pro 2", descripcion: "Con cancelación de ruido, USB-C", categoriaId: "airpods", serializado: true, unidades: [{ serial: "APP2-001", color: "Blanco", costoUsd: 140 }, { serial: "APP2-002", color: "Blanco", costoUsd: 140 }, { serial: "APP2-003", color: "Blanco", costoUsd: 145 }, { serial: "APP2-004", color: "Blanco", costoUsd: 145 }, { serial: "APP2-005", color: "Blanco", costoUsd: 145 }], precioUsd: 190 },
+  { id: "o-3", nombre: "AirPods 3", descripcion: "Estuche de carga MagSafe", categoriaId: "airpods", serializado: true, unidades: [{ serial: "APP3-001", color: "Blanco", costoUsd: 110 }, { serial: "APP3-002", color: "Blanco", costoUsd: 110 }, { serial: "APP3-003", color: "Blanco", costoUsd: 112 }], precioUsd: 150 },
+  { id: "o-4", nombre: "Samsung Galaxy Tab A9", descripcion: "64GB, Wi-Fi", categoriaId: "tablet", serializado: true, unidades: [{ serial: "TABA9-001", color: "Gris", costoUsd: 130 }], precioUsd: 180 },
+  { id: "o-5", nombre: "Cargador USB-C 20W", descripcion: "Carga rápida, sin cable", categoriaId: "accesorio", serializado: false, cantidad: 24, costoUsd: 4, precioUsd: 12 },
+  { id: "o-6", nombre: "Cable Lightning 1m", descripcion: "Trenzado, compatible MFi", categoriaId: "accesorio", serializado: false, cantidad: 40, costoUsd: 2, precioUsd: 8 },
+  { id: "o-7", nombre: "Apple Watch SE 40mm", descripcion: "GPS, caja de aluminio", categoriaId: "otro", serializado: true, unidades: [{ serial: "AWSE-001", color: "Medianoche", costoUsd: 190 }], precioUsd: 250 },
 ];
 
 // ───────────────────────── Proveedores ─────────────────────────

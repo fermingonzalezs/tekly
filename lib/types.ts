@@ -88,12 +88,29 @@ export type TurnoEstado = "pendiente" | "confirmado" | "atendido" | "no_vino" | 
 /** Qué viene a hacer el cliente — define el color en el calendario. */
 export type TurnoTipo = "compra" | "deja" | "retira" | "cotizar" | "otro";
 
-export type OtroCategoria =
-  | "ipad"
-  | "airpods"
-  | "tablet"
-  | "accesorio"
-  | "otro";
+/** Tipo de una categoría de inventario (plan 030): `celular` y `notebook`
+ * son fijas (solo se renombran); las `otro` las crea cada tienda. */
+export type TipoCategoria = "celular" | "notebook" | "otro";
+
+/** Categoría de inventario de la organización (`categorias_inventario`). */
+export type CategoriaInventario = {
+  id: string;
+  tipo: TipoCategoria;
+  /** Solo las sembradas por defecto ('ipad', 'airpods'…). */
+  clave?: string;
+  nombre: string;
+  orden: number;
+  /** Pestaña propia en Inventario (si no, va dentro de «Otros»). Celulares
+   * y Notebooks siempre la tienen. */
+  enPestana: boolean;
+  activa: boolean;
+  /** Solo `otro`: cómo arranca el alta (con serie por unidad o por cantidad). */
+  vendePor: "unidad" | "cantidad";
+  /** Solo `otro`: las unidades usadas piden batería %. */
+  pideBateria: boolean;
+  /** Solo `otro`: texto de garantía del recibo ("" = la del negocio). */
+  garantia: string;
+};
 
 export type Usuario = {
   id: string;
@@ -304,6 +321,12 @@ export type Turno = {
    * turno_id`, etiqueta «Seña»). Mismo shape que la de un pedido. */
   sena?: PedidoSena;
   nota?: string;
+  /** Venta que salió de este turno («Pasar a venta»). Si se borra la venta,
+   * vuelve a `undefined`. */
+  ventaId?: string;
+  /** Al agendar se reservó el stock (celulares `reservado`, Otros
+   * descontados). Lo usa la venta para no descontar dos veces. */
+  stockReservado?: boolean;
 };
 
 /** Ítem de "Otros" agregado al carrito de un turno de compra -- snapshot
@@ -448,6 +471,13 @@ export type OtroUnidad = {
   color?: string;
   costoUsd: number;
   estado?: OtroUnidadEstado;
+  /** Condición (`CONDICIONES_CELULAR`: NUEVO, A+…). Sin dato en unidades
+   * anteriores al plan 030. */
+  condicion?: string;
+  /** Batería % (solo si la categoría la pide y la unidad es usada). */
+  bateria?: number;
+  /** Observaciones de la unidad («sin caja», «rayón en el marco»…). */
+  notas?: string;
 };
 
 /** Productos que no son iPhones ni repuestos: iPad, AirPods, tablets, etc. */
@@ -455,7 +485,11 @@ export type OtroItem = {
   id: string;
   nombre: string;
   descripcion?: string;
-  categoria: OtroCategoria;
+  /** `CategoriaInventario.id` (tipo `otro`). */
+  categoriaId: string;
+  /** Condición del producto por cantidad (los serializados la llevan por
+   * unidad). */
+  condicion?: string;
   precioUsd: number;
 } & (
   | { serializado: true; unidades: OtroUnidad[] }
@@ -571,6 +605,10 @@ export type VentaItem = {
    * la unidad vendida. */
   otroId?: string;
   otroSerial?: string;
+  /** IMEI / número de serie de la unidad vendida (celular, notebook o
+   * «Otros» serializado). Solo lectura: lo arma `lib/db/ventas.ts` al leer;
+   * nunca se manda al crear una venta. */
+  serial?: string;
   /** Origen elegido en "Nueva venta" (equipo del stock, servicio del
    * catálogo, producto de "Otros" o ítem libre) -- alimenta el mix de
    * categorías del dashboard (`ventasPorRubro` en `lib/dashboard.ts`).
@@ -617,6 +655,10 @@ export type Pago = {
    * venta). Es un pago más (suma a lo cobrado y genera su ingreso de caja),
    * solo cambia cómo se rotula. Nunca canje ni cuenta corriente. */
   sena?: boolean;
+  /** Seña cobrada al agendar el turno del que salió la venta («Pasar a
+   * venta»): ya está en caja (movimiento con `turno_id`), así que cuenta
+   * para lo cobrado pero **no** genera otro movimiento. Lo arma el server. */
+  senaTurnoId?: string;
 };
 
 /** Vuelto que se le dio al cliente al cobrar una venta (tilde «Dio vuelto»
@@ -926,7 +968,9 @@ export type DifusionReglaNotebook = {
 export type DifusionReglaOtro = {
   id: string;
   tipo: "otro";
-  categoria: OtroCategoria;
+  /** `CategoriaInventario.id`, o la clave vieja ('ipad'…) en listas
+   * guardadas antes del plan 030 (`resolverCategoria`). */
+  categoria: string;
 };
 
 /** Línea suelta sin origen en el inventario — el único caso donde precio y

@@ -1,3 +1,5 @@
+import { listCategorias } from "@/lib/db/categorias";
+import { rubroLabels } from "@/lib/ventas";
 import { requireRole } from "@/lib/auth";
 import { listVentas } from "@/lib/db/ventas";
 import {
@@ -60,6 +62,7 @@ export default async function AnaliticasPage(
     rangoAnterior,
     preset: filtros.preset,
     hoy: ahora,
+    rubros: rubroLabels(await listCategorias()),
   };
 
   // Solo se traen y calculan los datos del tab activo.

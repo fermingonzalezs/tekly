@@ -1,4 +1,5 @@
 import "server-only";
+import { listCategorias } from "@/lib/db/categorias";
 import { errorDiferencia, precioMayoristaDe } from "@/lib/precios";
 import { createServerClient } from "@/lib/auth/supabase";
 import { fmtDayMonth } from "@/lib/format";
@@ -18,6 +19,7 @@ import {
   preciosDeVenta,
   preciosConDiferencia,
   graficosDeVentas,
+  rubroLabels,
   margenVenta,
   montoConRecargo,
   pagoGeneraMovimientoCaja,
@@ -70,6 +72,9 @@ type VentaItemRow = {
   otro_serial: string | null;
   categoria: VentaItem["categoria"] | null;
   venta_item_repuestos: VentaItemRepuestoRow[] | null;
+  /** IMEI / número de serie de la unidad vendida (solo lectura). */
+  celulares?: { imei: string | null } | null;
+  notebooks?: { numero_serie: string | null } | null;
 };
 
 type VentaRow = {
@@ -97,7 +102,7 @@ type VentaRow = {
 };
 
 const VENTA_COLS =
-  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, margen_pct, tipo";
+  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei), notebooks(numero_serie), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, margen_pct, tipo";
 
 function toVentaItem(row: VentaItemRow): VentaItem {
   return {
@@ -111,6 +116,7 @@ function toVentaItem(row: VentaItemRow): VentaItem {
     notebookId: row.notebook_id ?? undefined,
     otroId: row.otro_id ?? undefined,
     otroSerial: row.otro_serial ?? undefined,
+    serial: row.celulares?.imei || row.notebooks?.numero_serie || row.otro_serial || undefined,
     categoria: row.categoria ?? undefined,
     repuestos: (row.venta_item_repuestos ?? []).map((r) => ({
       repuestoId: r.repuesto_id,
@@ -399,7 +405,7 @@ export async function graficosVentas(f: FiltrosVentas): Promise<GraficosVentas> 
     .select("fecha, total_usd, venta_items(cantidad, precio_usd, categoria, celular_id)");
   query = aplicarFiltrosVentas(query, f, rango, await resolverIdsVentas(f));
 
-  const { data, error } = await query;
+  const [{ data, error }, categorias] = await Promise.all([query, listCategorias()]);
   if (error) throw error;
   return graficosDeVentas(
     (data ?? []).map(
@@ -423,6 +429,7 @@ export async function graficosVentas(f: FiltrosVentas): Promise<GraficosVentas> 
         })),
       }),
     ),
+    rubroLabels(categorias),
   );
 }
 
@@ -638,6 +645,9 @@ export type CreateVentaInput = {
   /** Vuelto entregado al cliente: solo `cajaId` + `montoUsd` cuentan, medio
    * y moneda se leen de la caja. Omitido = sin vuelto. */
   vuelto?: Pick<VueltoVenta, "cajaId" | "montoUsd" | "medio">;
+  /** Seña del turno de origen («Pasar a venta»), armada por el server
+   * (`pagoSenaTurno`): cuenta como cobrada y no genera movimiento. */
+  senaTurno?: Pago;
   margenPct?: number;
   tipo: "venta" | "reparacion";
   /** Cotización blue vigente al momento de la venta -- para convertir a
@@ -713,7 +723,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   if (errorItems) throw new Error(errorItems);
   // «Regalo»: todos los ítems son regalo (o la marca vieja de venta entera).
   const esRegalo = !!data.regalo || esVentaRegalo(data.items);
-  if (esRegalo && data.pagos.some((p) => p.montoUsd > 0)) {
+  if (esRegalo && (data.senaTurno || data.pagos.some((p) => p.montoUsd > 0))) {
     throw new Error("Un regalo no lleva pagos.");
   }
   // Sin pagos: ni movimientos de caja en 0 ni cargos en cuenta corriente.
@@ -722,7 +732,9 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   if (data.pagos.some((p) => p.sena && !pagoGeneraMovimientoCaja(p))) {
     throw new Error("La seña tiene que ir a una caja.");
   }
-  const errVuelto = errorVuelto(data.vuelto, data.pagos);
+  // La seña del turno ya cobrada cuenta como un pago más (sin movimiento).
+  const pagosConSenaTurno = data.senaTurno ? [...data.pagos, data.senaTurno] : data.pagos;
+  const errVuelto = errorVuelto(data.vuelto, pagosConSenaTurno);
   if (errVuelto) throw new Error(errVuelto);
   // Medio y moneda del vuelto salen de la caja (activa, de la org).
   const vuelto = data.vuelto ? await vueltoDeCaja(data.vuelto, data.dolarVenta) : undefined;
@@ -734,7 +746,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   // conciliación) contra el total recalculado. Un faltante solo pasa si se
   // aceptó en el cartel; lo que sobra nunca.
   // El vuelto se resta: Σ pagos − vuelto es lo que realmente quedó.
-  const cobradoUsd = cobradoNeto(data.pagos, vuelto?.montoUsd ?? 0);
+  const cobradoUsd = cobradoNeto(pagosConSenaTurno, vuelto?.montoUsd ?? 0);
   if (esRegalo) {
     itemsConPrecio = data.items.map((item) => ({
       ...item,
@@ -818,7 +830,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
       ajuste_usd: ajusteUsd,
       diferencia_usd: diferenciaUsd,
       regalo: esRegalo,
-      pagos: pagosSinCanje,
+      pagos: data.senaTurno ? [...pagosSinCanje, data.senaTurno] : pagosSinCanje,
       vuelto: vuelto ?? null,
       margen_pct: margenPct,
       tipo: data.tipo,

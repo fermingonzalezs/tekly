@@ -1,4 +1,6 @@
 import "server-only";
+import { listCategorias } from "@/lib/db/categorias";
+import { rubroLabels } from "@/lib/ventas";
 import { createServerClient, createServiceRoleClient } from "@/lib/auth/supabase";
 import { conOrganizacion } from "@/lib/auth/scope";
 import { listCajas, listMovimientos } from "@/lib/db/cajas";
@@ -40,7 +42,7 @@ export async function armarDatos(periodo: string, hoy: Date): Promise<ResumenMen
   const rango = rangoDeMes(periodo);
   const [
     dolar, negocio, ventas, tickets, movimientos, movimientosCC, cajas, compras,
-    celulares, notebooks, repuestos, otros, movimientosStock, clientes, turnos,
+    celulares, notebooks, repuestos, otros, movimientosStock, clientes, turnos, categorias,
   ] = await Promise.all([
     getDolarServer(),
     getNegocio(),
@@ -57,6 +59,7 @@ export async function armarDatos(periodo: string, hoy: Date): Promise<ResumenMen
     listMovimientosStockBulk(),
     listClientes(),
     listTurnosRango(rango.desde, rango.hasta),
+    listCategorias(),
   ]);
   return armarResumenMensual({
     periodo,
@@ -67,6 +70,7 @@ export async function armarDatos(periodo: string, hoy: Date): Promise<ResumenMen
     objetivoMesUsd: negocio.objetivoMesUsd,
     ventas, tickets, movimientos, movimientosCC, cajas, compras,
     celulares, notebooks, repuestos, otros, movimientosStock, clientes, turnos,
+    rubros: rubroLabels(categorias),
   });
 }
 

@@ -34,6 +34,7 @@ import {
   removeLogoAction,
 } from "./actions";
 import { ImportarDatos } from "./importar-datos";
+import { CategoriasInventario } from "@/components/configuracion/categorias-inventario";
 import { PALETAS } from "@/lib/theme-presets";
 import type { SessionUser, Rol } from "@/lib/auth/types";
 import { ROL_ETIQUETA, mismosRoles, normalizarRoles, tieneRol } from "@/lib/roles";
@@ -41,14 +42,14 @@ import type { Miembro, Negocio } from "@/lib/db/configuracion";
 import { accionesMiembro, estadoMiembro, type EstadoMiembro } from "@/lib/miembros";
 import type { Variante } from "@/lib/types";
 
-type Tab = "usuarios" | "cuenta-negocio" | "preferencias" | "recibos" | "importar";
+type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "importar";
 
 const ROLES: Rol[] = ["admin", "vendedor", "tecnico"];
 
 /** Tabs válidos para `?tab=`. `negocio` y `cuenta` eran dos pestañas antes de
  * unificarse en `cuenta-negocio`; se siguen aceptando por los links viejos
  * (mails, ayuda, bookmarks). Un valor desconocido cae al default. */
-const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "preferencias", "recibos", "importar"];
+const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "categorias", "preferencias", "recibos", "importar"];
 const TABS_VIEJAS: Record<string, Tab> = { negocio: "cuenta-negocio", cuenta: "cuenta-negocio" };
 
 function tabDeParam(valor: string | null): Tab | null {
@@ -99,11 +100,14 @@ export function ConfiguracionClient({
           options={[
             { value: "usuarios", label: "Usuarios y roles" },
             { value: "cuenta-negocio", label: "Cuenta y negocio" },
+            { value: "categorias", label: "Categorías" },
             { value: "preferencias", label: "Preferencias" },
             { value: "recibos", label: "Recibos" },
             { value: "importar", label: "Importar datos" },
           ]}
         />
+
+        {tab === "categorias" && <CategoriasInventario />}
 
         {tab === "usuarios" && (
           <div className="space-y-3">

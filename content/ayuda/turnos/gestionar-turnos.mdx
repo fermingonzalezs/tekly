@@ -4,7 +4,7 @@ resumen: "Ver el detalle, marcar atendido o no vino, editar, cancelar o eliminar
 seccion: turnos
 roles: []
 orden: 4
-actualizado: 2026-11-24
+actualizado: 2026-12-01
 ---
 
 Tocá un bloque del calendario para abrir su detalle.
@@ -20,6 +20,12 @@ Muestra el tipo, el estado, quién atiende, la duración, el ticket vinculado (s
 - **Confirmar**: pasa un turno «Sin confirmar» a confirmado.
 - **Cancelar turno**: lo deja «Cancelado» (queda tachado en el calendario).
 - **Volver a confirmado**: reabre un turno ya marcado.
+
+## Pasar a venta
+
+Cuando el cliente viene a comprar, tocá **«Pasar a venta»** en el detalle del turno. Se abre **Nueva venta** con todo ya cargado: el **cliente** (si se agendó sin registrar, como cliente nuevo con su nombre), la **tienda**, los **celulares y productos** vinculados al turno y la **seña**, que figura como «Seña · Del turno» y cuenta como pagada: ya entró a la caja al agendar, así que no se vuelve a cobrar ni genera otro movimiento. Solo cobrás el saldo.
+
+Lo que el turno tenía **reservado** se vende igual. Si algo ya no está en el stock (se vendió o se borró), queda afuera y te avisa. Al confirmar la venta, el turno pasa a **Atendido** y el botón cambia a **«Ver venta V-…»**. Lo que el turno reservó y no se vendió vuelve al stock. Si después eliminás esa venta, el turno vuelve a ofrecer «Pasar a venta».
 
 Un turno que ya pasó y sigue «Sin confirmar» o «Confirmado» figura como **vencido** en el panel Próximos, en rojo, hasta que lo marques. Analíticas → Agenda usa Atendido / No vino para medir la asistencia.
 

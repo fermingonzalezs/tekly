@@ -1,5 +1,7 @@
 "use client";
 
+import { useCatStockLabel } from "@/components/categorias-provider";
+
 import { useState } from "react";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -14,9 +16,10 @@ import { PeriodoChip } from "@/components/analiticas/periodo-chip";
 import { DonutChart } from "@/components/dashboard/donut-chart";
 import { InventarioValor } from "@/components/inventario-valor";
 import { atencionInventario, type ResumenInventario } from "@/lib/analiticas-resumen";
-import { CAT_STOCK_LABEL, type StockCategoria } from "@/lib/analiticas";
+import { type StockCategoria } from "@/lib/analiticas";
 
 export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
+  const catStockLabel = useCatStockLabel();
   const [celdaStock, setCeldaStock] = useState<{
     rango: string;
     categoria: StockCategoria;
@@ -107,7 +110,7 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
           </div>
           {celdaStock && (
             <p className="mt-2 text-[11px] text-neutral-500">
-              Filtrado: {celdaStock.rango} días · {CAT_STOCK_LABEL[celdaStock.categoria]}{" "}
+              Filtrado: {celdaStock.rango} días · {catStockLabel[celdaStock.categoria]}{" "}
               <button
                 onClick={() => setCeldaStock(null)}
                 className="font-medium text-accent underline underline-offset-2"
@@ -130,7 +133,7 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
                   <div className="min-w-0">
                     <p className="truncate font-medium text-neutral-800">{i.nombre}</p>
                     <p className="text-[11px] text-neutral-500">
-                      {CAT_STOCK_LABEL[i.categoria]} · {i.unidades} u
+                      {catStockLabel[i.categoria]} · {i.unidades} u
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-4 text-right">

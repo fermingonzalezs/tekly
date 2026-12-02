@@ -97,7 +97,7 @@ function otro(id: string, cantidad: number, costoUsd: number): OtroItem {
   return {
     id,
     nombre: `Otro ${id}`,
-    categoria: "ipad",
+    categoriaId: "ipad",
     precioUsd: 20,
     serializado: false,
     cantidad,

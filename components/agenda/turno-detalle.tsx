@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, CircleCheck, Copy, Link2, Pencil, RotateCcw, Smartphone, Trash2, UserX, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Check, CircleCheck, Copy, Link2, Pencil, Receipt, RotateCcw, ShoppingCart, Smartphone, Trash2, UserX, X } from "lucide-react";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { puedePasarAVenta } from "@/lib/turno-venta";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -81,6 +83,12 @@ export function TurnoDetalle({
   const IconoTipo = turno ? TURNO_ICONO[turno.tipo] : null;
   const cliente = turno?.clienteId ? clientes.find((c) => c.id === turno.clienteId) : undefined;
   const texto = turno ? textoParaCliente(turno, { celulares, ticketsListos, negocio }) : "";
+  // «Pasar a venta»: abre Nueva venta con los productos, el cliente, la
+  // tienda y la seña del turno ya cargados (un turno «retira» es de un
+  // ticket de Reparaciones, no de una venta).
+  const router = useRouter();
+  const [abriendoVenta, startAbrirVenta] = useTransition();
+  const pasarAVenta = !!turno && turno.tipo !== "retira" && puedePasarAVenta(turno);
 
   // «Copiar texto» vive en el menú (que se cierra al elegir): el aviso de
   // copiado se muestra un instante al lado del botón.
@@ -144,9 +152,42 @@ export function TurnoDetalle({
               Cerrar
             </Button>
             {abierto && (
-              <Button icon={Check} onClick={() => onEstado(turno, "atendido")} variant="primary" fullOnMobile>
+              <Button
+                icon={Check}
+                onClick={() => onEstado(turno, "atendido")}
+                variant={pasarAVenta ? "tonal" : "primary"}
+                fullOnMobile
+              >
                 Atendido
               </Button>
+            )}
+            {turno.ventaId ? (
+              <ButtonLink
+                href={`/ventas?open=${encodeURIComponent(turno.ventaId)}`}
+                icon={Receipt}
+                variant="tonal"
+                fullOnMobile
+              >
+                Ver venta {turno.ventaId}
+              </ButtonLink>
+            ) : (
+              pasarAVenta && (
+                <Button
+                  icon={ShoppingCart}
+                  variant="primary"
+                  fullOnMobile
+                  loading={abriendoVenta}
+                  onClick={() =>
+                    startAbrirVenta(() =>
+                      router.push(
+                        `/ventas?accion=nueva-venta&turno=${encodeURIComponent(turno.id)}`,
+                      ),
+                    )
+                  }
+                >
+                  {abriendoVenta ? "Abriendo la venta…" : "Pasar a venta"}
+                </Button>
+              )
             )}
           </>
         )

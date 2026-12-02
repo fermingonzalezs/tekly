@@ -190,6 +190,20 @@ th + th:not(:empty)::before {
   display: none;
 }
 
+/* Desplegables: flecha propia (la nativa queda pegada al borde y cambia según
+   el navegador). En @layer base para que el padding de cada <select> (pr-8 en
+   `Select`) siga ganando; la flecha ocupa de 0.7rem a ~1.6rem del borde. */
+@layer base {
+  select {
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23737373' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 0.9rem;
+  }
+}
+
 /* Nunca usar los indicadores nativos (flechas) de los inputs numéricos. */
 input[type="number"] {
   -moz-appearance: textfield;

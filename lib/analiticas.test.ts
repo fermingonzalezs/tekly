@@ -100,8 +100,8 @@ describe("margenPorTipo", () => {
       { tipo: "Celulares", operaciones: 2, margenPct: 27.8, gananciaUsd: 250, facturacionUsd: 900 },
       { tipo: "Notebooks", operaciones: 0, margenPct: 0, gananciaUsd: 0, facturacionUsd: 0 },
       { tipo: "Reparaciones", operaciones: 1, margenPct: 60, gananciaUsd: 60, facturacionUsd: 100 },
-      { tipo: "Accesorios", operaciones: 0, margenPct: 0, gananciaUsd: 0, facturacionUsd: 0 },
-      { tipo: "Otros", operaciones: 0, margenPct: 0, gananciaUsd: 0, facturacionUsd: 0 },
+      { tipo: "Otros productos", operaciones: 0, margenPct: 0, gananciaUsd: 0, facturacionUsd: 0 },
+      { tipo: "Ítems libres", operaciones: 0, margenPct: 0, gananciaUsd: 0, facturacionUsd: 0 },
     ]);
   });
 
@@ -112,8 +112,8 @@ describe("margenPorTipo", () => {
       ]),
     ];
     const out = margenPorTipo(ventas);
-    expect(out.find((r) => r.tipo === "Accesorios")).toEqual({
-      tipo: "Accesorios",
+    expect(out.find((r) => r.tipo === "Otros productos")).toEqual({
+      tipo: "Otros productos",
       operaciones: 1,
       margenPct: 0,
       gananciaUsd: 0,
@@ -375,7 +375,7 @@ function otro(parcial: Partial<OtroItem> & Pick<OtroItem, "id" | "precioUsd">): 
   return {
     nombre: "AirPods",
     descripcion: "",
-    categoria: "airpods" as OtroItem["categoria"],
+    categoriaId: "airpods",
     serializado: false,
     cantidad: 1,
     costoUsd: 50,

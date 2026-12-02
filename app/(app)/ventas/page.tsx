@@ -18,6 +18,7 @@ import {
   resumenVentas,
 } from "@/lib/db/ventas";
 import { listCajas } from "@/lib/db/cajas";
+import { getTurno } from "@/lib/db/turnos";
 import { getNegocio } from "@/lib/db/configuracion";
 import { listVariantes } from "@/lib/db/variantes";
 import { contextoPeriodo, periodoAnterior } from "@/lib/date-presets";
@@ -42,6 +43,8 @@ export default async function VentasPage(
   const rango = rangoDe(filtros);
   const rangoAnterior = periodoAnterior(filtros.preset, rango);
   const openId = typeof searchParams.open === "string" ? searchParams.open : null;
+  // «Pasar a venta» desde la Agenda: el turno a precargar en Nueva venta.
+  const turnoId = typeof searchParams.turno === "string" ? searchParams.turno : null;
 
   const [
     pagina,
@@ -64,6 +67,7 @@ export default async function VentasPage(
     negocio,
     ventaAbierta,
     variantes,
+    turnoOrigen,
   ] = await Promise.all([
     filtros.vista === "ventas"
       ? listVentasPagina(filtros)
@@ -96,6 +100,7 @@ export default async function VentasPage(
     getNegocio(),
     openId ? getVenta(openId) : Promise.resolve(null),
     listVariantes({ categoria: "todas" }),
+    turnoId ? getTurno(turnoId).catch(() => null) : Promise.resolve(null),
   ]);
 
   // Al vendedor no le viaja ni la ganancia ni el margen (se lee del payload).
@@ -117,6 +122,7 @@ export default async function VentasPage(
         totalItems={totalItems}
         openId={openId}
         ventaAbierta={ventaAbierta}
+        turnoOrigen={turnoOrigen}
         clientesOpciones={clientesOpciones}
         celulares={celulares}
         notebooks={notebooks}

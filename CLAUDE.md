@@ -179,7 +179,7 @@ que actualizar `/cookies` (plan 012).
 `/demo` (redirige a `/demo/dashboard`) y `/demo/ventas` son públicas, sin
 sesión y sin Supabase: el visitante prueba Dashboard + Ventas con datos de
 ejemplo que viven **solo en su pestaña** (`sessionStorage`, clave
-`tekly:demo:v1`). Públicas vía `ALWAYS_PUBLIC_PATHS` en `middleware.ts`;
+`tekly:demo:v3`). Públicas vía `ALWAYS_PUBLIC_PATHS` en `middleware.ts`;
 heredan `noindex` del root layout.
 
 - **Aislamiento por construcción**: nada bajo `app/demo/`, `lib/demo/` ni
@@ -252,6 +252,22 @@ Acceso vía MCP con las tools `mcp__plugin_supabase_supabase__*` (el conector
 - `Turno.dayOffset` del tipo TS es un campo **calculado**, no persistido: la
   tabla `turnos` guarda `fecha date` + `hora time` reales; `lib/db/turnos.ts`
   calcula el offset contra hoy al mapear la fila.
+
+### Texto en MAYÚSCULA (`20261202120000_datos_en_mayusculas.sql`)
+
+Los nombres que carga el negocio se guardan **siempre en mayúscula** por
+trigger (`zz_mayusculas`, función `a_mayusculas(cols…)` + 
+`otros_items_unidades_mayusculas` para color/notas de las unidades): clientes
+(`nombre`), ventas (`cliente`, `vendedor_nombre`), `venta_items.detalle`,
+celulares/notebooks (modelo, color, cpu, gpu), variantes (grupo, modelo,
+color), otros_items (nombre, descripción, unidades), repuestos, proveedores,
+turnos/pedidos (`cliente`), tickets (equipo, marca) y compras (proveedor,
+canje). Cubre toda vía de carga (forms, importar, IA, API). **No** se tocan
+emails, Instagram, IMEI, series, SKU ni categorías. Una columna de texto
+nueva que el usuario escriba como «nombre» → sumarla al trigger de su tabla.
+Los valores previos quedaron en el esquema `respaldo` (`mayus_<tabla>`, RLS
+sin policies a propósito, no expuesto): para volver atrás se restaura por
+`id` desde el SQL Editor. Las búsquedas ya eran sin distinguir mayúsculas.
 
 ### RLS — reglas de oro
 
@@ -887,6 +903,15 @@ la regla es para no reintroducirlos en código nuevo:
   (ej. el ARS de un pago viejo) se muestra con el dato guardado, no
   recalculado contra la cotización de hoy — recalcular con la cotización
   vigente es correcto solo para operaciones nuevas, todavía no persistidas.
+- **Ningún texto cortado en una casilla** (01/12, «queda poco
+  profesional»): `Select` (`components/ui/field.tsx`) mide la opción elegida
+  y, si no entra, achica la letra lo justo (mínimo `SELECT_FONT_MIN_PX` =
+  11 px; si ni así entra, deja el texto en el `title`), al montar, al cambiar
+  el valor y al cambiar el ancho. No reemplaza al buen diseño: si una casilla
+  queda en 11 px, ensanchala o pasala a su propia fila (como los selects de
+  pago en mobile). Placeholders y labels de casillas: **cortos** («Del
+  negocio», no «La garantía general del negocio»): un `Input` no se achica
+  solo. No usar `<select>` crudo: siempre `Select`.
 - **(Landing) Los blobs de fondo (`AmbientBlobs`, wrapper `-z-10`) quedan
   invisibles si la sección que los contiene no crea su propio stacking
   context** — el `-z-10` pinta en el paso 2 del contexto raíz y el
@@ -928,8 +953,12 @@ Aplica a **toda tabla, presente y futura** (menos los recibos/PDF):
   largo): headers y celdas, nombres/detalles/descripciones incluidos. El
   global (`th, td { text-align:center }`) ya no tiene opt-out: `text-start`/
   `text-right` en un `th`/`td` **no** alinea fuera de `.recibo-print`. Una
-  celda con contenido `flex` (ícono + texto, chevron de árbol) lleva
-  `justify-center`; mejor `inline-flex`, que se centra solo.
+  celda con contenido `flex` (ícono + texto) lleva `justify-center`; mejor
+  `inline-flex`, que se centra solo. **Excepción (01/12): columna de árbol con
+  chevron** (Grupo / Variante de la vista Agrupada de Inventario): header y
+  celdas van **al principio** (`COLUMNA_ARBOL` + `style={AL_PRINCIPIO}` en el
+  `th`, porque el global le gana a `text-start`; `variantes-tabla.tsx`), para
+  que los chevrons y los nombres queden en línea.
 - Números en columnas → `tabular-nums`. Texto de las celdas: peso normal (dejar
   `font-semibold` solo para el dato que tiene que destacar, ej. Total).
 - Fuera de tablas, alinear a la izquierda con `text-start`.
@@ -1068,7 +1097,7 @@ Clientes, Cuentas corrientes, Recuentos) arma su página con `SeccionTabla`
    pasó) ni meter los tabs de categoría en la misma fila que los filtros.
 5. **Tabla** (con `Pagination` si es server-paginada).
 
-Los tabs (Inventario Celulares/Notebooks/Repuestos/Otros, Cajas
+Los tabs (Inventario Celulares/Notebooks/iPad/AirPods/Repuestos/Otros, Cajas
 Movimientos/Conciliaciones/Cajas, Recuentos Recuentos/Movimientos, Ventas
 Ventas/Ítems vendidos, Reparaciones Tickets/Servicios) van todos en el panel
 de `BarraFiltros` (fila de arriba, con los filtros en la fila de abajo) — no
@@ -1271,8 +1300,13 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
    conciliación (faltan/sobran/completo + botón «Saldar» — lógica en
    `lib/ventas.ts`, no reimplementarla inline). Cada pago es una tarjeta
    propia (`rounded-lg border`, una fila entera por pago -- varios pagos
-   de un pago dividido quedan uno debajo del otro, nunca lado a lado) con
-   todo en una sola fila (se apila solo en mobile): primero el **medio**
+   de un pago dividido quedan uno debajo del otro, nunca lado a lado),
+   **un método por fila** (01/12): el bloque «Pago» va a todo el ancho del
+   modal, debajo de Cliente/Datos (izq.) e Ítems (der.), y desde `md` cada
+   pago es una sola fila (`FILA_PAGO`: etiqueta · medio · caja · monto ·
+   quitar; en mobile dos columnas), sin scroll horizontal y **sin textos
+   cortados** (selects a 13px con poco relleno, `SELECT_FILA_PAGO`; medido
+   desde 800px): primero el **medio**
    (Select con solo los medios que tienen alguna caja activa + "Cuenta
    corriente"), al lado la **caja** en cuanto el medio elegido tiene alguna
    (auto-elegida la primera) — así nunca hay que adivinar a qué caja fue la
@@ -1387,7 +1421,37 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   salvo que esté conciliado; borrar el turno borra la seña sin conciliar.
   El viejo bloque «Pago» de los turnos de compra (sin caja, `Turno.pagos`)
   ya no se ofrece: los turnos viejos lo conservan y se ven en el detalle.
-- **Inventario** (`app/(app)/inventario/`, migrado): 4 tabs — **Celulares**
+  **Pasar a venta** (01/12, `20261201100000_turnos_venta.sql`): botón en el
+  detalle (no en «retira») → `/ventas?accion=nueva-venta&turno=<id>`; la
+  página trae el turno (`getTurno`) y `precargaDeTurno` (`lib/turno-venta.ts`,
+  puro con test) arma `PrecargaVenta` (ítems vendibles, cliente — «nuevo» con
+  el nombre si era libre —, tienda y seña), la misma estructura que usa el
+  carrito de Inventario. La seña del turno es un `Pago` con `senaTurnoId`
+  que arma **el server** (`pagoSenaTurno`, `senaEnUsd`): cuenta como cobrada
+  y **no** genera movimiento (`pagoGeneraMovimientoCaja`). `turnos.
+  stock_reservado` (ahora se guarda) → `createVentaAction` libera la reserva
+  antes de vender (`liberarStockTurno`, así Otros por cantidad no se descuenta
+  dos veces) y la repone si la venta falla; al confirmar, `marcarTurnoVendido`
+  (atendido + `turnos.venta_id`, FK `on delete set null`). `Turno.ventaId` es
+  el id legible (`V-…`, embed `ventas(numero)`) → «Ver venta».
+  `updateTurno` solo devuelve Otros quitados si el turno los había reservado.
+- **Inventario** (`app/(app)/inventario/`, migrado): tabs **Celulares ·
+  Notebooks · iPad · AirPods · Repuestos · Otros** (01/12: iPad y AirPods son
+  vistas de Otros filtradas por `categoria` — `CatOtros`/`enCatOtros`, misma
+  tabla, recuento y gráficos; «Otros» = el resto; `?tab=ipad|airpods`; sin
+  tablas nuevas). **Categorías editables (plan 030,
+  `20261202100000_categorias_inventario.sql`)**: tabla `categorias_inventario`
+  (tipo `celular`/`notebook` fijas, solo renombrables; `otro` libres con
+  `en_pestana`, `vende_por`, `pide_bateria`, `garantia`, `activa`, `orden`),
+  sembradas por trigger al crear la org; `otros_items.categoria_id` (FK) +
+  `condicion`; `OtroUnidad` suma `condicion`/`bateria`/`notas`. Lógica pura en
+  `lib/categorias.ts` (con test); `CategoriasProvider`/`useCategorias` en el
+  layout `(app)` (demo: `CATEGORIAS_DEFAULT`); `nombreTipo`, `rubroLabels`
+  para los nombres en toda la app (rubro `otro` = «Otros productos»).
+  Configuración → «Categorías». Pestañas de Inventario `cat-<id>`; la
+  columna vieja `otros_items.categoria` queda con un trigger de
+  compatibilidad (`otros_items_categoria_compat`) hasta borrarla. Las 4
+  entidades: **Celulares**
   (unidades únicas por IMEI, con `Celular.almacenamiento`), **Notebooks**
   (unidades únicas por `Notebook.numeroSerie`, con CPU/memoria/pantalla/
   garantía propios — `lib/db/notebooks.ts`), **Repuestos** (stock por modelo)
@@ -1635,9 +1699,10 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   detalle muestra «Diferencia sin cobrar» y la lista «−U$ X sin cobrar». El
   recibo del cliente la muestra dentro de «Descuento».
   **Seña y vuelto (26/11, igual que sistema-update)**: cada pago de Nueva
-  venta lleva su etiqueta («Método 1», «Método 2»…) y debajo van siempre
-  las filas «Seña» y «Vuelto» (vacías en «Sin seña»/«Sin vuelto» hasta
-  elegir un medio, `FilaPagoVacia`/`EtiquetaFilaPago`). La seña es un `Pago` más
+  venta lleva su etiqueta («Método 1», «Método 2»…) y las filas «Seña» y
+  «Vuelto» **solo aparecen si se agregan** (botones «+ Seña» / «+ Vuelto»
+  junto a «+ Agregar medio», reporte 01/12: las filas vacías fijas parecían
+  algo cargado; `EtiquetaFilaPago`). La seña es un `Pago` más
   con `sena: true` (suma a lo cobrado; su ingreso de caja lleva «Seña ·
   Venta V-…»). Seña y vuelto van a **cualquier caja activa** (el medio es
   cómo pagó/se devolvió, la caja es independiente, `cajaPara`); la moneda
@@ -1708,7 +1773,15 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   de usuarios del sistema o «Otro (escribir a mano)», y en ese caso el nombre
   se escribe **en la misma casilla** (con un botón para volver a la lista);
   «Nueva tienda» abre un `Dialog` y queda seleccionada, y cada pago es **una
-  sola fila** (scroll horizontal en mobile, sin apilar).
+  sola fila** (`FILA_PAGO`, bloque «Pago» a todo el ancho), **sin scroll
+  horizontal** (01/12: antes iba en una columna angosta y molestaba en FHD).
+  **Stock reservado se vende** (01/12): el buscador y la precarga ofrecen
+  celulares/notebooks/unidades de Otros `disponible` **o** `reservado`
+  (`vendible`, `lib/carrito-venta.ts`), con chip «Reservado»
+  (`ChipReservado`); `movimientoStockOtro` acepta egreso de una unidad
+  reservada y el carrito 🛒 de Inventario también. **IMEI en el detalle**:
+  `VENTA_COLS` embebe `celulares(imei)`/`notebooks(numero_serie)` →
+  `VentaItem.serial` (solo lectura), que muestran el detalle y el recibo.
   **Vendedor de la venta**: cualquier rol elige a cualquier usuario
   **activo** de la organización (`listUsuariosVenta`, todos los roles) o
   «Otro (escribir a mano)» (`vendedorId` vacío + nombre; columna

@@ -16,6 +16,15 @@ import {
 } from "@/lib/auth";
 import type { AuthResult, Rol } from "@/lib/auth/types";
 import { updateNegocio, uploadLogo, removeLogo, type Negocio } from "@/lib/db/configuracion";
+import {
+  createCategoria,
+  deleteCategoria,
+  listCategorias,
+  reordenarCategorias,
+  updateCategoria,
+  type DatosCategoria,
+} from "@/lib/db/categorias";
+import { moverCategoria } from "@/lib/categorias";
 import { createCelularesBulk, listImeisExistentes, type CelularInput } from "@/lib/db/inventario";
 import { listVariantes } from "@/lib/db/variantes";
 import { createNotebooksBulk, listSeriesExistentes } from "@/lib/db/notebooks";
@@ -382,4 +391,46 @@ export async function setMemberInstagramAction(
   const result = await setMemberInstagram(targetProfileId, instagram);
   if (!result.error) revalidatePath("/configuracion");
   return result;
+}
+
+// ── Categorías de inventario (plan 030) ─────────────────────────────
+
+/** Todo lo que muestra el nombre de una categoría (pestañas, ventas, rubros…). */
+function revalidarCategorias() {
+  for (const p of ["/configuracion", "/inventario", "/ventas", "/compras", "/difusion", "/analiticas", "/dashboard", "/recuentos", "/agenda"]) {
+    revalidatePath(p);
+  }
+  revalidatePath("/", "layout");
+}
+
+export async function guardarCategoriaAction(
+  id: string | null,
+  datos: DatosCategoria,
+): Promise<{ error: string | null }> {
+  await requireRoleEscritura("admin");
+  try {
+    if (id) await updateCategoria(id, datos);
+    else await createCategoria(datos);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo guardar la categoría." };
+  }
+  revalidarCategorias();
+  return { error: null };
+}
+
+export async function moverCategoriaAction(id: string, dir: -1 | 1): Promise<void> {
+  await requireRoleEscritura("admin");
+  await reordenarCategorias(moverCategoria(await listCategorias(), id, dir));
+  revalidarCategorias();
+}
+
+export async function borrarCategoriaAction(id: string): Promise<{ error: string | null }> {
+  await requireRoleEscritura("admin");
+  try {
+    await deleteCategoria(id);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo borrar la categoría." };
+  }
+  revalidarCategorias();
+  return { error: null };
 }

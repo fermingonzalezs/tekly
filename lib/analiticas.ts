@@ -9,7 +9,7 @@ import type {
   Ticket,
   TicketStatus,
 } from "@/lib/types";
-import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, type Rubro } from "@/lib/ventas";
+import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, type Rubro, type RubroLabels } from "@/lib/ventas";
 import { diasEntre, enRango, hoyISO, sumarDias, type Rango } from "@/lib/date-presets";
 import { otroValorStock } from "@/lib/otros";
 import type { MovimientoStockBulk } from "@/lib/db/inventario";
@@ -179,7 +179,10 @@ export type MargenPorTipo = {
  * el cálculo de margen (ni en ingreso ni en ganancia), pero sí cuenta como
  * operación -- así un rubro con costos sin cargar no queda con margen 0
  * artificial, muestra el margen real de lo que sí tiene costo. */
-export function margenPorTipo(ventas: Venta[]): MargenPorTipo[] {
+export function margenPorTipo(
+  ventas: Venta[],
+  labels: RubroLabels = RUBRO_LABEL,
+): MargenPorTipo[] {
   const operaciones = new Map<string, number>();
   const ingreso = new Map<string, number>();
   const ganancia = new Map<string, number>();
@@ -201,7 +204,7 @@ export function margenPorTipo(ventas: Venta[]): MargenPorTipo[] {
     const ing = ingreso.get(cat) ?? 0;
     const gan = ganancia.get(cat) ?? 0;
     return {
-      tipo: RUBRO_LABEL[cat],
+      tipo: labels[cat],
       operaciones: operaciones.get(cat) ?? 0,
       margenPct: ing > 0 ? Math.round((gan / ing) * 1000) / 10 : 0,
       gananciaUsd: Math.round(gan),
@@ -437,7 +440,7 @@ export const STOCK_CATS: StockCategoria[] = ["celular", "repuesto", "otro"];
 export const CAT_STOCK_LABEL: Record<StockCategoria, string> = {
   celular: "Celulares",
   repuesto: "Repuestos",
-  otro: "Accesorios",
+  otro: "Otros productos",
 };
 
 /** Un ítem de stock "vivo" (equipo no vendido, repuesto/otro con stock)

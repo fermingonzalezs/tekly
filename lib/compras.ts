@@ -6,7 +6,7 @@
 
 import type { CelularInput } from "@/lib/db/inventario";
 import type { NotebookInput } from "@/lib/notebooks";
-import type { Compra, CompraItem, OtroCategoria, OtroUnidad } from "@/lib/types";
+import type { Compra, CompraItem, OtroUnidad } from "@/lib/types";
 
 export type CompraMesRow = { label: string; value: number };
 export type CompraProveedorRow = { label: string; value: number };
@@ -128,7 +128,7 @@ export type ItemCompraStock =
       cantidad: number;
       costoUsd: number;
       otroId?: string;
-      nuevo?: { nombre: string; categoria: OtroCategoria; precioVenta: number };
+      nuevo?: { nombre: string; categoriaId: string; condicion?: string; precioVenta: number };
       /** Productos serializados: una unidad por serial, cada una con su costo. */
       unidades?: OtroUnidad[];
     };
@@ -238,6 +238,9 @@ export function erroresCompraStock(
     }
     if (it.tipo === "otro" && !it.otroId && !it.nuevo?.nombre.trim()) {
       errores.push(`${n}: falta el producto.`);
+    }
+    if (it.tipo === "otro" && !it.otroId && it.nuevo && !it.nuevo.categoriaId) {
+      errores.push(`${n}: falta la categoría del producto.`);
     }
     const serie = serieDeItem(it).toUpperCase();
     if (serie) {

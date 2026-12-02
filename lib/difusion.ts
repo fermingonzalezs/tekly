@@ -1,6 +1,8 @@
 import { fmtUsd } from "@/lib/format";
 import { otroCostoPromedio } from "@/lib/otros";
+import { CATEGORIAS_DEFAULT, resolverCategoria } from "@/lib/categorias";
 import type {
+  CategoriaInventario,
   Celular,
   DifusionEntrada,
   ListaDifusion,
@@ -30,6 +32,7 @@ export function expandirEntrada(
   celulares: Celular[],
   otros: OtroItem[],
   notebooks: Notebook[] = [],
+  categorias: CategoriaInventario[] = CATEGORIAS_DEFAULT,
 ): Linea[] {
   if (entrada.tipo === "manual") {
     return [{ texto: entrada.texto, precioUsd: entrada.precioUsd, costoUsd: entrada.costoUsd }];
@@ -58,8 +61,11 @@ export function expandirEntrada(
         costoUsd: n.costoUsd,
       }));
   }
+  // `entrada.categoria` es el id de la categoría, o la clave vieja ('ipad'…)
+  // de listas guardadas antes del plan 030.
+  const cat = resolverCategoria(categorias, entrada.categoria);
   return otros
-    .filter((o) => o.categoria === entrada.categoria)
+    .filter((o) => !!cat && o.categoriaId === cat.id)
     .map((o) => ({ texto: o.nombre, precioUsd: o.precioUsd, costoUsd: otroCostoPromedio(o) }));
 }
 
@@ -82,10 +88,12 @@ export function totalItems(
   celulares: Celular[],
   otros: OtroItem[],
   notebooks: Notebook[] = [],
+  categorias: CategoriaInventario[] = CATEGORIAS_DEFAULT,
 ): number {
   return l.secciones.reduce(
     (a, s) =>
-      a + s.entradas.flatMap((e) => expandirEntrada(e, celulares, otros, notebooks)).length,
+      a +
+      s.entradas.flatMap((e) => expandirEntrada(e, celulares, otros, notebooks, categorias)).length,
     0,
   );
 }
@@ -95,11 +103,14 @@ export function buildMensaje(
   celulares: Celular[],
   otros: OtroItem[],
   notebooks: Notebook[] = [],
+  categorias: CategoriaInventario[] = CATEGORIAS_DEFAULT,
 ): string {
   const partes: string[] = [];
   if (lista.mensajeInicial.trim()) partes.push(lista.mensajeInicial.trim());
   for (const sec of lista.secciones) {
-    const lineas = sec.entradas.flatMap((e) => expandirEntrada(e, celulares, otros, notebooks));
+    const lineas = sec.entradas.flatMap((e) =>
+      expandirEntrada(e, celulares, otros, notebooks, categorias),
+    );
     if (lineas.length === 0) continue;
     partes.push("");
     partes.push(sec.nombre.trim().toUpperCase() || "SIN NOMBRE");

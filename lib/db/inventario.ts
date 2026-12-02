@@ -14,7 +14,6 @@ import type {
   Movimiento,
   MovimientoItem,
   MovimientoTipo,
-  OtroCategoria,
   OtroItem,
   OtroUnidad,
   Recuento,
@@ -601,7 +600,8 @@ type OtroRow = {
   id: string;
   nombre: string;
   descripcion: string | null;
-  categoria: OtroCategoria;
+  categoria_id: string;
+  condicion: string | null;
   precio_usd: number;
   serializado: boolean;
   cantidad: number | null;
@@ -610,14 +610,15 @@ type OtroRow = {
 };
 
 const OTRO_COLS =
-  "id, nombre, descripcion, categoria, precio_usd, serializado, cantidad, costo_usd, unidades";
+  "id, nombre, descripcion, categoria_id, condicion, precio_usd, serializado, cantidad, costo_usd, unidades";
 
 function toOtro(row: OtroRow): OtroItem {
   const base = {
     id: row.id,
     nombre: row.nombre,
     descripcion: row.descripcion ?? undefined,
-    categoria: row.categoria,
+    categoriaId: row.categoria_id,
+    condicion: row.condicion ?? undefined,
     precioUsd: row.precio_usd,
   };
   return row.serializado
@@ -636,6 +637,21 @@ export async function listOtros(): Promise<OtroItem[]> {
   return (data as unknown as OtroRow[]).map(toOtro);
 }
 
+/** La categoría de un producto de Otros tiene que ser de la organización y
+ * de tipo `otro` (RLS ya filtra por organización). Al editar se acepta una
+ * desactivada si es la que ya tenía. */
+async function validarCategoriaOtro(categoriaId: string, actual?: string): Promise<void> {
+  const supabase = createServerClient();
+  const { data, error } = await supabase
+    .from("categorias_inventario")
+    .select("id, tipo, activa")
+    .eq("id", categoriaId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || data.tipo !== "otro") throw new Error("Elegí una categoría de Otros.");
+  if (!data.activa && categoriaId !== actual) throw new Error("Esa categoría está desactivada.");
+}
+
 export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> {
   const supabase = createServerClient();
   const { data: antesRow } = await supabase
@@ -643,12 +659,17 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
     .select(OTRO_COLS)
     .eq("id", id)
     .single();
+  await validarCategoriaOtro(
+    item.categoriaId,
+    (antesRow as unknown as OtroRow | null)?.categoria_id,
+  );
   const { data: row, error } = await supabase
     .from("otros_items")
     .update({
       nombre: item.nombre,
       descripcion: item.descripcion ?? null,
-      categoria: item.categoria,
+      categoria_id: item.categoriaId,
+      condicion: item.serializado ? null : item.condicion?.trim() || null,
       precio_usd: item.precioUsd,
       serializado: item.serializado,
       cantidad: item.serializado ? null : item.cantidad,
@@ -706,7 +727,9 @@ export async function crearOtro(data: {
   nombre: string;
   precioCompra: number;
   cantidad: number;
-  categoria: OtroCategoria;
+  categoriaId: string;
+  /** Condición del producto por cantidad (los serializados, por unidad). */
+  condicion?: string;
   unidades?: OtroUnidad[];
   /** Precio de venta. Sin él (flujos viejos) se sugiere costo + 30 %. */
   precioVenta?: number;
@@ -717,11 +740,13 @@ export async function crearOtro(data: {
       ? data.precioVenta
       : Math.round(data.precioCompra * 1.3);
   const serializado = !!data.unidades;
+  await validarCategoriaOtro(data.categoriaId);
   const { data: row, error } = await supabase
     .from("otros_items")
     .insert({
       nombre: data.nombre,
-      categoria: data.categoria,
+      categoria_id: data.categoriaId,
+      condicion: serializado ? null : data.condicion?.trim() || null,
       precio_usd: precioUsd,
       serializado,
       cantidad: serializado ? null : data.cantidad,

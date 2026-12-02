@@ -1,5 +1,7 @@
 "use client";
 
+import { useCatStockLabel } from "@/components/categorias-provider";
+
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
@@ -8,7 +10,6 @@ import { fmtUsd } from "@/lib/format";
 import {
   AGING_RANGOS,
   STOCK_CATS,
-  CAT_STOCK_LABEL,
   type StockCategoria,
   type AgingCelda,
   type agingBuckets,
@@ -27,6 +28,7 @@ export function StockHeatmap({
   seleccion: { rango: string; categoria: StockCategoria } | null;
   onSeleccion: (s: { rango: string; categoria: StockCategoria } | null) => void;
 }) {
+  const catStockLabel = useCatStockLabel();
   const maxValor = Math.max(
     0,
     ...buckets.flatMap((b) => [
@@ -45,7 +47,7 @@ export function StockHeatmap({
     const titulo =
       categoria === "total"
         ? `${rango} días (todas): ${c.unidades} u · ${fmtUsd(c.valor)} · ${c.productos} productos`
-        : `${rango} días · ${CAT_STOCK_LABEL[categoria]}: ${c.unidades} u · ${fmtUsd(c.valor)} · ${c.productos} productos`;
+        : `${rango} días · ${catStockLabel[categoria]}: ${c.unidades} u · ${fmtUsd(c.valor)} · ${c.productos} productos`;
     const filaVieja = AGING_RANGOS.findIndex((r) => r.rango === rango) >= 3;
     return (
       <button
@@ -94,7 +96,7 @@ export function StockHeatmap({
                 key={c}
                 className="text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500"
               >
-                {CAT_STOCK_LABEL[c].slice(0, 4)}
+                {catStockLabel[c].slice(0, 4)}
               </span>
             ))}
             <span className="text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">

@@ -11,18 +11,23 @@ import { FabDock } from "@/components/fab-dock";
 import { PlanBanner } from "@/components/plan-banner";
 import { VolverAlOnboardingBar } from "@/components/onboarding/volver-al-onboarding";
 import { tieneRol } from "@/lib/roles";
+import { listCategorias } from "@/lib/db/categorias";
+import { CATEGORIAS_DEFAULT } from "@/lib/categorias";
+import { CategoriasProvider } from "@/components/categorias-provider";
 
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [user, negocio, resoluciones] = await Promise.all([
+  const [user, negocio, resoluciones, categorias] = await Promise.all([
     requireUser(),
     getNegocio(),
     // Respuestas a «Reportar un problema» para la campanita: si falla, la app
     // sigue igual (sin esas notificaciones).
     listResolucionesPropias().catch(() => []),
+    // Nombres de Celulares/Notebooks y categorías de Otros (plan 030).
+    listCategorias().catch(() => CATEGORIAS_DEFAULT),
   ]);
   // Entró por una invitación y todavía no eligió contraseña: sin esto, el día
   // que se le cierre la sesión no tiene con qué volver a entrar.
@@ -33,6 +38,7 @@ export default async function AppLayout({
 
   return (
     <RealtimeProvider organizationId={user.organizationId}>
+      <CategoriasProvider categorias={categorias}>
       <TopNav
         user={user}
         logoUrl={negocio.logoUrl}
@@ -47,6 +53,7 @@ export default async function AppLayout({
       {children}
       <Toaster esAdmin={tieneRol(user, "admin")} />
       <FabDock roles={user.roles} />
+      </CategoriasProvider>
     </RealtimeProvider>
   );
 }

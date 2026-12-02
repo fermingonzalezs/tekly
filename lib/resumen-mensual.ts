@@ -1,3 +1,4 @@
+import type { RubroLabels } from "@/lib/ventas";
 /** Resumen mensual (plan 022): lógica pura, sin Supabase. Reusa los
  *  `resumen*` de Analíticas para el período del mes (misma definición de
  *  facturación, margen, cobrado de reparaciones…, así los números del resumen
@@ -160,6 +161,8 @@ export type InputResumenMensual = {
   clientes: Cliente[];
   /** Turnos del mes (ya filtrados por rango). */
   turnos: Turno[];
+  /** Nombres de los rubros de la tienda (se congelan en el resumen). */
+  rubros?: RubroLabels;
 };
 
 const top = <T extends { value: number }>(filas: T[], n: number) =>
@@ -172,6 +175,7 @@ export function armarResumenMensual(i: InputResumenMensual): ResumenMensual {
     rangoAnterior: rangoDeMes(periodoAnteriorA(i.periodo)),
     preset: "mes_anterior",
     hoy: i.hoy,
+    rubros: i.rubros,
   };
   const hoy = hoyISO(i.hoy);
   const fiable = hoy > rango.hasta && hoy <= sumarDias(rango.hasta, DIAS_FOTO_FIABLE);

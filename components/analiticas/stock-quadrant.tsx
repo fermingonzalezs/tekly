@@ -1,5 +1,7 @@
 "use client";
 
+import { useCatStockLabel } from "@/components/categorias-provider";
+
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
@@ -8,7 +10,6 @@ import { chartColor } from "@/lib/chart";
 import { fmtUsd } from "@/lib/format";
 import {
   STOCK_CATS,
-  CAT_STOCK_LABEL,
   type StockCategoria,
   type StockItem,
 } from "@/lib/analiticas";
@@ -45,6 +46,7 @@ export function StockQuadrant({
    * categoría (vendidos + usados en ventas y reparaciones). */
   salidas: Record<StockCategoria, number>;
 }) {
+  const catStockLabel = useCatStockLabel();
   const [vista, setVista] = useState<"categoria" | "producto">("categoria");
   const colorDe = (c: StockCategoria) => chartColor(STOCK_CATS.indexOf(c));
 
@@ -52,7 +54,7 @@ export function StockQuadrant({
     const propios = itemsTodos.filter((i) => i.categoria === c);
     const unidades = propios.reduce((a, i) => a + i.unidades, 0);
     return {
-      nombre: CAT_STOCK_LABEL[c],
+      nombre: catStockLabel[c],
       categoria: c,
       x: unidades > 0 ? salidas[c] / unidades : 0,
       y: propios.reduce((a, i) => a + i.valorUsd, 0),
@@ -153,7 +155,7 @@ export function StockQuadrant({
               const tooltip =
                 vista === "categoria"
                   ? `${p.nombre}: ${p.unidades} u · ${fmtUsd(p.y)} · ${p.salidas ?? 0} salidas del período · rotación ${p.x.toFixed(1)}×`
-                  : `${p.nombre} (${CAT_STOCK_LABEL[p.categoria]}): ${p.unidades} u · ${fmtUsd(p.y)} · ${p.x} días en stock`;
+                  : `${p.nombre} (${catStockLabel[p.categoria]}): ${p.unidades} u · ${fmtUsd(p.y)} · ${p.x} días en stock`;
               return (
                 <div key={`${p.categoria}:${p.nombre}`} className="contents">
                   <span
@@ -204,7 +206,7 @@ export function StockQuadrant({
                     className="inline-block h-2 w-2 rounded-full"
                     style={{ background: colorDe(c) }}
                   />
-                  {CAT_STOCK_LABEL[c]}
+                  {catStockLabel[c]}
                 </span>
               ))}
             </div>

@@ -1,3 +1,5 @@
+import { listCategorias } from "@/lib/db/categorias";
+import { rubroLabels } from "@/lib/ventas";
 import { requireUser } from "@/lib/auth";
 import { listVentas } from "@/lib/db/ventas";
 import { listTickets } from "@/lib/db/reparaciones";
@@ -30,13 +32,16 @@ export default async function DashboardPage({
   searchParams: Promise<{ mes?: string }>;
 }) {
   const { mes: mesParam } = await searchParams;
-  const [user, ventas, tickets, turnos, negocio] = await Promise.all([
+  const [user, ventas, tickets, turnos, negocio, categorias] = await Promise.all([
     requireUser(),
     listVentas(),
     listTickets(),
     listTurnosSemana(),
     getNegocio(),
+    listCategorias(),
   ]);
+  // Rubros con los nombres de Celulares/Notebooks de la tienda (plan 030).
+  const rubros = rubroLabels(categorias);
 
   if (tieneRol(user, "admin") && ventas.length === 0) {
     const pasos = combinarPasosOnboarding(
@@ -77,9 +82,9 @@ export default async function DashboardPage({
       const mias = ventas.filter((v) => v.vendedorId === user.id);
       misVentas = {
         ritmo: ritmoDelMes(mias, mesActual.ref, hoy),
-        rubros: ventasPorRubro(mias, mesActual.ref).mes,
+        rubros: ventasPorRubro(mias, mesActual.ref, rubros).mes,
         totalMes: objetivoDelMes(mias, mesActual.ref).current,
-        recientes: ventasRecientes(mias, 6, hoy),
+        recientes: ventasRecientes(mias, 6, hoy, rubros),
       };
     }
 
@@ -105,9 +110,9 @@ export default async function DashboardPage({
       objetivo={objetivoDelMes(ventas, mes.ref)}
       objetivoTarget={negocio.objetivoMesUsd}
       ritmo={ritmoDelMes(ventas, mes.ref, hoy)}
-      rubros={ventasPorRubro(ventas, mes.ref).mes}
+      rubros={ventasPorRubro(ventas, mes.ref, rubros).mes}
       mes={mes}
-      recentSales={ventasRecientes(ventas, 6, hoy)}
+      recentSales={ventasRecientes(ventas, 6, hoy, rubros)}
       agenda={agenda}
     />
   );

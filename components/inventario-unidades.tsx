@@ -1,3 +1,5 @@
+import { useCategorias } from "@/components/categorias-provider";
+import { nombreTipo } from "@/lib/categorias";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { DonutChart } from "@/components/dashboard/donut-chart";
@@ -23,7 +25,7 @@ export function InventarioUnidades({
   otros?: OtroItem[];
 }) {
   const rows = [
-    { label: "Celulares", value: celulares.length },
+    { label: nombreTipo(useCategorias(), "celular"), value: celulares.length },
     { label: "Repuestos", value: repuestos.reduce((a, r) => a + r.stock, 0) },
     {
       label: "Otros",

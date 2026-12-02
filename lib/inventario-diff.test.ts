@@ -62,7 +62,7 @@ describe("diffOtro", () => {
   const noSerializado: OtroItem = {
     id: "o1",
     nombre: "AirPods",
-    categoria: "airpods",
+    categoriaId: "airpods",
     precioUsd: 200,
     serializado: false,
     cantidad: 5,
@@ -83,7 +83,7 @@ describe("diffOtro", () => {
     const serA: OtroItem = {
       id: "o2",
       nombre: "iPad",
-      categoria: "ipad",
+      categoriaId: "ipad",
       precioUsd: 500,
       serializado: true,
       unidades: [{ serial: "S1", costoUsd: 300 }],

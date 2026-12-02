@@ -7,7 +7,6 @@ import type {
   MedioPago,
   MedioPagoVenta,
   MovimientoTipo,
-  OtroCategoria,
   PedidoEstado,
   Role,
   TicketStatus,
@@ -285,16 +284,6 @@ export function repuestoEstado(
   if (stock <= min) return { label: "Stock bajo", tone: "amber" };
   return { label: "OK", tone: "green" };
 }
-
-// ── Inventario · Otros productos ───────────────────────────────
-
-export const otroCategoria: Record<OtroCategoria, { label: string; tone: Tone }> = {
-  ipad: { label: "iPad", tone: "blue" },
-  airpods: { label: "AirPods", tone: "violet" },
-  tablet: { label: "Tablet", tone: "green" },
-  accesorio: { label: "Accesorio", tone: "gray" },
-  otro: { label: "Otro", tone: "gray" },
-};
 
 // ── Compras ────────────────────────────────────────────────────
 

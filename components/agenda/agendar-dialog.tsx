@@ -1,5 +1,7 @@
 "use client";
 
+import { useCategorias } from "@/components/categorias-provider";
+import { nombreTipo } from "@/lib/categorias";
 import { InputFecha } from "@/components/ui/input-fecha";
 import { useMemo, useRef, useState } from "react";
 import { Minus, Plus, Smartphone, Trash2, X } from "lucide-react";
@@ -693,6 +695,7 @@ function CarritoBuscador({
   onAddCelular: (id: string) => void;
   onAddOtro: (item: TurnoOtroItem) => void;
 }) {
+  const categorias = useCategorias();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const ref = useOutsideClick<HTMLDivElement>(() => setOpen(false));
@@ -789,7 +792,7 @@ function CarritoBuscador({
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Badge tone={c.origen === "celular" ? "violet" : "blue"}>
-                  {c.origen === "celular" ? "Celular" : "Producto"}
+                  {c.origen === "celular" ? nombreTipo(categorias, "celular", { singular: true }) : "Producto"}
                 </Badge>
                 <span className="truncate">{c.nombre}</span>
                 {c.serial && c.serial !== "—" && (
