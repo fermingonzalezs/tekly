@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import {
+  requestOwnPasswordChange,
   requireUser,
   signOut,
   updateOwnProfile,
@@ -39,6 +40,26 @@ export async function updateOwnProfileAction(
   const result = await updateOwnProfile(nombre, alias, instagram);
   if (!result.error) revalidatePath("/", "layout");
   return result;
+}
+
+export type CambiarContrasenaState = {
+  error: string | null;
+  enviadoA?: string;
+};
+
+/** «Cambiar contraseña» de Mi cuenta: manda el mail de confirmación al
+ * email de la sesión (ver `requestOwnPasswordChange`). Firma de
+ * `useFormState` porque el captcha viaja en el FormData. */
+export async function cambiarContrasenaAction(
+  _prev: CambiarContrasenaState,
+  formData: FormData,
+): Promise<CambiarContrasenaState> {
+  const captchaToken = formData.get("cf-turnstile-response");
+  const { error, email } = await requestOwnPasswordChange(
+    typeof captchaToken === "string" ? captchaToken : undefined,
+  );
+  if (error) return { error };
+  return { error: null, enviadoA: email };
 }
 
 /** `ruta` sale del header `referer` de la propia request de la action (la

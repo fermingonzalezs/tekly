@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import {
+  createImplicitFlowClient,
   createServerClient,
   createServiceRoleClient,
 } from "@/lib/auth/supabase";
@@ -425,12 +426,28 @@ export async function requestPasswordReset(
   /** Ver comentario de `captchaToken` en `signIn` -- mismo criterio. */
   captchaToken?: string,
 ): Promise<AuthResult> {
-  const supabase = createServerClient();
+  // Flujo implícito, no el cliente SSR (PKCE): ver `createImplicitFlowClient`.
+  const supabase = createImplicitFlowClient();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: await authCallbackUrl("/reset-password"),
     captchaToken,
   });
   return { error: error ? authErrorMessage(error.message) : null };
+}
+
+/** Configuración -> Mi cuenta -> «Cambiar contraseña»: le manda al usuario
+ * logueado el mismo mail de recuperación, **a su propio email** (no se
+ * acepta uno que venga del cliente). La contraseña recién cambia cuando abre
+ * el link y elige la nueva en `/reset-password`: así el cambio queda
+ * confirmado por mail. Lleva captcha igual que `/forgot-password` porque
+ * Supabase lo exige en `/recover`. */
+export async function requestOwnPasswordChange(
+  captchaToken?: string,
+): Promise<AuthResult & { email?: string }> {
+  const user = await requireUser();
+  const { error } = await requestPasswordReset(user.email, captchaToken);
+  if (error) return { error };
+  return { error: null, email: user.email };
 }
 
 /** Verifica el link de un mail de Supabase (confirmar cuenta, aceptar

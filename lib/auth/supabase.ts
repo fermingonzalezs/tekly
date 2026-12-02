@@ -104,6 +104,25 @@ export function createMiddlewareClient(
   });
 }
 
+/** Cliente anónimo **sin cookies y con flujo implícito** -- solo para pedir
+ * mails de Auth cuyo link verificamos nosotros con `token_hash`
+ * (`resetPasswordForEmail`). El cliente SSR fuerza PKCE: con PKCE Supabase
+ * guarda el token con prefijo `pkce_` y el `{{ .TokenHash }}` del template
+ * deja de coincidir -> `verifyOtp` responde "One-time token not found" y el
+ * link sale «no válido o ya expiró» aunque se abra al instante. Con flujo
+ * implícito el link además funciona en cualquier navegador. */
+export function createImplicitFlowClient() {
+  return createClient(url, anonKey, {
+    auth: {
+      flowType: "implicit",
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
+    },
+    global: { fetch: fetchWithClockSkewRetry },
+  });
+}
+
 /** Cliente con service role -- bypassa RLS por completo. Server-only,
  * nunca en un componente cliente. Reservado para operaciones privilegiadas
  * puntuales que no puede hacer el propio usuario vía RLS: alta de

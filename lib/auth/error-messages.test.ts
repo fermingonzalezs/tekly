@@ -14,6 +14,12 @@ describe("authErrorMessage", () => {
     );
   });
 
+  it("pedir otro mail antes de los 60 s", () => {
+    expect(
+      authErrorMessage("For security purposes, you can only request this after 42 seconds."),
+    ).toBe("Ya te mandamos un mail hace un momento. Esperá un minuto antes de pedir otro");
+  });
+
   it("rate limit (email y request)", () => {
     expect(authErrorMessage("Email rate limit exceeded")).toBe(
       "Demasiados intentos, esperá un momento y volvé a intentar",

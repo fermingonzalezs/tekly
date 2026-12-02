@@ -5,7 +5,7 @@ import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useVolverAlOnboarding } from "@/components/onboarding/volver-al-onboarding";
 import type { EntidadImportacion } from "@/lib/ia-lecturas";
-import { Mail, Plus, RotateCcw, Store, Trash2, UserX } from "lucide-react";
+import { KeyRound, Mail, MailCheck, Plus, RotateCcw, Store, Trash2, UserX } from "lucide-react";
 import { Section } from "@/components/section";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
@@ -17,7 +17,13 @@ import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/fi
 import { dotClass, rolTone, medioPago as medioPagoCfg } from "@/lib/status";
 import { thDivider } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
-import { updateOwnProfileAction } from "@/app/(app)/actions";
+import {
+  cambiarContrasenaAction,
+  updateOwnProfileAction,
+  type CambiarContrasenaState,
+} from "@/app/(app)/actions";
+import { useFormState, useFormStatus } from "react-dom";
+import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { instagramUrl, normalizarInstagram } from "@/lib/instagram";
 import {
   inviteMemberAction,
@@ -1112,7 +1118,58 @@ function MiCuenta({ user, conTitulo = true }: { user: SessionUser; conTitulo?: b
           Guardar cambios
         </Button>
       </div>
+      <CambiarContrasena email={user.email} />
     </Card>
+  );
+}
+
+const CAMBIAR_CONTRASENA_INICIAL: CambiarContrasenaState = { error: null };
+
+function BotonCambiarContrasena() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" variant="tonal" icon={KeyRound} loading={pending}>
+      {pending ? "Enviando mail…" : "Cambiar contraseña"}
+    </Button>
+  );
+}
+
+/** «Cambiar contraseña» con confirmación por mail: no se cambia acá, se
+ * manda un link al email de la cuenta y la contraseña nueva se elige al
+ * abrirlo (`/reset-password`). Si alguien usa una sesión ajena abierta, no
+ * puede cambiar la contraseña sin acceso al mail del dueño. */
+function CambiarContrasena({ email }: { email: string }) {
+  const [state, formAction] = useFormState(
+    cambiarContrasenaAction,
+    CAMBIAR_CONTRASENA_INICIAL,
+  );
+
+  return (
+    <div className="mt-5 border-t border-neutral-100 pt-4">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+        Contraseña
+      </p>
+      {state.enviadoA ? (
+        <div className="mt-2 flex gap-3 rounded-lg bg-accent-soft p-3 text-sm text-neutral-700">
+          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />
+          <p>
+            Te mandamos un mail a <span className="font-semibold">{state.enviadoA}</span>.
+            Abrí el link para elegir la contraseña nueva (vence en 1 hora). Hasta
+            entonces, tu contraseña actual sigue funcionando.
+          </p>
+        </div>
+      ) : (
+        <form action={formAction} className="mt-2 space-y-3">
+          <p className="text-sm text-neutral-500">
+            Por seguridad, te mandamos un link a <span className="font-medium text-neutral-700">{email}</span> para
+            confirmar el cambio y elegir la contraseña nueva.
+          </p>
+          <TurnstileWidget resetKey={state} />
+          {state.error && <p className="text-xs text-red-600">{state.error}</p>}
+          <BotonCambiarContrasena />
+        </form>
+      )}
+    </div>
   );
 }
 

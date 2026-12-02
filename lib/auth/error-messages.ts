@@ -14,6 +14,10 @@ export function authErrorMessage(rawMessage: string): string {
   if (raw.includes("rate limit")) {
     return "Demasiados intentos, esperá un momento y volvé a intentar";
   }
+  if (raw.includes("for security purposes")) {
+    // "For security purposes, you can only request this after N seconds."
+    return "Ya te mandamos un mail hace un momento. Esperá un minuto antes de pedir otro";
+  }
   if (raw.includes("captcha")) {
     return "No se pudo completar la verificación de seguridad. Esperá a que termine y volvé a intentar";
   }
