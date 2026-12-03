@@ -1067,25 +1067,30 @@ export function InventarioClient({
           <BarraFiltros
             contadorFiltros={filtrosActivosTotal + (q ? 1 : 0)}
             tabs={
-              <div className="flex w-full items-center gap-2 md:w-auto">
-                <Tabs
-                  value={tabVista}
-                  onChange={cambiarTabVista}
-                  className="w-full justify-between md:w-auto md:justify-start"
-                  options={tabOptions}
-                />
-                {esAdmin && categoriaDeTab && (
-                  <IconButton
-                    aria-label={`Editar categoría ${categoriaDeTab.nombre}`}
-                    title="Editar categoría"
-                    icon={Settings2}
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0"
-                    onClick={() => setCategoriaEditando(categoriaDeTab)}
-                  />
-                )}
-              </div>
+              <Tabs
+                value={tabVista}
+                onChange={cambiarTabVista}
+                className="w-full justify-between md:w-auto md:justify-start"
+                options={tabOptions}
+                // Engranaje «Editar categoría» dentro del tab activo (solo
+                // admin). Celulares, Notebooks y las categorías de Otros
+                // reservan su lugar; «Otros» lo muestra con una categoría
+                // filtrada.
+                reservaAccion={
+                  esAdmin
+                    ? (v) => v === "celulares" || v === "notebooks" || v === "otros" || v.startsWith("cat-")
+                    : undefined
+                }
+                accionActiva={
+                  esAdmin && categoriaDeTab
+                    ? {
+                        label: `Editar categoría ${categoriaDeTab.nombre}`,
+                        icon: Settings2,
+                        onClick: () => setCategoriaEditando(categoriaDeTab),
+                      }
+                    : null
+                }
+              />
             }
             busqueda={busqueda}
             filtros={filtrosTab}

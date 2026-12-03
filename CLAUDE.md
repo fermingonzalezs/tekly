@@ -1162,7 +1162,7 @@ falla si aparece uno.
 | `ButtonLink` | `components/ui/button.tsx` | misma apariencia que `Button` pero `next/link`. `MarketingButton` es un envoltorio suyo |
 | `Badge` | `components/ui/badge.tsx` | `{ tone, dot?, className? }` — forma ÚNICA cuadrada (`rounded-md`); no hay prop de forma. Colores por `lib/status.ts` |
 | `Dialog` | `components/ui/dialog.tsx` | `{ open, onClose, title, description?, footer?, size: md \| lg \| xl \| 2xl \| 3xl \| 4xl, formulario? }` (anchos `max-w-md/2xl/3xl/4xl/5xl/6xl`; `formulario` = modo formulario: body centrado salvo el contenido de las casillas, ver "`Dialog`: …" abajo; **modal que se acerca a 100vh → ensancharlo y partirlo en columnas en `lg:`**, no alargarlo: Nuevo ticket, Entregar equipo, Nueva venta (`4xl`, 2 columnas), canje, Nueva compra, alta de equipo/repuesto/producto en `3xl`; detalles en `2xl`; `ChecklistEditor` acepta `gridClassName`) — **vidrio único** (plan 011): header oscuro `table-header` con texto blanco, panel traslúcido (`bg-white/80`; `xl`/`2xl` → `bg-white/90`), `border-accent/70`, overlay `bg-neutral-900/[0.07] backdrop-blur-[2px]` (anidado: sin segundo blur). Centrado vertical, scroll propio, `createPortal` a `<body>`, cierra con Esc (solo el de arriba si hay dialogs anidados: pila `pilaDialogs`) / click fuera, `role="dialog" aria-modal`. Los campos dentro del body se re-estilan a 42px/radio 14px/blanco 70% con borde gris fino `neutral-300` (para que la casilla se distinga del vidrio). Para resetear el estado interno al reabrir: `key={abierto ? "a" : "b"}` en el uso |
-| `Tabs` | `components/ui/tabs.tsx` | `{ value, onChange, options: [{ value, label, count? }], accent? }` — `accent` (hex) para teñir el estado activo con otro color; por defecto usa `accent` |
+| `Tabs` | `components/ui/tabs.tsx` | `{ value, onChange, options: [{ value, label, count? }], accent? }` + `accionActiva?`/`reservaAccion?` (acción chica dentro del tab activo, ej. «Editar categoría» de Inventario) — `accent` (hex) para teñir el estado activo con otro color; por defecto usa `accent` |
 | `Pagination` | `components/ui/pagination.tsx` | `{ page, total, pageSize?, onPageChange, className? }` — "Mostrando 1–50 de N" + números de página (‹ Anterior · 1 2 3 … N · Siguiente ›), se oculta con una sola página. `paginasVisibles` (helper puro, con test) en `lib/pagination.ts`; `PAGE_SIZE = 50` |
 | `SeccionTabla` | `components/ui/seccion-tabla.tsx` | Layout estándar de una sección con tabla (ver "Layout estándar de sección con tabla"): fija el orden tabs → visibilidad → gráficos → tarjetas → filtros → tabla. `{ id, tabs?, graficos?, tarjetas?, columnasTarjetas? (4\|5\|8), filtros?, children }` |
 | `GraficoCard` | `components/ui/grafico-card.tsx` | Contenedor de un gráfico de sección: `Card` con alto fijo `h-72` desde `sm`, encabezado `ChartTitle align="left" divider` y cuerpo `flex-1`. **Todo gráfico de una sección con tabla va adentro** — ninguno define su propia altura. `{ title, sub?, action?, children }` |
@@ -1476,8 +1476,10 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   en Unidades y Agrupada; Otros solo en pestañas de categorías serializadas
   (en «Otros», si la filtrada o alguna de las que agrupa lo es) con
   `SeriesOtro` (`seriesEnStock`: unidades no vendidas, la buscada primero +
-  «+N»). **Lápiz «Editar categoría»** (solo admin, `Settings2` junto a los
-  tabs en `BarraFiltros`): abre el mismo `CategoriaDialog` exportado de
+  «+N»). **Engranaje «Editar categoría»** (solo admin, `Settings2` dentro de
+  la píldora del tab activo vía `Tabs.accionActiva` — botón hermano
+  posicionado, no anidado; `reservaAccion` reserva el lugar en los tabs que
+  pueden llevarlo para que el ancho no salte): abre el mismo `CategoriaDialog` exportado de
   `components/configuracion/categorias-inventario.tsx` para la categoría de
   la pestaña (en «Otros», la filtrada) y hace `router.refresh()`; si deja de
   tener pestaña propia, Inventario vuelve a «Otros» filtrado por ella. Las 4
