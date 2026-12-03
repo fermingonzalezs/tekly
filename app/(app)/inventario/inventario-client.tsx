@@ -50,6 +50,7 @@ import {
   otroCantidad,
   otroCostoPromedio,
   serialesQueCoinciden,
+  seriesEnStock,
 } from "@/lib/otros";
 import {
   CELULAR_ESTADOS,
@@ -130,6 +131,24 @@ type Tab = "celulares" | "notebooks" | "repuestos" | "otros";
 type CatOtros = "resto" | string;
 type TabVista = Tab | `cat-${string}`;
 /** `?tab=cat-<id>` o la clave de una categoría con pestaña (`?tab=ipad`). */
+/** N.º de serie de un producto de Otros en la tabla: la unidad en stock (la
+ * buscada primero) + «+N» con el resto en el `title`. «—» si es por
+ * cantidad o no le quedan unidades. */
+function SeriesOtro({ o, busqueda }: { o: OtroItem; busqueda: string }) {
+  const { principal, mas, todas } = seriesEnStock(o, busqueda);
+  if (!principal) return <span className="text-neutral-500">—</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5" title={todas.join(", ")}>
+      <span className="font-mono text-xs text-neutral-700">{principal}</span>
+      {mas > 0 && (
+        <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] tabular-nums text-neutral-600">
+          +{mas}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** «Serializado» de un producto de Otros: lo decide su categoría, así que
  * se muestra (no se elige). */
 function ModoDeCategoria({ serializado }: { serializado: boolean }) {
@@ -523,6 +542,17 @@ export function InventarioClient({
     const buscados = serialesBuscados.get(o.id);
     return buscados ? o.unidades.filter((u) => buscados.has(u.serial)) : o.unidades;
   };
+  // Columna «N.º de serie» de Otros: solo en pestañas de categorías
+  // serializadas (Configuración → Categorías). En «Otros» (varias
+  // categorías), si la filtrada —o alguna de las que agrupa— lo es.
+  const esCatSerializada = (id: string) => serializadoDeCategoria(categorias, id) === true;
+  const serieEnOtros =
+    otrosCat !== "resto"
+      ? esCatSerializada(otrosCat)
+      : catFiltroOtros
+        ? esCatSerializada(catFiltroOtros)
+        : catsEnOtros.some((c) => esCatSerializada(c.id));
+  const columnasOtros = (puedeVerCosto ? 6 : 5) + (serieEnOtros ? 1 : 0);
 
   // Celulares · Notebooks · categorías con pestaña propia · Repuestos ·
   // Otros (el resto; se oculta si no queda ninguna categoría ni producto ahí).
@@ -1094,7 +1124,8 @@ export function InventarioClient({
                       <div className="flex items-stretch gap-3 p-3">
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-xs text-neutral-500">
-                            {e.color} · {e.imei}
+                            {e.color} ·{" "}
+                            <span className="font-mono">{e.imei || "Sin IMEI"}</span>
                           </p>
                           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
                             <span>Batería {e.bateria}%</span>
@@ -1223,8 +1254,8 @@ export function InventarioClient({
                           <td className="px-5 py-2 text-center tabular-nums">
                             {e.almacenamiento}
                           </td>
-                          <td className="px-5 py-2 text-center text-neutral-500">
-                            {e.imei}
+                          <td className="px-5 py-2 text-center font-mono text-xs text-neutral-500">
+                            {e.imei || "—"}
                           </td>
                           <td className="px-5 py-2 text-center tabular-nums">
                             {e.bateria}%
@@ -1355,7 +1386,7 @@ export function InventarioClient({
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
-                      <p className="truncate text-xs text-neutral-500">
+                      <p className="truncate font-mono text-xs text-neutral-500">
                         {n.numeroSerie || "Sin número de serie"}
                       </p>
                       <p className="truncate text-xs text-neutral-500">
@@ -1424,6 +1455,9 @@ export function InventarioClient({
                       Modelo
                     </th>
                     <th className={cn("px-5 py-3 text-center", thDivider)}>
+                      N.º de serie
+                    </th>
+                    <th className={cn("px-5 py-3 text-center", thDivider)}>
                       CPU
                     </th>
                     <th className={cn("px-5 py-3 text-center", thDivider)}>
@@ -1476,11 +1510,11 @@ export function InventarioClient({
                           onChange={() => toggleSel(n.id)}
                         />
                       </td>
-                      <td className="max-w-[220px] px-5 py-2">
-                        <p className="truncate font-medium">{n.modelo}</p>
-                        <p className="truncate text-xs text-neutral-500">
-                          {n.numeroSerie || "Sin número de serie"}
-                        </p>
+                      <td className="max-w-[220px] truncate px-5 py-2 font-medium">
+                        {n.modelo}
+                      </td>
+                      <td className="px-5 py-2 text-center font-mono text-xs text-neutral-500">
+                        {n.numeroSerie || "—"}
                       </td>
                       <td className="px-5 py-2 text-center text-neutral-500">
                         {n.cpu || "—"}
@@ -1545,7 +1579,7 @@ export function InventarioClient({
                   {notebooksFiltrados.length === 0 && (
                     <tr>
                       <td
-                        colSpan={puedeVerCosto ? 12 : 11}
+                        colSpan={puedeVerCosto ? 13 : 12}
                         className="px-5 py-10 text-center text-sm text-neutral-400"
                       >
                         Sin notebooks para esta búsqueda.
@@ -1904,6 +1938,7 @@ export function InventarioClient({
                             <p className="min-w-0 flex-1 truncate text-xs text-neutral-500">
                               {o.descripcion ?? "—"}
                             </p>
+                            {serieEnOtros && o.serializado && <SeriesOtro o={o} busqueda={q} />}
                             <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                               <span
                                 className="h-1.5 w-1.5 rounded-full"
@@ -2001,6 +2036,11 @@ export function InventarioClient({
                         <th className={cn("px-5 py-3 text-center", thDivider)}>
                           Producto
                         </th>
+                        {serieEnOtros && (
+                          <th className={cn("px-5 py-3 text-center", thDivider)}>
+                            N.º de serie
+                          </th>
+                        )}
                         <th className={cn("px-5 py-3 text-center", thDivider)}>
                           Descripción
                         </th>
@@ -2054,6 +2094,11 @@ export function InventarioClient({
                                   <span className="truncate">{o.nombre}</span>
                                 </span>
                               </td>
+                              {serieEnOtros && (
+                                <td className="px-5 py-2 text-center">
+                                  <SeriesOtro o={o} busqueda={q} />
+                                </td>
+                              )}
                               <td className="max-w-[220px] truncate px-5 py-2 text-neutral-500">
                                 {o.descripcion ?? "—"}
                               </td>
@@ -2093,7 +2138,7 @@ export function InventarioClient({
                             {o.serializado && expanded && (
                               <tr className="bg-neutral-50">
                                 <td
-                                  colSpan={puedeVerCosto ? 6 : 5}
+                                  colSpan={columnasOtros}
                                   className="px-5 py-3"
                                 >
                                   <div className="animate-fade-in overflow-hidden rounded-lg border border-neutral-200 font-mono">
@@ -2145,7 +2190,7 @@ export function InventarioClient({
                       {otrosFiltrados.length === 0 && (
                         <tr>
                           <td
-                            colSpan={puedeVerCosto ? 6 : 5}
+                            colSpan={columnasOtros}
                             className="px-5 py-10 text-center text-sm text-neutral-400"
                           >
                             Sin productos para esta búsqueda.

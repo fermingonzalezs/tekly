@@ -106,3 +106,20 @@ export function otroTieneStock(o: OtroItem): boolean {
     ? o.unidades.some((u) => (u.estado ?? "disponible") !== "vendido")
     : o.cantidad > 0;
 }
+
+/** Columna «N.º de serie» de la tabla de Otros (categorías serializadas): las
+ * series de las unidades en stock (no vendidas), primero las que coinciden con
+ * la búsqueda. `principal` es la que se muestra y `mas` cuántas quedan
+ * (chip «+N»). Por cantidad, o sin unidades en stock: `principal` vacío. */
+export function seriesEnStock(
+  o: OtroItem,
+  busqueda = "",
+): { principal?: string; mas: number; todas: string[] } {
+  if (!o.serializado) return { mas: 0, todas: [] };
+  const enStock = o.unidades
+    .filter((u) => (u.estado ?? "disponible") !== "vendido")
+    .map((u) => u.serial);
+  const coinciden = enStock.filter((s) => coincideSerie(s, busqueda));
+  const todas = [...coinciden, ...enStock.filter((s) => !coinciden.includes(s))];
+  return { principal: todas[0], mas: Math.max(0, todas.length - 1), todas };
+}

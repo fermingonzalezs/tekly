@@ -6,6 +6,7 @@ import {
   otroDisponibles,
   otroTieneStock,
   serialesQueCoinciden,
+  seriesEnStock,
 } from "./otros";
 import type { OtroItem } from "./types";
 
@@ -95,5 +96,23 @@ describe("otroTieneStock", () => {
   it("por cantidad: cantidad > 0", () => {
     expect(otroTieneStock(funda)).toBe(true);
     expect(otroTieneStock({ ...funda, cantidad: 0 } as OtroItem)).toBe(false);
+  });
+});
+
+describe("seriesEnStock", () => {
+  const ipad = {
+    ...airpods,
+    unidades: [
+      { serial: "S1", costoUsd: 1 },
+      { serial: "S2", costoUsd: 1, estado: "vendido" },
+      { serial: "S3", costoUsd: 1, estado: "reservado" },
+    ],
+  } as OtroItem;
+  it("sin vendidas, la buscada primero", () => {
+    expect(seriesEnStock(ipad)).toEqual({ principal: "S1", mas: 1, todas: ["S1", "S3"] });
+    expect(seriesEnStock(ipad, "s3")).toEqual({ principal: "S3", mas: 1, todas: ["S3", "S1"] });
+  });
+  it("por cantidad no tiene series", () => {
+    expect(seriesEnStock(funda)).toEqual({ mas: 0, todas: [] });
   });
 });

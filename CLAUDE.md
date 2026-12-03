@@ -1471,7 +1471,12 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   unidades que coinciden, resaltadas. `otros_items.seriales` (columna
   generada con las series del jsonb) habilita el `ilike` del buscador global
   (tipo `otro`, link a `?tab=cat-<id>|otros&q=`); Ventas / Ítems vendidos
-  buscan también `venta_items.otro_serial`. Las 4
+  buscan también `venta_items.otro_serial`. **Columna de serie en las
+  tablas** (`font-mono`): Celulares (IMEI) y Notebooks (N.º de serie) siempre,
+  en Unidades y Agrupada; Otros solo en pestañas de categorías serializadas
+  (en «Otros», si la filtrada o alguna de las que agrupa lo es) con
+  `SeriesOtro` (`seriesEnStock`: unidades no vendidas, la buscada primero +
+  «+N»). Las 4
   entidades: **Celulares**
   (unidades únicas por IMEI, con `Celular.almacenamiento`), **Notebooks**
   (unidades únicas por `Notebook.numeroSerie`, con CPU/memoria/pantalla/
