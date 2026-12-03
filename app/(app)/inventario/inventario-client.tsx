@@ -19,11 +19,13 @@ import {
   ClipboardCheck,
   Search,
   ChevronDown,
+  Settings2,
   Tag,
   Trash2,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
+import { CategoriaDialog } from "@/components/configuracion/categorias-inventario";
 import { Tabs } from "@/components/ui/tabs";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/field";
@@ -554,6 +556,30 @@ export function InventarioClient({
         : catsEnOtros.some((c) => esCatSerializada(c.id));
   const columnasOtros = (puedeVerCosto ? 6 : 5) + (serieEnOtros ? 1 : 0);
 
+  // Lápiz «Editar categoría» (solo admin): la categoría de la pestaña activa
+  // —en «Otros», la filtrada— abre ahí mismo el dialog de Configuración.
+  const [categoriaEditando, setCategoriaEditando] = useState<CategoriaInventario | null>(null);
+  const idCategoriaDeTab =
+    tab === "celulares"
+      ? categorias.find((c) => c.tipo === "celular")?.id
+      : tab === "notebooks"
+        ? categorias.find((c) => c.tipo === "notebook")?.id
+        : tab === "otros"
+          ? otrosCat !== "resto"
+            ? otrosCat
+            : catFiltroOtros || undefined
+          : undefined;
+  const categoriaDeTab = categorias.find((c) => c.id === idCategoriaDeTab) ?? null;
+  // Si desde el lápiz la categoría deja de tener pestaña propia (o se borra),
+  // se vuelve a «Otros» filtrada por ella en vez de quedar en un tab que ya
+  // no existe.
+  useEffect(() => {
+    if (otrosCat === "resto" || conPestana.has(otrosCat)) return;
+    setOtrosCat("resto");
+    setCatFiltroOtros(categorias.some((c) => c.id === otrosCat) ? otrosCat : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categorias, otrosCat]);
+
   // Celulares · Notebooks · categorías con pestaña propia · Repuestos ·
   // Otros (el resto; se oculta si no queda ninguna categoría ni producto ahí).
   const enResto = otros.filter((o) => enCatOtros(o, "resto", conPestana)).length;
@@ -1041,12 +1067,25 @@ export function InventarioClient({
           <BarraFiltros
             contadorFiltros={filtrosActivosTotal + (q ? 1 : 0)}
             tabs={
-              <Tabs
-                value={tabVista}
-                onChange={cambiarTabVista}
-                className="w-full justify-between md:w-auto md:justify-start"
-                options={tabOptions}
-              />
+              <div className="flex w-full items-center gap-2 md:w-auto">
+                <Tabs
+                  value={tabVista}
+                  onChange={cambiarTabVista}
+                  className="w-full justify-between md:w-auto md:justify-start"
+                  options={tabOptions}
+                />
+                {esAdmin && categoriaDeTab && (
+                  <IconButton
+                    aria-label={`Editar categoría ${categoriaDeTab.nombre}`}
+                    title="Editar categoría"
+                    icon={Settings2}
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => setCategoriaEditando(categoriaDeTab)}
+                  />
+                )}
+              </div>
             }
             busqueda={busqueda}
             filtros={filtrosTab}
@@ -2204,6 +2243,18 @@ export function InventarioClient({
             );
           })()}
       </SeccionTabla>
+
+      {/* Editar la categoría de la pestaña (mismo dialog que Configuración) */}
+      <CategoriaDialog
+        key={categoriaEditando?.id ?? "categoria-inv-none"}
+        categoria={categoriaEditando}
+        categorias={categorias}
+        onClose={() => setCategoriaEditando(null)}
+        onGuardada={() => {
+          setCategoriaEditando(null);
+          router.refresh();
+        }}
+      />
 
       {/* Ver / editar celular */}
       <CelularFormDialog

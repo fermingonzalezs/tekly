@@ -1476,7 +1476,11 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   en Unidades y Agrupada; Otros solo en pestañas de categorías serializadas
   (en «Otros», si la filtrada o alguna de las que agrupa lo es) con
   `SeriesOtro` (`seriesEnStock`: unidades no vendidas, la buscada primero +
-  «+N»). Las 4
+  «+N»). **Lápiz «Editar categoría»** (solo admin, `Settings2` junto a los
+  tabs en `BarraFiltros`): abre el mismo `CategoriaDialog` exportado de
+  `components/configuracion/categorias-inventario.tsx` para la categoría de
+  la pestaña (en «Otros», la filtrada) y hace `router.refresh()`; si deja de
+  tener pestaña propia, Inventario vuelve a «Otros» filtrado por ella. Las 4
   entidades: **Celulares**
   (unidades únicas por IMEI, con `Celular.almacenamiento`), **Notebooks**
   (unidades únicas por `Notebook.numeroSerie`, con CPU/memoria/pantalla/

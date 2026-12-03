@@ -161,7 +161,11 @@ export function CategoriasInventario() {
   );
 }
 
-function CategoriaDialog({
+/** Propiedades de una categoría (alta o edición). Lo usan Configuración →
+ * Categorías y el lápiz «Editar categoría» de Inventario: mismas validaciones
+ * y la misma `guardarCategoriaAction` (admin-only). Celulares/Notebooks: solo
+ * el nombre. */
+export function CategoriaDialog({
   categoria,
   categorias,
   onClose,
