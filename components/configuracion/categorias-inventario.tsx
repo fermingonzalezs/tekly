@@ -297,7 +297,7 @@ export function CategoriaDialog({
                   type="checkbox"
                   checked={pideBateria}
                   onChange={(e) => setPideBateria(e.target.checked)}
-                  className="!h-4 !w-4 shrink-0 !rounded border-neutral-300 text-accent"
+                  className="h-4 w-4 shrink-0 rounded border-neutral-300 text-accent"
                 />
                 Pedir batería % en las unidades usadas
               </label>
@@ -306,7 +306,7 @@ export function CategoriaDialog({
                   type="checkbox"
                   checked={activa}
                   onChange={(e) => setActiva(e.target.checked)}
-                  className="!h-4 !w-4 shrink-0 !rounded border-neutral-300 text-accent"
+                  className="h-4 w-4 shrink-0 rounded border-neutral-300 text-accent"
                 />
                 Categoría activa (se ofrece al cargar productos)
               </label>

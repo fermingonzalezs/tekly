@@ -1207,10 +1207,14 @@ para que en mobile ocupe el ancho. El header es siempre el oscuro del vidrio
 de campos, no de solo vista) pasa la prop `formulario` al `Dialog`. Con
 `formulario` el body queda **centrado entero menos el contenido de las
 casillas**: los labels de `Field`, eyebrows/títulos de sección, textos de
-ayuda, avisos y checkboxes (casilla + texto como bloque) se centran; lo que
+ayuda y avisos se centran; lo que
 se escribe/elige dentro de un `Input`/`Select`/`Textarea` va a la izquierda
 (la prop aplica `text-center` al body + `text-start` a los inputs/selects y
-`text-align-last: start` a los `select`). Los dialogs de **solo vista/detalle**
+`text-align-last: start` a los `select`). **Checkboxes (regla 03/12, todos
+los modales): casilla + texto al principio (`text-start`) y compactos** — el
+`Dialog` lo fuerza (`CAMPOS_VIDRIO`: `label:has(input[type=checkbox])` →
+`justify-start`/`text-start`, y el alto de 42px/fondo de casilla solo aplica a
+inputs que no son checkbox/radio); no centrarlos a mano. Los dialogs de **solo vista/detalle**
 (`VentaDetalle`, ficha de cliente, detalle de ticket/compra, `ConfirmDialog`,
 `ConfirmarAltaDialog`, los modales de recuento) **no** llevan `formulario` y
 mantienen su patrón. El modo edición de Inventario (celular/notebook cargado)

@@ -39,11 +39,22 @@ const pilaDialogs: string[] = [];
  * respire el fondo, con borde gris fino (`neutral-300`) para que la casilla se
  * distinga del panel. El `focus:border-accent` del campo sigue ganando (más
  * específico). Se aplica siempre al body. */
-const CAMPOS_VIDRIO =
-  "[&_input]:h-[42px] [&_select]:h-[42px] [&_textarea]:rounded-[14px] [&_input]:rounded-[14px] [&_select]:rounded-[14px] [&_input]:bg-white/70 [&_select]:bg-white/70 [&_textarea]:bg-white/70 [&_input]:border-neutral-300 [&_select]:border-neutral-300 [&_textarea]:border-neutral-300";
+const CAMPOS_VIDRIO = [
+  // Solo campos de texto: un checkbox/radio no lleva alto, radio ni fondo de
+  // casilla (antes medía 42px y dejaba mucho aire entre checkboxes).
+  "[&_input:not([type=checkbox]):not([type=radio])]:h-[42px] [&_select]:h-[42px]",
+  "[&_textarea]:rounded-[14px] [&_input:not([type=checkbox]):not([type=radio])]:rounded-[14px] [&_select]:rounded-[14px]",
+  "[&_input:not([type=checkbox]):not([type=radio])]:bg-white/70 [&_select]:bg-white/70 [&_textarea]:bg-white/70",
+  "[&_input]:border-neutral-300 [&_select]:border-neutral-300 [&_textarea]:border-neutral-300",
+  // Regla (03/12): todo checkbox de un modal va al principio, casilla +
+  // texto, aunque el modal sea `formulario` (centrado) o el label diga
+  // `justify-center`.
+  "[&_label:has(input[type=checkbox])]:!justify-start [&_label:has(input[type=checkbox])]:!text-start",
+].join(" ");
 
 /** Modales de formulario: todo el cuerpo centrado, salvo el contenido de las
- * casillas (`Input`/`Select`/`Textarea`), que va a la izquierda. Se aplica con
+ * casillas (`Input`/`Select`/`Textarea`) y los checkboxes (ver
+ * `CAMPOS_VIDRIO`), que van a la izquierda. Se aplica con
  * la prop `formulario` (ver `GrillaCampos` en `field.tsx`). */
 const CAMPOS_CENTRADOS =
   "text-center [&_input]:text-start [&_textarea]:text-start [&_select]:text-start [&_select]:[text-align-last:start]";
