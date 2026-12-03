@@ -1442,7 +1442,11 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   tablas nuevas). **Categorías editables (plan 030,
   `20261202100000_categorias_inventario.sql`)**: tabla `categorias_inventario`
   (tipo `celular`/`notebook` fijas, solo renombrables; `otro` libres con
-  `en_pestana`, `vende_por`, `pide_bateria`, `garantia`, `activa`, `orden`),
+  `en_pestana`, `vende_por`, `pide_bateria`, `activa`, `orden`; su
+  `garantia` ya no se edita: la garantía es **por producto**,
+  `otros_items.garantia` (`20261203160000_otros_garantia_por_producto.sql`,
+  se carga en el alta de Compras y en la edición; el recibo usa
+  `garantiaDeProducto`: producto → categoría (viejo) → negocio)),
   sembradas por trigger al crear la org; `otros_items.categoria_id` (FK) +
   `condicion`; `OtroUnidad` suma `condicion`/`bateria`/`notas`. Lógica pura en
   `lib/categorias.ts` (con test); `CategoriasProvider`/`useCategorias` en el

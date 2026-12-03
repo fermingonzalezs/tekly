@@ -128,7 +128,14 @@ export type ItemCompraStock =
       cantidad: number;
       costoUsd: number;
       otroId?: string;
-      nuevo?: { nombre: string; categoriaId: string; condicion?: string; precioVenta: number };
+      nuevo?: {
+        nombre: string;
+        categoriaId: string;
+        condicion?: string;
+        precioVenta: number;
+        /** Garantía del producto ("" = la del negocio). */
+        garantia?: string;
+      };
       /** Productos serializados: una unidad por serial, cada una con su costo. */
       unidades?: OtroUnidad[];
     };

@@ -370,6 +370,7 @@ async function ingresarItems(
                 condicion: it.nuevo!.condicion,
                 unidades,
                 precioVenta: it.nuevo!.precioVenta,
+                garantia: it.nuevo!.garantia,
               },
               compra,
             );

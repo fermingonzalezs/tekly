@@ -490,6 +490,9 @@ export type OtroItem = {
   /** Condición del producto por cantidad (los serializados la llevan por
    * unidad). */
   condicion?: string;
+  /** Texto de garantía del recibo ("" o sin dato = la del negocio). Se
+   * elige por producto, no por categoría. */
+  garantia?: string;
   precioUsd: number;
 } & (
   | { serializado: true; unidades: OtroUnidad[] }

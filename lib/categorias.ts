@@ -6,6 +6,9 @@ import type { CategoriaInventario, TipoCategoria } from "@/lib/types";
 
 export const NOMBRE_CATEGORIA_MAX = 40;
 export const GARANTIA_CATEGORIA_MAX = 80;
+/** Largo máximo de la garantía de un producto de Otros (CHECK espejo:
+ * `otros_items_garantia_largo`, 200). */
+export const GARANTIA_PRODUCTO_MAX = 80;
 
 /** Las mismas que siembra `sembrar_categorias` en la base. Las usan la demo
  * (no tiene base) y los tests; `id` = `clave` para que sean estables. */
@@ -92,13 +95,17 @@ export function nombreCategoria(cats: CategoriaInventario[], id: string | undefi
   return resolverCategoria(cats, id)?.nombre ?? "Sin categoría";
 }
 
-/** Garantía de un producto de la categoría: la propia, si no la general del
- * negocio. */
-export function garantiaDeCategoria(
+/** Garantía de un producto de Otros para el recibo: la del producto (se
+ * elige por producto); si no tiene, la de su categoría (campo viejo, ya no se
+ * edita) y si no, la general del negocio. */
+export function garantiaDeProducto(
+  producto: { garantia?: string } | undefined,
   c: Pick<CategoriaInventario, "garantia"> | undefined,
   garantiaNegocio: string,
 ): string {
-  return c?.garantia.trim() || garantiaNegocio.trim() || "—";
+  return (
+    producto?.garantia?.trim() || c?.garantia.trim() || garantiaNegocio.trim() || "—"
+  );
 }
 
 export type BorradorCategoria = {

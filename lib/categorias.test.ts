@@ -8,7 +8,7 @@ import {
   categoriasConPestana,
   categoriasEnOtros,
   errorCategoria,
-  garantiaDeCategoria,
+  garantiaDeProducto,
   indiceColorCategoria,
   moverCategoria,
   nombreTipo,
@@ -87,9 +87,10 @@ describe("moverCategoria", () => {
 
 describe("garantía y color", () => {
   it("garantía propia, si no la del negocio", () => {
-    expect(garantiaDeCategoria({ garantia: "3 meses" }, "6 meses")).toBe("3 meses");
-    expect(garantiaDeCategoria({ garantia: "" }, "6 meses")).toBe("6 meses");
-    expect(garantiaDeCategoria(undefined, "")).toBe("—");
+    expect(garantiaDeProducto({ garantia: "1 año" }, { garantia: "3 meses" }, "6 meses")).toBe("1 año");
+    expect(garantiaDeProducto({ garantia: " " }, { garantia: "3 meses" }, "6 meses")).toBe("3 meses");
+    expect(garantiaDeProducto({}, { garantia: "" }, "6 meses")).toBe("6 meses");
+    expect(garantiaDeProducto(undefined, undefined, "")).toBe("—");
   });
   it("color estable por posición entre las de Otros", () => {
     expect(indiceColorCategoria(CATEGORIAS_DEFAULT, "ipad")).toBe(0);

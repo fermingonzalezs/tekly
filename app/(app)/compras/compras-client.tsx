@@ -1466,13 +1466,13 @@ function NuevaCompraDialog({
         const o = stock.otros.find((x) => x.id === id);
         agregar({ tipo: "otro", detalle: o?.nombre ?? "Producto", cantidad, costoUsd: precio, otroId: id, unidades });
       }}
-      onNuevo={(nombre, precio, cantidad, cat, unidades, precioVenta, condicion) =>
+      onNuevo={(nombre, precio, cantidad, cat, unidades, precioVenta, condicion, garantia) =>
         agregar({
           tipo: "otro",
           detalle: nombre,
           cantidad,
           costoUsd: precio,
-          nuevo: { nombre, categoriaId: cat ?? "", condicion, precioVenta: precioVenta ?? 0 },
+          nuevo: { nombre, categoriaId: cat ?? "", condicion, precioVenta: precioVenta ?? 0, garantia },
           unidades,
         })
       }

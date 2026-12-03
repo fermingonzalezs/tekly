@@ -122,7 +122,7 @@ import { createVentaAction, deleteVentaAction } from "./actions";
 import { diferenciaDeVenta, precioMayoristaDe, precioSegunModalidad } from "@/lib/precios";
 import { filtrarDisponibles, vendible } from "@/lib/carrito-venta";
 import { useCategorias } from "@/components/categorias-provider";
-import { garantiaDeCategoria, nombreCategoria, nombreTipo } from "@/lib/categorias";
+import { garantiaDeProducto, nombreCategoria, nombreTipo } from "@/lib/categorias";
 import {
   PRECARGA_VACIA,
   precargaDeTurno,
@@ -650,13 +650,15 @@ export function VentasClient({
               : i.notebookId
                 ? notebooksPorId.get(i.notebookId)?.garantia || negocio.garantiaTexto || "—"
                 : i.otroId
-                  ? // Otros: la garantía de su categoría, si no la del negocio (plan 030).
-                    garantiaDeCategoria(
-                      categorias.find(
-                        (c) => c.id === otros.find((o) => o.id === i.otroId)?.categoriaId,
-                      ),
-                      negocio.garantiaTexto,
-                    )
+                  ? // Otros: la del producto, si no la del negocio.
+                    (() => {
+                      const otro = otros.find((o) => o.id === i.otroId);
+                      return garantiaDeProducto(
+                        otro,
+                        categorias.find((c) => c.id === otro?.categoriaId),
+                        negocio.garantiaTexto,
+                      );
+                    })()
                   : "—",
           }))}
         />

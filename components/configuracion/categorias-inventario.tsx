@@ -10,7 +10,6 @@ import { Field, GrillaCampos, Input, Select } from "@/components/ui/field";
 import { useCategorias } from "@/components/categorias-provider";
 import { chartColor } from "@/lib/chart";
 import {
-  GARANTIA_CATEGORIA_MAX,
   NOMBRE_CATEGORIA_MAX,
   categoriasOtros,
   errorCategoria,
@@ -67,7 +66,6 @@ export function CategoriasInventario() {
               <th className={cn("px-4 py-3", thDivider)}>En Inventario</th>
               <th className={cn("px-4 py-3", thDivider)}>Serializada</th>
               <th className={cn("px-4 py-3", thDivider)}>Batería</th>
-              <th className={cn("px-4 py-3", thDivider)}>Garantía</th>
               <th className={cn("px-4 py-3", thDivider)}>Estado</th>
               <th className="w-px px-3 py-3">
                 <span className="sr-only">Orden</span>
@@ -89,7 +87,6 @@ export function CategoriasInventario() {
                 <td className="px-4 py-2.5 text-neutral-500">
                   {c.tipo === "celular" ? "Sí" : "En usadas"}
                 </td>
-                <td className="px-4 py-2.5 text-neutral-500">La del negocio</td>
                 <td className="px-4 py-2.5">
                   <span className={chip}>Fija</span>
                 </td>
@@ -117,7 +114,6 @@ export function CategoriasInventario() {
                 <td className="px-4 py-2.5">{c.enPestana ? "Pestaña propia" : "Dentro de «Otros»"}</td>
                 <td className="px-4 py-2.5">{esSerializada(c) ? "Sí (N.º de serie)" : "No (por cantidad)"}</td>
                 <td className="px-4 py-2.5">{c.pideBateria ? "En usadas" : "—"}</td>
-                <td className="px-4 py-2.5">{c.garantia || <span className="text-neutral-500">La del negocio</span>}</td>
                 <td className="px-4 py-2.5">
                   <span className={chip}>{c.activa ? "Activa" : "Desactivada"}</span>
                 </td>
@@ -182,7 +178,9 @@ export function CategoriaDialog({
   const [enPestana, setEnPestana] = useState(editando?.enPestana ?? false);
   const [vendePor, setVendePor] = useState<"unidad" | "cantidad">(editando?.vendePor ?? "unidad");
   const [pideBateria, setPideBateria] = useState(editando?.pideBateria ?? false);
-  const [garantia, setGarantia] = useState(editando?.garantia ?? "");
+  // La garantía ya no se edita acá (se elige por producto): se conserva la
+  // que tuviera la categoría para no borrarla al guardar.
+  const garantia = editando?.garantia ?? "";
   const [activa, setActiva] = useState(editando?.activa ?? true);
   const [error, setError] = useState<string | null>(null);
   const [guardando, startGuardar] = useTransition();
@@ -262,7 +260,7 @@ export function CategoriaDialog({
         </Field>
         {!fija && (
           <>
-            <Field label="En Inventario">
+            <Field label="En Inventario" className="sm:col-span-2">
               <Select value={enPestana ? "si" : "no"} onChange={(e) => setEnPestana(e.target.value === "si")}>
                 <option value="si">Pestaña propia</option>
                 <option value="no">Dentro de «Otros»</option>
@@ -276,17 +274,9 @@ export function CategoriaDialog({
                   setError(null);
                 }}
               >
-                <option value="unidad">Sí, con N.º de serie</option>
-                <option value="cantidad">No, por cantidad</option>
+                <option value="unidad">Sí</option>
+                <option value="cantidad">No</option>
               </Select>
-            </Field>
-            <Field label="Garantía">
-              <Input
-                value={garantia}
-                maxLength={GARANTIA_CATEGORIA_MAX}
-                onChange={(e) => setGarantia(e.target.value)}
-                placeholder="Del negocio"
-              />
             </Field>
             <p className="text-[13px] text-neutral-500 sm:col-span-3">
               {vendePor === "unidad"
@@ -301,24 +291,26 @@ export function CategoriaDialog({
                 </>
               )}
             </p>
-            <label className="flex items-center justify-center gap-2 text-sm text-neutral-600 sm:col-span-3">
-              <input
-                type="checkbox"
-                checked={pideBateria}
-                onChange={(e) => setPideBateria(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300 text-accent"
-              />
-              Pedir batería % en las unidades usadas
-            </label>
-            <label className="flex items-center justify-center gap-2 text-sm text-neutral-600 sm:col-span-3">
-              <input
-                type="checkbox"
-                checked={activa}
-                onChange={(e) => setActiva(e.target.checked)}
-                className="h-4 w-4 rounded border-neutral-300 text-accent"
-              />
-              Categoría activa (se ofrece al cargar productos)
-            </label>
+            <div className="space-y-1.5 text-start sm:col-span-3">
+              <label className="flex items-center gap-2 text-sm text-neutral-600">
+                <input
+                  type="checkbox"
+                  checked={pideBateria}
+                  onChange={(e) => setPideBateria(e.target.checked)}
+                  className="!h-4 !w-4 shrink-0 !rounded border-neutral-300 text-accent"
+                />
+                Pedir batería % en las unidades usadas
+              </label>
+              <label className="flex items-center gap-2 text-sm text-neutral-600">
+                <input
+                  type="checkbox"
+                  checked={activa}
+                  onChange={(e) => setActiva(e.target.checked)}
+                  className="!h-4 !w-4 shrink-0 !rounded border-neutral-300 text-accent"
+                />
+                Categoría activa (se ofrece al cargar productos)
+              </label>
+            </div>
           </>
         )}
       </GrillaCampos>

@@ -6,6 +6,7 @@ import {
   categoriasConPestana,
   categoriasEnOtros,
   categoriasOtros,
+  GARANTIA_PRODUCTO_MAX,
   indiceColorCategoria,
   nombreCategoria,
   nombreTipo,
@@ -3930,6 +3931,7 @@ function OtroFormDialog({
 }) {
   const [nombre, setNombre] = useState(item?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(item?.descripcion ?? "");
+  const [garantia, setGarantia] = useState(item?.garantia ?? "");
   const categorias = useCategorias();
   // La propia aunque esté desactivada; si no, las activas de Otros.
   const opcionesCategoria = categoriasOtros(categorias).filter(
@@ -4068,6 +4070,7 @@ function OtroFormDialog({
                     id: item.id,
                     nombre: nombre.trim(),
                     descripcion: descripcion.trim() || undefined,
+                    garantia: garantia.trim(),
                     categoriaId: categoria,
                     condicion: serializado ? undefined : condicion,
                     precioUsd,
@@ -4140,6 +4143,14 @@ function OtroFormDialog({
                   value={descripcion}
                   onChange={(e) => setDescripcion(e.target.value)}
                   placeholder="Opcional"
+                />
+              </Field>
+              <Field label="Garantía">
+                <Input
+                  value={garantia}
+                  maxLength={GARANTIA_PRODUCTO_MAX}
+                  onChange={(e) => setGarantia(e.target.value)}
+                  placeholder="Del negocio"
                 />
               </Field>
               {puedeVerCosto && (
@@ -4427,6 +4438,8 @@ export function IngresoDialog({
     precioVenta?: number,
     /** Otros por cantidad: condición del producto. */
     condicion?: string,
+    /** Otros: garantía del producto ("" = la del negocio). */
+    garantia?: string,
   ) => void | Promise<void>;
   /** Plan 025: el formulario se usa para armar el carrito de una compra.
    * `onSubmit` solo agrega el ítem (no guarda) y el dialog se cierra, sin el
@@ -4451,6 +4464,7 @@ export function IngresoDialog({
   const [cantidad, setCantidad] = useState(1);
   const [precio, setPrecio] = useState(0);
   const [precioVenta, setPrecioVenta] = useState(0);
+  const [garantiaNuevo, setGarantiaNuevo] = useState("");
   const [pending, startTransition] = useTransition();
   const [confirmIngreso, setConfirmIngreso] = useState(false);
   const [ingresoOk, setIngresoOk] = useState(false);
@@ -4555,6 +4569,7 @@ export function IngresoDialog({
         esSerializado ? unidadesFinal : undefined,
         categoria ? precioVenta : undefined,
         categoria && !esSerializado ? condicionNuevo : undefined,
+        categoria ? garantiaNuevo : undefined,
       );
     }
   }
@@ -4697,6 +4712,14 @@ export function IngresoDialog({
                       setPrecioVenta(Number(e.target.value) || 0)
                     }
                     placeholder="Lo que paga el cliente"
+                  />
+                </Field>
+                <Field label="Garantía">
+                  <Input
+                    value={garantiaNuevo}
+                    maxLength={GARANTIA_PRODUCTO_MAX}
+                    onChange={(e) => setGarantiaNuevo(e.target.value)}
+                    placeholder="Del negocio"
                   />
                 </Field>
                 {!serializadoNuevo && (

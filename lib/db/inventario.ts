@@ -602,6 +602,7 @@ type OtroRow = {
   descripcion: string | null;
   categoria_id: string;
   condicion: string | null;
+  garantia: string | null;
   precio_usd: number;
   serializado: boolean;
   cantidad: number | null;
@@ -610,7 +611,7 @@ type OtroRow = {
 };
 
 const OTRO_COLS =
-  "id, nombre, descripcion, categoria_id, condicion, precio_usd, serializado, cantidad, costo_usd, unidades";
+  "id, nombre, descripcion, categoria_id, condicion, garantia, precio_usd, serializado, cantidad, costo_usd, unidades";
 
 function toOtro(row: OtroRow): OtroItem {
   const base = {
@@ -619,6 +620,7 @@ function toOtro(row: OtroRow): OtroItem {
     descripcion: row.descripcion ?? undefined,
     categoriaId: row.categoria_id,
     condicion: row.condicion ?? undefined,
+    garantia: row.garantia || undefined,
     precioUsd: row.precio_usd,
   };
   return row.serializado
@@ -689,6 +691,7 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
       descripcion: item.descripcion ?? null,
       categoria_id: item.categoriaId,
       condicion: item.serializado ? null : item.condicion?.trim() || null,
+      garantia: item.garantia?.trim() ?? "",
       precio_usd: item.precioUsd,
       serializado: item.serializado,
       cantidad: item.serializado ? null : item.cantidad,
@@ -752,6 +755,8 @@ export async function crearOtro(data: {
   unidades?: OtroUnidad[];
   /** Precio de venta. Sin él (flujos viejos) se sugiere costo + 30 %. */
   precioVenta?: number;
+  /** Garantía del producto ("" = la del negocio). */
+  garantia?: string;
 }, compra?: IngresoCompra): Promise<OtroItem> {
   const supabase = createServerClient();
   const precioUsd =
@@ -766,6 +771,7 @@ export async function crearOtro(data: {
       nombre: data.nombre,
       categoria_id: data.categoriaId,
       condicion: serializado ? null : data.condicion?.trim() || null,
+      garantia: data.garantia?.trim() ?? "",
       precio_usd: precioUsd,
       serializado,
       cantidad: serializado ? null : data.cantidad,
