@@ -210,18 +210,23 @@ async function ventaIdsPorClienteNumero(q: string): Promise<string[]> {
   return [...ids];
 }
 
-/** Ventas casadas por detalle de ítem o IMEI de equipo. El tope de 500 es a
+/** Ventas casadas por detalle de ítem, IMEI de celular, serie de notebook o
+ * serie de una unidad de «Otros». El tope de 500 es a
  * propósito: una búsqueda muy amplia no debe generar un `in (...)` enorme. */
 async function ventaIdsPorItems(q: string): Promise<string[]> {
   const supabase = createServerClient();
   const like = `%${q}%`;
-  const [{ data: porDetalle }, { data: celulares }, { data: notebooks }] =
+  const [{ data: porDetalle }, { data: porSerialOtro }, { data: celulares }, { data: notebooks }] =
     await Promise.all([
       supabase.from("venta_items").select("venta_id").ilike("detalle", like).limit(500),
+      // Unidad serializada de «Otros» (iPad, AirPods…): la serie queda en el ítem.
+      supabase.from("venta_items").select("venta_id").ilike("otro_serial", like).limit(500),
       supabase.from("celulares").select("id").ilike("imei", like).limit(500),
       supabase.from("notebooks").select("id").ilike("numero_serie", like).limit(500),
     ]);
-  const ids = new Set((porDetalle ?? []).map((r) => r.venta_id as string));
+  const ids = new Set(
+    [...(porDetalle ?? []), ...(porSerialOtro ?? [])].map((r) => r.venta_id as string),
+  );
   const celularIds = (celulares ?? []).map((e) => e.id as string);
   if (celularIds.length > 0) {
     const { data: porCelular } = await supabase
@@ -437,8 +442,9 @@ export async function graficosVentas(f: FiltrosVentas): Promise<GraficosVentas> 
  * (para el filtro `q` de la vista "Ítems vendidos", a nivel ítem). */async function itemIdsPorQuery(q: string): Promise<string[]> {
   const supabase = createServerClient();
   const like = `%${q}%`;
-  const [detalle, ventaIds, celularIds] = await Promise.all([
+  const [detalle, serialOtro, ventaIds, celularIds] = await Promise.all([
     supabase.from("venta_items").select("id").ilike("detalle", like).limit(500),
+    supabase.from("venta_items").select("id").ilike("otro_serial", like).limit(500),
     ventaIdsPorClienteNumero(q),
     (async () => {
       const { data: celulares } = await supabase
@@ -455,7 +461,9 @@ export async function graficosVentas(f: FiltrosVentas): Promise<GraficosVentas> 
     .ilike("numero_serie", like)
     .limit(500);
   const notebookIds = (notebooks ?? []).map((n) => n.id as string);
-  const ids = new Set((detalle.data ?? []).map((r) => r.id as string));
+  const ids = new Set(
+    [...(detalle.data ?? []), ...(serialOtro.data ?? [])].map((r) => r.id as string),
+  );
   if (ventaIds.length > 0) {
     const { data } = await supabase
       .from("venta_items")

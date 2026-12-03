@@ -4,20 +4,22 @@ resumen: "Productos que no son iPhone de unidad única: categorías, productos p
 seccion: inventario
 roles: []
 orden: 6
-actualizado: 2026-12-01
+actualizado: 2026-12-03
 ---
 
 Los productos de «Otros» son todo lo que no es un celular ni una notebook: **iPad, AirPods, Watch, tablets, accesorios**… Cada uno pertenece a una **categoría** que arma tu tienda en [Configuración → Categorías](/ayuda/configuracion/categorias). Las categorías con «pestaña propia» aparecen como una pestaña más de Inventario; las demás se ven en la pestaña **Otros**, con un selector para filtrar por categoría. Todas funcionan igual.
 
-Cada producto tiene su **condición** (Nuevo, A+, A, B+, B o C). Si se vende por unidad, cada unidad lleva serie, color, condición, batería (si la categoría la pide) y observaciones.
+Cada producto tiene su **condición** (Nuevo, A+, A, B+, B o C). Si su categoría es serializada, cada unidad lleva serie, color, condición, batería (si la categoría la pide) y observaciones.
 
 ## Dos formas de llevarlos
+
+La forma la define la **categoría** (en Configuración → Categorías, «Serializada» Sí/No), no cada producto.
 
 - **Por cantidad**: cargás una cantidad y un costo; el stock es un número.
 - **Serializados**: una unidad por **serial**, cada una con su color y costo. La cantidad es la cantidad de unidades cargadas y no se edita a mano.
 
 <Paso n={1} titulo="Ingreso">
-El stock entra con una compra: **«Ingresar equipo»** lleva a [Compras / Ingresos](/ayuda/compras/nueva-compra), donde «Otro producto» agrega al stock eligiendo un producto existente o creando uno nuevo, con categoría y la opción **«Serializado»** (Sí/No).
+El stock entra con una compra: **«Ingresar equipo»** lleva a [Compras / Ingresos](/ayuda/compras/nueva-compra), donde «Otro producto» agrega al stock eligiendo un producto existente o creando uno nuevo, con su categoría: si la categoría es serializada, pide las unidades con su serial; si no, una cantidad.
 </Paso>
 
 <Paso n={2} titulo="Carga serializada">
@@ -27,6 +29,10 @@ Si es serializado podés cargar **«Uno por uno»** (fila por serial/color/costo
 <Paso n={3} titulo="Editar">
 Tocá una fila para editar el producto. En un serializado, la cantidad se maneja agregando o quitando unidades.
 </Paso>
+
+## Buscar por número de serie
+
+El buscador de la pestaña encuentra un producto por su nombre **o por el número de serie de una de sus unidades** (no importan mayúsculas, espacios ni guiones). Si buscás una serie, el producto se abre solo y muestra únicamente la unidad encontrada, resaltada. También podés buscar la serie en el buscador general (lupa / Cmd+K), en **Nueva venta** y en **Ventas** (para encontrar en qué venta salió esa unidad).
 
 ## Qué pasa después
 

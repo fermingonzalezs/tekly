@@ -4,7 +4,7 @@ resumen: "Cambiá cómo se llaman Celulares y Notebooks en tu tienda y armá tus
 seccion: configuracion
 roles: [admin]
 orden: 3
-actualizado: 2026-12-01
+actualizado: 2026-12-03
 ---
 
 En **Configuración → Categorías** definís cómo se organiza tu stock. Solo lo ve un admin.
@@ -18,12 +18,16 @@ Son categorías **fijas**: tienen sus propios datos (IMEI, batería y variantes 
 Todo lo demás (iPad, AirPods, Watch, accesorios…) va en categorías que creás vos con **«Nueva categoría»**. Cada una tiene:
 
 - **En Inventario**: **Pestaña propia** (aparece como una pestaña más, al lado de Celulares y Notebooks) o **Dentro de «Otros»** (se ve en la pestaña Otros, con un selector para filtrar por categoría).
-- **Se vende**: **por unidad (con serie)**, para productos que se identifican uno por uno (iPad, Watch), o **por cantidad**, para los que se cuentan (fundas, cargadores). Es como arranca el alta; después se puede cambiar producto por producto.
+- **Serializada**: **Sí, con N.º de serie**, para productos que se identifican uno por uno (iPad, AirPods, Watch): cada unidad se carga con su número de serie y se puede **buscar por él** en Inventario, Nueva venta, Ventas y el buscador general. **No, por cantidad**, para los que se cuentan (fundas, cargadores). Lo decide la categoría: todos sus productos nuevos se cargan así. Celulares y Notebooks son siempre serializados (IMEI y número de serie).
 - **Pedir batería %**: si está tildado, al cargar una unidad usada te pide la batería.
 - **Garantía**: el texto que sale en el recibo de garantía para los productos de la categoría. Vacío = la garantía general del negocio.
 - **Categoría activa**: si la desactivás, deja de ofrecerse al cargar productos, pero los que ya tiene siguen a la vista.
 
 Con las flechas ↑ ↓ cambiás el orden en que aparecen.
+
+<Aviso titulo="Cambiar una categoría de serializada a por cantidad (o al revés)" tono="warning">
+Si algún producto de la categoría todavía tiene **stock** del otro tipo, Tekly no deja cambiarlo: no se pueden inventar números de serie ni descartar unidades. Vendé o ajustá ese stock primero, o pasá esos productos a otra categoría. Los productos **sin stock** se pasan solos al tipo nuevo.
+</Aviso>
 
 <Aviso titulo="Borrar o desactivar" tono="info">
 Una categoría que tiene productos no se puede borrar: desactivala. Renombrar no afecta a los productos ni a las ventas ya hechas.
@@ -31,4 +35,4 @@ Una categoría que tiene productos no se puede borrar: desactivala. Renombrar no
 
 ## Al cargar productos
 
-Cada producto de «Otros» tiene su **categoría**, su **condición** (Nuevo, A+, A, B+, B o C) y, si se vende por unidad, cada unidad lleva serie, color, condición, batería (si la categoría la pide) y **observaciones** («sin caja», «rayón en el marco»…). Lo que no tiene un campo propio, como la capacidad o el tamaño, va en el nombre del producto: «iPad 10 256GB Wi-Fi», «Apple Watch SE 44mm».
+Cada producto de «Otros» tiene su **categoría**, su **condición** (Nuevo, A+, A, B+, B o C) y, si la categoría es serializada, cada unidad lleva serie, color, condición, batería (si la categoría la pide) y **observaciones** («sin caja», «rayón en el marco»…). Lo que no tiene un campo propio, como la capacidad o el tamaño, va en el nombre del producto: «iPad 10 256GB Wi-Fi», «Apple Watch SE 44mm».

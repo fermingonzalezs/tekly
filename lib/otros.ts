@@ -65,3 +65,44 @@ export function movimientoStockOtro(
     patch: { cantidad: o.cantidad + (sentido === "egreso" ? -cantidad : cantidad) },
   };
 }
+
+/** Para comparar números de serie / IMEI: sin espacios ni guiones, en
+ * minúscula («DC6V PYJ-H74» = «dc6vpyjh74»). */
+export function normalizarSerie(s: string): string {
+  return s.toLowerCase().replace(/[\s-]/g, "");
+}
+
+/** ¿El número de serie / IMEI `valor` contiene lo buscado? Ignora espacios,
+ * guiones y mayúsculas. Una búsqueda vacía no coincide con nada. */
+export function coincideSerie(valor: string | null | undefined, busqueda: string): boolean {
+  const n = normalizarSerie(busqueda);
+  return !!n && !!valor && normalizarSerie(valor).includes(n);
+}
+
+/** Series de las unidades de un producto serializado que coinciden con la
+ * búsqueda (vacío si no es serializado o no hay búsqueda). */
+export function serialesQueCoinciden(o: OtroItem, busqueda: string): string[] {
+  if (!o.serializado) return [];
+  return o.unidades.filter((u) => coincideSerie(u.serial, busqueda)).map((u) => u.serial);
+}
+
+/** Buscador de Inventario → Otros / categorías: nombre, descripción o el
+ * número de serie de alguna de sus unidades. */
+export function coincideBusquedaOtro(o: OtroItem, busqueda: string): boolean {
+  const needle = busqueda.trim().toLowerCase();
+  if (!needle) return true;
+  return (
+    o.nombre.toLowerCase().includes(needle) ||
+    (o.descripcion ?? "").toLowerCase().includes(needle) ||
+    serialesQueCoinciden(o, busqueda).length > 0
+  );
+}
+
+/** ¿Tiene stock? Serializado: alguna unidad no vendida (disponible o
+ * reservada). Por cantidad: cantidad > 0. Misma regla que el trigger
+ * `categorias_inventario_cambio_modo`. */
+export function otroTieneStock(o: OtroItem): boolean {
+  return o.serializado
+    ? o.unidades.some((u) => (u.estado ?? "disponible") !== "vendido")
+    : o.cantidad > 0;
+}

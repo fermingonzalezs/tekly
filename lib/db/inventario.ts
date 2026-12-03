@@ -640,16 +640,29 @@ export async function listOtros(): Promise<OtroItem[]> {
 /** La categoría de un producto de Otros tiene que ser de la organización y
  * de tipo `otro` (RLS ya filtra por organización). Al editar se acepta una
  * desactivada si es la que ya tenía. */
-async function validarCategoriaOtro(categoriaId: string, actual?: string): Promise<void> {
+async function validarCategoriaOtro(
+  categoriaId: string,
+  actual?: string,
+  /** Serializado del producto, si hay que validarlo contra la categoría
+   * (alta, o cambio de categoría / modo). Ver `esSerializada`. */
+  serializado?: boolean,
+): Promise<void> {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("categorias_inventario")
-    .select("id, tipo, activa")
+    .select("id, tipo, activa, vende_por")
     .eq("id", categoriaId)
     .maybeSingle();
   if (error) throw error;
   if (!data || data.tipo !== "otro") throw new Error("Elegí una categoría de Otros.");
   if (!data.activa && categoriaId !== actual) throw new Error("Esa categoría está desactivada.");
+  if (serializado !== undefined && serializado !== (data.vende_por === "unidad")) {
+    throw new Error(
+      data.vende_por === "unidad"
+        ? "Esa categoría es serializada: cargá cada unidad con su número de serie."
+        : "Esa categoría se maneja por cantidad, sin número de serie.",
+    );
+  }
 }
 
 export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> {
@@ -659,9 +672,15 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
     .select(OTRO_COLS)
     .eq("id", id)
     .single();
+  const antes = antesRow as unknown as OtroRow | null;
+  // Un producto viejo que no sigue a su categoría se puede seguir editando;
+  // solo se valida el modo si cambia la categoría o el modo.
+  const cambiaModo =
+    !antes || antes.categoria_id !== item.categoriaId || antes.serializado !== item.serializado;
   await validarCategoriaOtro(
     item.categoriaId,
-    (antesRow as unknown as OtroRow | null)?.categoria_id,
+    antes?.categoria_id,
+    cambiaModo ? item.serializado : undefined,
   );
   const { data: row, error } = await supabase
     .from("otros_items")
@@ -740,7 +759,7 @@ export async function crearOtro(data: {
       ? data.precioVenta
       : Math.round(data.precioCompra * 1.3);
   const serializado = !!data.unidades;
-  await validarCategoriaOtro(data.categoriaId);
+  await validarCategoriaOtro(data.categoriaId, undefined, serializado);
   const { data: row, error } = await supabase
     .from("otros_items")
     .insert({

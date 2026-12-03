@@ -145,3 +145,60 @@ export function moverCategoria(
 export function indiceColorCategoria(cats: CategoriaInventario[], id: string): number {
   return Math.max(0, categoriasOtros(cats).findIndex((c) => c.id === id));
 }
+
+/** ¿La categoría es serializada (cada unidad con su número de serie / IMEI)?
+ * Celulares y Notebooks siempre; las de Otros según `vendePor`. Es la regla:
+ * un producto nuevo de Otros es serializado si y solo si su categoría lo es
+ * (trigger `otros_items_modo_de_categoria`). */
+export function esSerializada(c: Pick<CategoriaInventario, "tipo" | "vendePor">): boolean {
+  return c.tipo !== "otro" || c.vendePor === "unidad";
+}
+
+/** Serializado esperado para un producto de la categoría `id` (`undefined`
+ * si la categoría no está). */
+export function serializadoDeCategoria(cats: CategoriaInventario[], id: string): boolean | undefined {
+  const c = cats.find((x) => x.id === id);
+  return c ? esSerializada(c) : undefined;
+}
+
+type ProductoModo =
+  | { categoriaId: string; serializado: true; unidades: { estado?: string }[] }
+  | { categoriaId: string; serializado: false; cantidad: number };
+
+/**
+ * Cambio de «Se vende» (serializada ↔ por cantidad) de una categoría de Otros
+ * que ya tiene productos. Espejo de `categorias_inventario_cambio_modo`:
+ * - `bloquean`: productos en el otro modo **con stock** → el cambio no se
+ *   permite (no se inventan series ni se descartan unidades);
+ * - `seConvierten`: productos en el otro modo **sin stock** → pasan solos al
+ *   modo nuevo.
+ */
+export function cambioVendePor(
+  categoriaId: string,
+  nuevo: "unidad" | "cantidad",
+  productos: ProductoModo[],
+): { bloquean: number; seConvierten: number } {
+  const serializada = nuevo === "unidad";
+  let bloquean = 0;
+  let seConvierten = 0;
+  for (const p of productos) {
+    if (p.categoriaId !== categoriaId || p.serializado === serializada) continue;
+    const conStock = p.serializado
+      ? p.unidades.some((u) => (u.estado ?? "disponible") !== "vendido")
+      : p.cantidad > 0;
+    if (conStock) bloquean++;
+    else seConvierten++;
+  }
+  return { bloquean, seConvierten };
+}
+
+/** Mensaje para el usuario si `cambioVendePor` bloquea (o `null`). */
+export function errorCambioVendePor(
+  nombre: string,
+  nuevo: "unidad" | "cantidad",
+  bloquean: number,
+): string | null {
+  if (bloquean === 0) return null;
+  const tipo = nuevo === "unidad" ? "por cantidad (sin número de serie)" : "con número de serie";
+  return `No se puede cambiar: ${bloquean} producto(s) de «${nombre.trim()}» tienen stock ${tipo}. Vendé o ajustá ese stock primero, o pasá esos productos a otra categoría.`;
+}

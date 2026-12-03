@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { movimientoStockOtro, otroDisponibles } from "./otros";
+import {
+  coincideBusquedaOtro,
+  coincideSerie,
+  movimientoStockOtro,
+  otroDisponibles,
+  otroTieneStock,
+  serialesQueCoinciden,
+} from "./otros";
 import type { OtroItem } from "./types";
 
 const funda: OtroItem = {
@@ -51,5 +58,42 @@ describe("movimientoStockOtro", () => {
   it("disponibles", () => {
     expect(otroDisponibles(funda)).toBe(2);
     expect(otroDisponibles(airpods)).toBe(1);
+  });
+});
+
+describe("búsqueda por número de serie", () => {
+  it("coincideSerie ignora espacios, guiones y mayúsculas", () => {
+    expect(coincideSerie("DC6VPYJH74", "pyj-h7")).toBe(true);
+    expect(coincideSerie("DC6V PYJH74", "6vpy")).toBe(true);
+    expect(coincideSerie("DC6VPYJH74", "zz")).toBe(false);
+    expect(coincideSerie("DC6VPYJH74", "  ")).toBe(false);
+    expect(coincideSerie(null, "dc")).toBe(false);
+  });
+
+  it("serialesQueCoinciden devuelve solo las unidades buscadas", () => {
+    expect(serialesQueCoinciden(airpods, "a2")).toEqual(["A2"]);
+    expect(serialesQueCoinciden(airpods, "a")).toEqual(["A1", "A2"]);
+    expect(serialesQueCoinciden(funda, "a1")).toEqual([]);
+  });
+
+  it("coincideBusquedaOtro: nombre, descripción o serie", () => {
+    expect(coincideBusquedaOtro(airpods, "airp")).toBe(true);
+    expect(coincideBusquedaOtro(airpods, "A1")).toBe(true);
+    expect(coincideBusquedaOtro(airpods, "funda")).toBe(false);
+    expect(coincideBusquedaOtro({ ...funda, descripcion: "Silicona" } as OtroItem, "silic")).toBe(true);
+    expect(coincideBusquedaOtro(funda, "")).toBe(true);
+  });
+});
+
+describe("otroTieneStock", () => {
+  it("serializado: alguna unidad no vendida", () => {
+    expect(otroTieneStock(airpods)).toBe(true);
+    expect(
+      otroTieneStock({ ...airpods, unidades: [{ serial: "X", costoUsd: 1, estado: "vendido" }] } as OtroItem),
+    ).toBe(false);
+  });
+  it("por cantidad: cantidad > 0", () => {
+    expect(otroTieneStock(funda)).toBe(true);
+    expect(otroTieneStock({ ...funda, cantidad: 0 } as OtroItem)).toBe(false);
   });
 });

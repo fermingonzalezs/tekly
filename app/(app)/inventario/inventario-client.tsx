@@ -9,6 +9,7 @@ import {
   indiceColorCategoria,
   nombreCategoria,
   nombreTipo,
+  serializadoDeCategoria,
 } from "@/lib/categorias";
 import { vendible } from "@/lib/carrito-venta";
 import { Fragment, useEffect, useState, useTransition } from "react";
@@ -43,7 +44,13 @@ import {
 import { filterPill, thDivider } from "@/lib/ui-styles";
 import { GHOST_STRIPES, chartColor } from "@/lib/chart";
 import { fmtUsd } from "@/lib/format";
-import { otroCantidad, otroCostoPromedio } from "@/lib/otros";
+import {
+  coincideBusquedaOtro,
+  coincideSerie,
+  otroCantidad,
+  otroCostoPromedio,
+  serialesQueCoinciden,
+} from "@/lib/otros";
 import {
   CELULAR_ESTADOS,
   agingCelulares,
@@ -123,6 +130,16 @@ type Tab = "celulares" | "notebooks" | "repuestos" | "otros";
 type CatOtros = "resto" | string;
 type TabVista = Tab | `cat-${string}`;
 /** `?tab=cat-<id>` o la clave de una categoría con pestaña (`?tab=ipad`). */
+/** «Serializado» de un producto de Otros: lo decide su categoría, así que
+ * se muestra (no se elige). */
+function ModoDeCategoria({ serializado }: { serializado: boolean }) {
+  return (
+    <div className="flex h-9 items-center justify-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 text-[13px] text-neutral-600">
+      {serializado ? "Sí, con N.º de serie" : "No, por cantidad"}
+    </div>
+  );
+}
+
 function catOtrosDeParam(t: string | null, categorias: CategoriaInventario[]): CatOtros | null {
   if (!t) return null;
   const conPestana = categoriasConPestana(categorias);
@@ -463,7 +480,7 @@ export function InventarioClient({
       (!needle ||
         e.modelo.toLowerCase().includes(needle) ||
         e.color.toLowerCase().includes(needle) ||
-        e.imei.toLowerCase().includes(needle)),
+        coincideSerie(e.imei, q)),
   );
   const notebooksFiltrados = notebooks.filter(
     (n) =>
@@ -471,7 +488,7 @@ export function InventarioClient({
       coincideCondicion(n.condicion, condicionFiltro) &&
       (!needle ||
         n.modelo.toLowerCase().includes(needle) ||
-        n.numeroSerie.toLowerCase().includes(needle) ||
+        coincideSerie(n.numeroSerie, q) ||
         n.cpu.toLowerCase().includes(needle)),
   );
   const repuestosFiltrados = repuestos.filter(
@@ -493,8 +510,19 @@ export function InventarioClient({
     (o) =>
       (otroFiltro === "todos" || o.serializado) &&
       (otrosCat !== "resto" || !catFiltroOtros || o.categoriaId === catFiltroOtros) &&
-      (!needle || o.nombre.toLowerCase().includes(needle)),
+      coincideBusquedaOtro(o, q),
   );
+  // Búsqueda por número de serie: el producto se abre solo y muestra solo las
+  // unidades que coinciden, resaltadas.
+  const serialesBuscados = new Map(
+    otrosFiltrados
+      .map((o) => [o.id, new Set(serialesQueCoinciden(o, q))] as const)
+      .filter(([, set]) => set.size > 0),
+  );
+  const unidadesVisibles = (o: OtroItem & { serializado: true }) => {
+    const buscados = serialesBuscados.get(o.id);
+    return buscados ? o.unidades.filter((u) => buscados.has(u.serial)) : o.unidades;
+  };
 
   // Celulares · Notebooks · categorías con pestaña propia · Repuestos ·
   // Otros (el resto; se oculta si no queda ninguna categoría ni producto ahí).
@@ -575,7 +603,7 @@ export function InventarioClient({
               ? "Buscar por modelo, serie o CPU…"
               : tab === "repuestos"
                 ? "Buscar por nombre, SKU, modelo o proveedor…"
-                : "Buscar por nombre…"
+                : "Buscar por nombre o N.º de serie…"
         }
         className={cn("w-full pl-9", filterPill)}
         aria-label="Buscar en inventario"
@@ -1846,7 +1874,7 @@ export function InventarioClient({
                 <div className="space-y-2 md:hidden">
                   {otrosFiltrados.map((o) => {
                     const cantidad = otroCantidad(o);
-                    const expanded = expandedOtros.has(o.id);
+                    const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id);
                     return (
                       <Card
                         key={o.id}
@@ -1930,11 +1958,12 @@ export function InventarioClient({
                                   <span className="text-end">Costo</span>
                                 )}
                               </div>
-                              {o.unidades.map((u) => (
+                              {unidadesVisibles(o).map((u) => (
                                 <div
                                   key={u.serial}
                                   className={cn(
-                                    "grid items-center gap-2 border-t border-neutral-100 bg-white px-3 py-1.5 text-[12px] first:border-t-0",
+                                    "grid items-center gap-2 border-t border-neutral-100 px-3 py-1.5 text-[12px] first:border-t-0",
+                                    serialesBuscados.has(o.id) ? "bg-accent-soft" : "bg-white",
                                     puedeVerCosto
                                       ? "grid-cols-[1fr_1fr_84px]"
                                       : "grid-cols-[1fr_1fr]",
@@ -1994,7 +2023,7 @@ export function InventarioClient({
                     <tbody>
                       {otrosFiltrados.map((o) => {
                         const cantidad = otroCantidad(o);
-                        const expanded = expandedOtros.has(o.id);
+                        const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id);
                         return (
                           <Fragment key={o.id}>
                             <tr
@@ -2082,11 +2111,12 @@ export function InventarioClient({
                                         <span className="text-end">Costo</span>
                                       )}
                                     </div>
-                                    {o.unidades.map((u) => (
+                                    {unidadesVisibles(o).map((u) => (
                                       <div
                                         key={u.serial}
                                         className={cn(
-                                          "grid items-center gap-2 border-t border-neutral-100 bg-white px-3 py-1.5 text-[12px] first:border-t-0",
+                                          "grid items-center gap-2 border-t border-neutral-100 px-3 py-1.5 text-[12px] first:border-t-0",
+                                    serialesBuscados.has(o.id) ? "bg-accent-soft" : "bg-white",
                                           puedeVerCosto
                                             ? "grid-cols-[1fr_1fr_84px]"
                                             : "grid-cols-[1fr_1fr]",
@@ -3808,6 +3838,7 @@ function OtroFormDialog({
     item?.categoriaId ?? opcionesCategoria[0]?.id ?? "",
   );
   const pideBateria = !!categorias.find((c) => c.id === categoria)?.pideBateria;
+  const serializadoEsperado = serializadoDeCategoria(categorias, categoria);
   const [condicion, setCondicion] = useState(
     (item && !item.serializado ? item.condicion : undefined) ?? "NUEVO",
   );
@@ -3966,7 +3997,14 @@ function OtroFormDialog({
                 />
               </Field>
               <Field label="Categoría">
-                <Select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+                <Select
+                  value={categoria}
+                  onChange={(e) => {
+                    setCategoria(e.target.value);
+                    const esperado = serializadoDeCategoria(categorias, e.target.value);
+                    if (esperado !== undefined) toggleSerializado(esperado);
+                  }}
+                >
                   {opcionesCategoria.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nombre}
@@ -3976,23 +4014,22 @@ function OtroFormDialog({
                 </Select>
               </Field>
               <Field label="Serializado">
-                <div className="flex h-9 rounded-lg border border-neutral-200 p-0.5">
-                  {(["no", "si"] as const).map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      onClick={() => toggleSerializado(v === "si")}
-                      className={cn(
-                        "flex-1 rounded-md text-[13px] font-medium transition-colors",
-                        (v === "si") === serializado
-                          ? "bg-accent-soft text-accent"
-                          : "text-neutral-500 hover:bg-neutral-50",
-                      )}
-                    >
-                      {v === "si" ? "Sí" : "No"}
-                    </button>
-                  ))}
-                </div>
+                {/* Lo decide la categoría: cambiar de categoría a una del otro
+                    modo convierte el producto (hay que completar las series).
+                    Un producto viejo que no sigue a su categoría se puede
+                    ajustar desde acá. */}
+                {serializadoEsperado === undefined || serializadoEsperado === serializado ? (
+                  <ModoDeCategoria serializado={serializado} />
+                ) : (
+                  <Button
+                    variant="tonal"
+                    size="sm"
+                    className="h-9 w-full"
+                    onClick={() => toggleSerializado(serializadoEsperado)}
+                  >
+                    {serializadoEsperado ? "Pasar a serializado" : "Pasar a por cantidad"}
+                  </Button>
+                )}
               </Field>
               <Field
                 label="Descripción"
@@ -4547,23 +4584,8 @@ export function IngresoDialog({
                   </Select>
                 </Field>
                 <Field label="Serializado">
-                  <div className="flex h-9 rounded-lg border border-neutral-200 p-0.5">
-                    {(["no", "si"] as const).map((v) => (
-                      <button
-                        key={v}
-                        type="button"
-                        onClick={() => setSerializadoNuevo(v === "si")}
-                        className={cn(
-                          "flex-1 rounded-md text-[13px] font-medium transition-colors",
-                          (v === "si") === serializadoNuevo
-                            ? "bg-accent-soft text-accent"
-                            : "text-neutral-500 hover:bg-neutral-50",
-                        )}
-                      >
-                        {v === "si" ? "Sí" : "No"}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Lo decide la categoría (Configuración → Categorías). */}
+                  <ModoDeCategoria serializado={serializadoNuevo} />
                 </Field>
                 <Field label="Precio de venta (U$)">
                   <Input

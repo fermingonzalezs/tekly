@@ -1450,7 +1450,28 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   para los nombres en toda la app (rubro `otro` = «Otros productos»).
   Configuración → «Categorías». Pestañas de Inventario `cat-<id>`; la
   columna vieja `otros_items.categoria` queda con un trigger de
-  compatibilidad (`otros_items_categoria_compat`) hasta borrarla. Las 4
+  compatibilidad (`otros_items_categoria_compat`) hasta borrarla.
+  **Serializada sí/no (03/12, `20261203100000_categorias_serializadas.sql`)**:
+  `categorias_inventario.vende_por` (`unidad` = serializada, `cantidad`) es
+  **la regla**, no una sugerencia (`esSerializada`/`serializadoDeCategoria`,
+  `lib/categorias.ts`; celular/notebook siempre serializadas). Un producto de
+  Otros nuevo, o que cambia de categoría o de modo, tiene que coincidir con su
+  categoría (`validarCategoriaOtro` + trigger `otros_items_modo_de_categoria`);
+  los productos viejos que no coinciden siguen andando y el dialog de edición
+  ofrece «Pasar a …». En los forms «Serializado» se muestra, no se elige
+  (`ModoDeCategoria`). **Cambiar `vende_por` con stock se bloquea**: si algún
+  producto activo en el otro modo tiene stock (unidad no vendida / cantidad >
+  0) no se permite (no se inventan series ni se tiran unidades); los que no
+  tienen stock se convierten solos (`cambioVendePor`/`errorCambioVendePor`
+  con test + `productosEnCambioDeModo` en `lib/db/categorias.ts` + trigger
+  `categorias_inventario_cambio_modo`). **Búsqueda por serie**:
+  `coincideSerie` (`lib/otros.ts`, sin mayúsculas/espacios/guiones),
+  `coincideBusquedaOtro`/`serialesQueCoinciden` — el buscador de Otros y de
+  sus pestañas encuentra la unidad, abre el producto y muestra solo las
+  unidades que coinciden, resaltadas. `otros_items.seriales` (columna
+  generada con las series del jsonb) habilita el `ilike` del buscador global
+  (tipo `otro`, link a `?tab=cat-<id>|otros&q=`); Ventas / Ítems vendidos
+  buscan también `venta_items.otro_serial`. Las 4
   entidades: **Celulares**
   (unidades únicas por IMEI, con `Celular.almacenamiento`), **Notebooks**
   (unidades únicas por `Notebook.numeroSerie`, con CPU/memoria/pantalla/

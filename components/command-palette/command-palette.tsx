@@ -4,7 +4,7 @@ import { useCategorias } from "@/components/categorias-provider";
 import { nombreTipo } from "@/lib/categorias";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Boxes, Loader2, Search, ShoppingCart, Users, Wallet, Wrench, type LucideIcon, Laptop } from "lucide-react";
+import { Boxes, Loader2, Package, Search, ShoppingCart, Users, Wallet, Wrench, type LucideIcon, Laptop } from "lucide-react";
 import type { Rol } from "@/lib/auth/types";
 import {
   filterNavItems,
@@ -34,6 +34,7 @@ const TIPOS: {
   { tipo: "ticket", label: "Reparaciones", icon: Wrench },
   { tipo: "celular", label: "Celulares", icon: Boxes },
   { tipo: "notebook", label: "Notebooks", icon: Laptop },
+  { tipo: "otro", label: "Otros productos", icon: Package },
   { tipo: "movimiento_caja", label: "Movimientos de caja", icon: Wallet },
 ];
 

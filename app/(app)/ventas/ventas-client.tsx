@@ -45,7 +45,7 @@ import {
 import { medioPago as medioPagoCfg, dotClass, MEDIOS_CAJA, CONDICIONES_CELULAR, esCelularNuevo } from "@/lib/status";
 import { erroresCanje, resumenCanje } from "@/lib/canje";
 import { fmtUsd, fmtArs, fmtNum, fmtDateSlash } from "@/lib/format";
-import { otroCostoPromedio } from "@/lib/otros";
+import { coincideSerie, otroCostoPromedio } from "@/lib/otros";
 import {
   ajusteDesdePct,
   esVentaRegalo,
@@ -2588,7 +2588,7 @@ function ItemBuscador({
       .filter((c) => {
         const coincide =
           c.nombre.toLowerCase().includes(needle) ||
-          (c.serial?.toLowerCase().includes(needle) ?? false);
+          coincideSerie(c.serial, q);
         if (!coincide) return false;
         // `yaAgregados` son claves de stock: id de celular/notebook,
         // «id:serial» de una unidad de Otros, o el id de Otros por cantidad

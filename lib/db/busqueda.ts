@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@/lib/auth/supabase";
 import { fmtArs, fmtDayMonth, fmtUsd } from "@/lib/format";
+import { coincideSerie } from "@/lib/otros";
 import { celularStatus } from "@/lib/status";
 import type { CelularStatus } from "@/lib/types";
 
@@ -9,7 +10,7 @@ import type { CelularStatus } from "@/lib/types";
  * organización busca solo en sus propios datos gratis, sin filtrar
  * `organization_id` a mano ni service role de por medio.
  *
- * Best-effort por fuente: si una de las cinco queries falla, esa sección
+ * Best-effort por fuente: si una de las queries falla, esa sección
  * simplemente no aparece en los resultados en vez de romper toda la búsqueda
  * -- una búsqueda en vivo degrada mejor en silencio que tirando la palette. */
 
@@ -19,6 +20,7 @@ export type ResultadoBusquedaTipo =
   | "ticket"
   | "celular"
   | "notebook"
+  | "otro"
   | "movimiento_caja";
 
 export type ResultadoBusqueda = {
@@ -65,6 +67,15 @@ type NotebookRow = {
   estado: CelularStatus;
 };
 
+type OtroRow = {
+  id: string;
+  nombre: string;
+  categoria_id: string;
+  serializado: boolean;
+  unidades: { serial: string }[] | null;
+  categorias_inventario: { nombre: string; en_pestana: boolean; activa: boolean } | null;
+};
+
 export async function buscarGlobal(query: string): Promise<ResultadoBusqueda[]> {
   const q = query.trim().replace(/"/g, "");
   if (q.length < 2) return [];
@@ -75,7 +86,7 @@ export async function buscarGlobal(query: string): Promise<ResultadoBusqueda[]> 
   const hrefQ = encodeURIComponent(query.trim());
   const supabase = createServerClient();
 
-  const [cliRes, venRes, ticRes, equRes, nbRes, movRes] = await Promise.all([
+  const [cliRes, venRes, ticRes, equRes, nbRes, otrRes, movRes] = await Promise.all([
     supabase
       .from("clientes")
       .select("id, nombre, telefono, email")
@@ -109,6 +120,15 @@ export async function buscarGlobal(query: string): Promise<ResultadoBusqueda[]> 
       .select("id, modelo, numero_serie, estado")
       .or(`modelo.ilike."${patron}",numero_serie.ilike."${patron}"`)
       .order("modelo")
+      .limit(5),
+    // «Otros» por nombre o por la serie de alguna unidad (`seriales`: columna
+    // generada con las series del jsonb `unidades`).
+    supabase
+      .from("otros_items")
+      .select("id, nombre, categoria_id, serializado, unidades, categorias_inventario(nombre, en_pestana, activa)")
+      .eq("activo", true)
+      .or(`nombre.ilike."${patron}",seriales.ilike."${patron}"`)
+      .order("nombre")
       .limit(5),
     supabase
       .from("movimientos_caja")
@@ -159,6 +179,21 @@ export async function buscarGlobal(query: string): Promise<ResultadoBusqueda[]> 
     href: `/inventario?tab=notebooks&q=${hrefQ}`,
   }));
 
+  const otros = ((otrRes.data ?? []) as unknown as OtroRow[]).map((o) => {
+    const cat = o.categorias_inventario;
+    const serie = (o.unidades ?? []).find((u) => coincideSerie(u.serial, q))?.serial;
+    // La pestaña de su categoría si tiene una; si no, «Otros». Con la serie
+    // en `q`, Inventario abre el producto y resalta esa unidad.
+    const tab = cat?.en_pestana && cat.activa ? `cat-${o.categoria_id}` : "otros";
+    return {
+      tipo: "otro" as const,
+      id: o.id,
+      titulo: o.nombre,
+      subtitulo: [cat?.nombre, serie ? `N.º de serie ${serie}` : null].filter(Boolean).join(" · "),
+      href: `/inventario?tab=${tab}&q=${hrefQ}`,
+    };
+  });
+
   const movimientos = ((movRes.data ?? []) as unknown as MovimientoRow[]).map(
     (m) => ({
       tipo: "movimiento_caja" as const,
@@ -177,6 +212,7 @@ export async function buscarGlobal(query: string): Promise<ResultadoBusqueda[]> 
     ...tickets,
     ...celulares,
     ...notebooks,
+    ...otros,
     ...movimientos,
   ];
 }

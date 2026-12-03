@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   CATEGORIAS_DEFAULT,
+  cambioVendePor,
+  errorCambioVendePor,
+  esSerializada,
+  serializadoDeCategoria,
   categoriasConPestana,
   categoriasEnOtros,
   errorCategoria,
@@ -90,5 +94,36 @@ describe("garantía y color", () => {
   it("color estable por posición entre las de Otros", () => {
     expect(indiceColorCategoria(CATEGORIAS_DEFAULT, "ipad")).toBe(0);
     expect(indiceColorCategoria(CATEGORIAS_DEFAULT, "otro")).toBe(5);
+  });
+});
+
+describe("categorías serializadas", () => {
+  it("celular y notebook siempre; Otros según vendePor", () => {
+    const porClave = (k: string) => CATEGORIAS_DEFAULT.find((c) => c.clave === k)!;
+    expect(esSerializada(porClave("celular"))).toBe(true);
+    expect(esSerializada(porClave("notebook"))).toBe(true);
+    expect(esSerializada(porClave("ipad"))).toBe(true);
+    expect(esSerializada(porClave("accesorio"))).toBe(false);
+    expect(serializadoDeCategoria(CATEGORIAS_DEFAULT, "airpods")).toBe(true);
+    expect(serializadoDeCategoria(CATEGORIAS_DEFAULT, "otro")).toBe(false);
+    expect(serializadoDeCategoria(CATEGORIAS_DEFAULT, "nada")).toBeUndefined();
+  });
+
+  it("cambioVendePor bloquea con stock en el otro modo y convierte sin stock", () => {
+    const productos = [
+      { categoriaId: "c1", serializado: false as const, cantidad: 3 },
+      { categoriaId: "c1", serializado: false as const, cantidad: 0 },
+      { categoriaId: "c1", serializado: true as const, unidades: [{ estado: "disponible" }] },
+      { categoriaId: "c2", serializado: false as const, cantidad: 9 },
+    ];
+    expect(cambioVendePor("c1", "unidad", productos)).toEqual({ bloquean: 1, seConvierten: 1 });
+    expect(cambioVendePor("c1", "cantidad", productos)).toEqual({ bloquean: 1, seConvierten: 0 });
+    const vendidos = [{ categoriaId: "c1", serializado: true as const, unidades: [{ estado: "vendido" }] }];
+    expect(cambioVendePor("c1", "cantidad", vendidos)).toEqual({ bloquean: 0, seConvierten: 1 });
+  });
+
+  it("errorCambioVendePor", () => {
+    expect(errorCambioVendePor("Accesorios", "unidad", 0)).toBeNull();
+    expect(errorCambioVendePor("Accesorios", "unidad", 2)).toMatch(/2 producto\(s\) de «Accesorios» tienen stock por cantidad/);
   });
 });

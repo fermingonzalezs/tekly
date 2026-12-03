@@ -14,6 +14,7 @@ import {
   NOMBRE_CATEGORIA_MAX,
   categoriasOtros,
   errorCategoria,
+  esSerializada,
   indiceColorCategoria,
   ordenarCategorias,
 } from "@/lib/categorias";
@@ -50,7 +51,8 @@ export function CategoriasInventario() {
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <p className="text-start text-[13px] text-neutral-600">
           Cambiá cómo se llaman Celulares y Notebooks en tu tienda, y armá las categorías de
-          «Otros». Cada una puede tener su propia pestaña en Inventario o ir dentro de «Otros».
+          «Otros». Cada una puede tener su propia pestaña en Inventario o ir dentro de «Otros», y
+          ser serializada (cada unidad con su número de serie, que se puede buscar) o por cantidad.
         </p>
         <Button icon={Plus} variant="tonal" className="sm:ml-auto" onClick={() => setEditando("nueva")}>
           Nueva categoría
@@ -63,7 +65,7 @@ export function CategoriasInventario() {
             <tr className="text-xs">
               <th className={cn("px-4 py-3", thDivider)}>Categoría</th>
               <th className={cn("px-4 py-3", thDivider)}>En Inventario</th>
-              <th className={cn("px-4 py-3", thDivider)}>Se vende</th>
+              <th className={cn("px-4 py-3", thDivider)}>Serializada</th>
               <th className={cn("px-4 py-3", thDivider)}>Batería</th>
               <th className={cn("px-4 py-3", thDivider)}>Garantía</th>
               <th className={cn("px-4 py-3", thDivider)}>Estado</th>
@@ -82,7 +84,7 @@ export function CategoriasInventario() {
                 <td className="px-4 py-2.5 font-semibold text-neutral-900">{c.nombre}</td>
                 <td className="px-4 py-2.5">Pestaña propia</td>
                 <td className="px-4 py-2.5 text-neutral-500">
-                  Por unidad ({c.tipo === "celular" ? "IMEI" : "serie"})
+                  Sí ({c.tipo === "celular" ? "IMEI" : "N.º de serie"})
                 </td>
                 <td className="px-4 py-2.5 text-neutral-500">
                   {c.tipo === "celular" ? "Sí" : "En usadas"}
@@ -113,7 +115,7 @@ export function CategoriasInventario() {
                   </span>
                 </td>
                 <td className="px-4 py-2.5">{c.enPestana ? "Pestaña propia" : "Dentro de «Otros»"}</td>
-                <td className="px-4 py-2.5">{c.vendePor === "unidad" ? "Por unidad (serie)" : "Por cantidad"}</td>
+                <td className="px-4 py-2.5">{esSerializada(c) ? "Sí (N.º de serie)" : "No (por cantidad)"}</td>
                 <td className="px-4 py-2.5">{c.pideBateria ? "En usadas" : "—"}</td>
                 <td className="px-4 py-2.5">{c.garantia || <span className="text-neutral-500">La del negocio</span>}</td>
                 <td className="px-4 py-2.5">
@@ -262,10 +264,16 @@ function CategoriaDialog({
                 <option value="no">Dentro de «Otros»</option>
               </Select>
             </Field>
-            <Field label="Se vende">
-              <Select value={vendePor} onChange={(e) => setVendePor(e.target.value as "unidad" | "cantidad")}>
-                <option value="unidad">Por unidad (con serie)</option>
-                <option value="cantidad">Por cantidad</option>
+            <Field label="Serializada">
+              <Select
+                value={vendePor}
+                onChange={(e) => {
+                  setVendePor(e.target.value as "unidad" | "cantidad");
+                  setError(null);
+                }}
+              >
+                <option value="unidad">Sí, con N.º de serie</option>
+                <option value="cantidad">No, por cantidad</option>
               </Select>
             </Field>
             <Field label="Garantía">
@@ -276,6 +284,19 @@ function CategoriaDialog({
                 placeholder="Del negocio"
               />
             </Field>
+            <p className="text-[13px] text-neutral-500 sm:col-span-3">
+              {vendePor === "unidad"
+                ? "Cada unidad se carga con su número de serie / IMEI y se puede buscar por él en Inventario, Nueva venta y Ventas."
+                : "Se cuenta solo la cantidad en stock, sin número de serie."}
+              {editando && editando.vendePor !== vendePor && (
+                <>
+                  {" "}
+                  Si algún producto de esta categoría todavía tiene stock{" "}
+                  {vendePor === "unidad" ? "por cantidad" : "con número de serie"}, no se va a poder
+                  cambiar; los que no tienen stock se pasan solos.
+                </>
+              )}
+            </p>
             <label className="flex items-center justify-center gap-2 text-sm text-neutral-600 sm:col-span-3">
               <input
                 type="checkbox"

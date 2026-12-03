@@ -44,6 +44,8 @@ function itemCoincide(
   notebooks: Notebook[],
 ): boolean {
   if (item.detalle.toLowerCase().includes(q)) return true;
+  // Unidad serializada de «Otros»: la serie queda en el ítem.
+  if (item.otroSerial?.toLowerCase().includes(q)) return true;
   if (item.celularId) {
     const equipo = celulares.find((e) => e.id === item.celularId);
     if (equipo && equipo.imei.toLowerCase().includes(q)) return true;
