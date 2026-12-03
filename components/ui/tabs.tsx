@@ -31,8 +31,8 @@ export function Tabs<T extends string>({
   className?: string;
   /** Acción que aparece solo dentro del tab activo. */
   accionActiva?: TabAccionActiva | null;
-  /** Tabs que pueden llevar la acción: reservan su lugar aunque estén
-   * inactivos, así el ancho de la píldora no salta al cambiar de pestaña. */
+  /** Tabs que pueden llevar la acción (cuando están activos). Los inactivos
+   * no reservan lugar: sin acción no queda un hueco vacío en la píldora. */
   reservaAccion?: (v: T) => boolean;
 }) {
   return (
@@ -53,8 +53,9 @@ export function Tabs<T extends string>({
                 // `Button` outline (plan 010) para que una fila de filtros se vea
                 // pareja; no es un Button, es un toggle de navegación.
                 "flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1",
-                // Lugar de la acción (20px + 6px de separación).
-                reserva && "pr-[34px]",
+                // Lugar de la acción (20px + 6px de separación), solo en el
+                // tab que la muestra.
+                accion && "pr-[34px]",
                 active
                   ? accent
                     ? ""

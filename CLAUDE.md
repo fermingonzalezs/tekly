@@ -1478,8 +1478,8 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   `SeriesOtro` (`seriesEnStock`: unidades no vendidas, la buscada primero +
   «+N»). **Engranaje «Editar categoría»** (solo admin, `Settings2` dentro de
   la píldora del tab activo vía `Tabs.accionActiva` — botón hermano
-  posicionado, no anidado; `reservaAccion` reserva el lugar en los tabs que
-  pueden llevarlo para que el ancho no salte): abre el mismo `CategoriaDialog` exportado de
+  posicionado, no anidado; `reservaAccion` dice qué tabs pueden llevarlo; el
+  lugar se abre solo en el activo, los inactivos no dejan hueco): abre el mismo `CategoriaDialog` exportado de
   `components/configuracion/categorias-inventario.tsx` para la categoría de
   la pestaña (en «Otros», la filtrada) y hace `router.refresh()`; si deja de
   tener pestaña propia, Inventario vuelve a «Otros» filtrado por ella. Las 4
