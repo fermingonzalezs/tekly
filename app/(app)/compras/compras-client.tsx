@@ -179,12 +179,16 @@ export function ComprasClient({
   // /compras -- el componente no se remonta en la misma ruta.
   const [varianteInicial, setVarianteInicial] = useState<string | null>(null);
   const [categoriaInicial, setCategoriaInicial] = useState<string | null>(null);
+  const [tipoInicial, setTipoInicial] = useState<"celular" | "notebook" | null>(null);
   useEffect(() => {
     if (searchParams.get("accion") !== "nueva-compra") return;
     // ?variante=<id>: «Agregar unidad» desde la vista agrupada de Inventario.
     setVarianteInicial(searchParams.get("variante"));
     // ?categoria=<id>: «Ingresar» desde la pestaña de una categoría de Otros.
     setCategoriaInicial(searchParams.get("categoria"));
+    // ?tipo=celular|notebook: «Ingresar equipo» desde Celulares/Notebooks.
+    const tipo = searchParams.get("tipo");
+    setTipoInicial(tipo === "celular" || tipo === "notebook" ? tipo : null);
     setCreating(true);
     router.replace("/compras"); // limpia el param -- evita reabrir con back/refresh
   }, [searchParams, router]);
@@ -709,7 +713,7 @@ export function ComprasClient({
       )}
 
       <NuevaCompraDialog
-        key={creating ? `n-${varianteInicial ?? ""}-${categoriaInicial ?? ""}` : "n0"}
+        key={creating ? `n-${varianteInicial ?? ""}-${categoriaInicial ?? ""}-${tipoInicial ?? ""}` : "n0"}
         open={creating}
         onClose={() => {
           setCreating(false);
@@ -728,6 +732,7 @@ export function ComprasClient({
         stock={stock}
         varianteInicialId={varianteInicial}
         categoriaInicialId={categoriaInicial}
+        tipoInicial={tipoInicial}
       />
     </SeccionTabla>
   );
@@ -1019,6 +1024,7 @@ function NuevaCompraDialog({
   stock,
   varianteInicialId,
   categoriaInicialId,
+  tipoInicial,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1028,6 +1034,8 @@ function NuevaCompraDialog({
   varianteInicialId?: string | null;
   /** Otros: abre el alta de un producto de esta categoría (plan 030). */
   categoriaInicialId?: string | null;
+  /** Celulares/Notebooks: abre directo el alta de ese tipo. */
+  tipoInicial?: "celular" | "notebook" | null;
 }) {
   const tipoItemLabel = useTipoItemLabel();
   const [proveedor, setProveedor] = useState("");
@@ -1061,7 +1069,7 @@ function NuevaCompraDialog({
         : "celular"
       : categoriaInicialId
         ? "otro"
-        : null,
+        : (tipoInicial ?? null),
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -1461,6 +1469,7 @@ function NuevaCompraDialog({
       titulo="producto"
       categoria
       categoriaInicial={categoriaInicialId ?? undefined}
+      onTipoFijo={(t) => setAgregando(t)}
       existentes={stock.otros.map((o) => ({ id: o.id, label: o.nombre, serializado: o.serializado, categoriaId: o.categoriaId }))}
       onIngreso={(id, cantidad, precio, unidades) => {
         const o = stock.otros.find((x) => x.id === id);

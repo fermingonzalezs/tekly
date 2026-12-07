@@ -63,6 +63,8 @@ import {
   preciosConDiferencia,
   costoUnitarioItem,
   detalleItemVenta,
+  bateriaUsado,
+  condicionUsado,
   categoriaDe,
   motivoNoConfirmable,
   VENDEDOR_LIBRE_MAX,
@@ -2269,6 +2271,8 @@ type DraftItem = VentaItem & {
   precioManual?: boolean;
   /** La unidad estaba reservada (turno): se vende igual, solo se avisa. */
   reservado?: boolean;
+  /** Celular usado: condición y batería («A · 🔋87%»), solo para mostrar. */
+  estadoEquipo?: string;
 };
 
 /** Costo / ganancia / margen de la venta que se está cargando (solo
@@ -2392,6 +2396,8 @@ type CatItem = {
   reservado?: boolean;
   /** «Otros»: su categoría (para el chip del buscador). */
   categoriaId?: string;
+  /** Celular usado: condición y batería («A · 🔋87%»). */
+  estadoEquipo?: string;
 };
 
 const origenTone: Record<Origen, "violet" | "blue" | "green" | "gray"> = {
@@ -2436,12 +2442,21 @@ function draftDeCatalogo(c: CatItem, mayorista: number | null, modalidad: Modali
     precioListaCat: c.precioUsd,
     precioMayoristaCat: mayorista,
     reservado: c.reservado || undefined,
+    estadoEquipo: c.estadoEquipo,
   };
 }
 
 /** Opción del catálogo para un celular / una notebook del stock. La usan el
  * buscador y la precarga desde el carrito de Inventario (mismo nombre y
  * precio en los dos caminos). */
+/** «A · 🔋87%» de un celular usado (nada si es nuevo): el vendedor ve la
+ * batería al elegirlo, sin tener que ir al stock. */
+function estadoEquipoUsado(e: Celular): string | undefined {
+  const bateria = bateriaUsado(e);
+  const partes = [condicionUsado(e), bateria != null ? `🔋${bateria}%` : undefined];
+  return partes.filter(Boolean).join(" · ") || undefined;
+}
+
 function catDeCelular(e: Celular): CatItem {
   return {
     key: `e-${e.id}`,
@@ -2452,6 +2467,7 @@ function catDeCelular(e: Celular): CatItem {
     precioUsd: e.precioUsd,
     serial: e.imei,
     reservado: e.estado === "reservado" || undefined,
+    estadoEquipo: estadoEquipoUsado(e),
   };
 }
 
@@ -2685,6 +2701,11 @@ function ItemBuscador({
                         : origenLabel[c.origen]}
                 </Badge>
                 <span className="truncate">{c.nombre}</span>
+                {c.estadoEquipo && (
+                  <span className="shrink-0 text-[11px] font-medium text-neutral-700">
+                    {c.estadoEquipo}
+                  </span>
+                )}
                 {c.serial && c.serial !== "—" && (
                   <span className="shrink-0 text-[11px] text-neutral-500">
                     {c.serial}
@@ -3167,7 +3188,7 @@ function NuevaVentaDialog({
           tienda,
           procedencia,
           modalidad,
-          items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, reservado, ...i }) => ({
+          items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, reservado, estadoEquipo, ...i }) => ({
             ...i,
             // El server prorratea la diferencia: se manda el precio de lista.
             costoUsd: costoUnitarioItem(i, costoRepuesto),
@@ -3372,6 +3393,11 @@ function NuevaVentaDialog({
                     <span className="min-w-0 flex-1 truncate uppercase text-neutral-900">
                       {it.detalle}
                     </span>
+                    {it.estadoEquipo && (
+                      <span className="shrink-0 text-[11px] font-medium text-neutral-700">
+                        {it.estadoEquipo}
+                      </span>
+                    )}
                     {it.reservado && <ChipReservado />}
                     {it.regalo ? (
                       <ChipRegalo />

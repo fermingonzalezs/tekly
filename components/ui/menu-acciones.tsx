@@ -26,6 +26,8 @@ export function MenuAcciones({
   acciones,
   variant = "ghost",
   texto,
+  tonoTexto = "outline",
+  tamanoTexto = "md",
   fullOnMobile,
 }: {
   /** `aria-label` del botón, ej. «Imprimir V-1042». */
@@ -35,6 +37,10 @@ export function MenuAcciones({
   /** Si viene, el disparador es un botón con texto («Acciones ▾») en vez
    *  de los tres puntos — para footers de dialogs. */
   texto?: string;
+  /** Variante y tamaño del botón con texto (default `outline` `md`): para
+   * que combine con la fila de botones donde va (ej. `tonal` `sm`). */
+  tonoTexto?: "outline" | "tonal";
+  tamanoTexto?: "sm" | "md";
   fullOnMobile?: boolean;
 }) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -111,7 +117,8 @@ export function MenuAcciones({
             aria-haspopup="menu"
             aria-expanded={open}
             icon={ChevronDown}
-            variant="outline"
+            variant={tonoTexto}
+            size={tamanoTexto}
             fullOnMobile={fullOnMobile}
             onClick={(e) => {
               e.stopPropagation();

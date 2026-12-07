@@ -373,16 +373,12 @@ nunca desde dentro de un `lib/db/*` o `actions.ts`.
 
 `/login`, `/signup`, `/forgot-password` y `/reset-password` están fuera del
 grupo `(app)`, con su propio layout: fondo = `AppPreviewBackdrop` (maqueta
-muda del shell de la app, blureada, `components/auth/app-preview-backdrop.tsx`
-— hoy muestra la tab "Ventas" con una tabla de ventas recientes, no gráficos:
-un gráfico de barras/donut blureado se lee mal, una tabla con el patrón
-cebra global se banca el blur bien) + `AuthModal`
-(`components/auth/auth-modal.tsx`, header índigo parecido al de `Dialog` con
-`accent`, pero **no** es un `Dialog` -- no le aplica su regla de footer a
-mano). El botón primario de cada form usa `<Button chip>` (login/signup; ver
-"Botones"). `UserMenu`
-(`components/topnav.tsx`) reemplaza el avatar simple: muestra nombre/rol y
-permite cerrar sesión o editar nombre/alias (`updateOwnProfile`).
+blureada del shell mostrando una tabla de Ventas — una tabla cebra se banca
+el blur, un gráfico no) + `AuthModal` (`components/auth/auth-modal.tsx`,
+header índigo; **no** es un `Dialog`). El botón primario va sin flecha (el
+`chip` es solo de la landing, ver "Botones"). `UserMenu`
+(`components/topnav.tsx`) muestra nombre/rol, cierra sesión y edita
+nombre/alias (`updateOwnProfile`).
 
 Signup (`lib/auth/index.ts`): crea el usuario de auth, y si algo falla
 después (org o perfil), hace **rollback** del usuario recién creado — sin
@@ -449,13 +445,9 @@ filtrar qué cuentas están registradas) y `/reset-password` es la pantalla
 para poner la contraseña nueva (`updatePassword`), a la que el link de
 recuperación te deja con una sesión temporal.
 
-Ambiente de desarrollo: en Supabase Dashboard → Authentication → Providers →
-Email, "Confirm email" puede estar desactivado en local (el email service
-default de Supabase tiene rate limit muy bajo, pensado solo para pruebas
-puntuales) — ya existen las pantallas para recibirlo (arriba), así que
-activarlo es seguro cuando haga falta probar el flujo completo. Ver "Qué
-falta" para lo pendiente antes de producción (Site URL, Redirect URLs,
-Email Templates, SMTP propio).
+"Confirm email" (Authentication → Providers → Email) puede estar apagado
+en local; las pantallas para recibirlo ya existen. Pendientes de
+producción: ver "Qué falta".
 
 ### Variables de entorno
 
@@ -550,15 +542,9 @@ cálculo de margen.
 
 ### Qué falta antes de producción
 
-- ~~**SMTP propio para Auth**~~ — **hecho** (Resend). Con eso los mails
-  llegan a cualquier usuario y el editor de Email Templates queda disponible
-  (los templates de `supabase/email-templates/` ya apuntan al kit v2).
-- **SMTP propio también es lo que destraba los templates**: con el email
-  service default, Supabase solo entrega mails a direcciones que son miembros
-  de la organización del proyecto (nadie más los recibe) y el editor de Email
-  Templates no está disponible. La app no depende de los templates (ver
-  "Flujo de mail"), pero sí de esto para que el mail le llegue a un usuario
-  real.
+- ~~**SMTP propio para Auth**~~ — **hecho** (Resend): los mails llegan a
+  cualquier usuario y el editor de Email Templates está disponible (los de
+  `supabase/email-templates/` apuntan al kit v2).
 - Configuración manual en el dashboard de Supabase, proyecto `tekly` (no hay
   tool de MCP para Auth email templates ni Site URL, es 100% a mano):
   Site URL + Redirect URLs (Authentication → URL Configuration) — **esto es
@@ -691,10 +677,7 @@ cuando el link/botón que lo contiene ya tiene `aria-label`.
 | `tekly-isologo.svg` | `horizontal` | Header y footer de la landing (`components/marketing/nav.tsx`, `footer.tsx`); drawer móvil del sistema, legales y demo. Solo sobre fondo claro. |
 | `tekly-icono-indigo.svg` | `icono` | Marca chica sobre cuadrado índigo: panel de plataforma (`app/admin/layout.tsx`); maqueta borrosa del login. También avatar/redes. |
 | `tekly-icono.svg` | `icono-invertido` | Cuadrado blanco con la T índigo: encabezado índigo de las pantallas de auth (`components/auth/auth-modal.tsx`) y header del sistema (`components/topnav.tsx`) cuando la organización no cargó su propio logo (sobre el header blanco el cuadrado desaparece y queda la T con el punto). |
-| `tekly-marca.svg` | `marca` | **Sin uso todavía.** La T con el punto sola, sin cuadrado. Hay `tekly-marca-blanca.svg` y `tekly-marca-mono.svg` (sellos/impresión) sin variante. |
-| `tekly-isologo-blanco.svg` | `horizontal-blanco` | **Sin uso todavía.** Blanco y menta, fondo transparente, para fondos índigo/oscuros. |
-| `tekly-isologo-sobre-indigo.svg` | `horizontal-sobre-indigo` | **Sin uso todavía.** Isologo con el fondo índigo incluido. |
-| `tekly-wordmark.svg` | `wordmark` | **Sin uso todavía.** Solo el nombre. |
+| `tekly-marca.svg`, `tekly-isologo-blanco.svg`, `tekly-isologo-sobre-indigo.svg`, `tekly-wordmark.svg` | `marca`, `horizontal-blanco`, `horizontal-sobre-indigo`, `wordmark` | **Sin uso todavía** (T sola; isologo blanco/menta para fondos oscuros; isologo con fondo índigo; solo el nombre). `tekly-marca-blanca/-mono.svg` sin variante. |
 | `tekly-favicon.svg` | — | Favicon SVG (`icons.icon` en `app/layout.tsx`): la marca más grande dentro del cuadrado. |
 | `favicon.ico` (16, 32 y 48 px) | — | Copiado a `public/favicon.ico`; es el favicon de respaldo. |
 | `png/tekly-icono-180.png` | — | `apple-touch-icon` (`icons.apple` en `app/layout.tsx`). |
@@ -1239,12 +1222,9 @@ con 3 columnas un dialog `md`/`lg` queda apretado, recién ahí subir un escaló
 
 ## Convenciones al agregar una sección
 
-Para una sección que **ya está migrada** a datos reales (ver lista en
-"Backend y multi-tenancy"), seguir el patrón `page.tsx` + `*-client.tsx` +
-`actions.ts` + `lib/db/<dominio>.ts` de esa sección como referencia — no el
-patrón mock de abajo.
-
-Para migrar una sección que sigue en mock, o agregar una completamente nueva:
+Todas las secciones están migradas: tomar como referencia el patrón
+`page.tsx` + `*-client.tsx` + `actions.ts` + `lib/db/<dominio>.ts` de una
+sección existente. Para una sección nueva:
 
 1. `app/(app)/<seccion>/page.tsx`: server component, devuelve
    `<Section title="…">` con el fetch inicial vía `lib/db/<dominio>.ts`.
@@ -1269,70 +1249,8 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
    8 en Reparaciones, 5 en Cajas · Movimientos). Tablas → `<Card>` +
    `<table>` (headers y celdas ya vienen con estilo del global), como
    children de `SeccionTabla`. Estados → `Badge` + `lib/status.ts`.
-   Medios de pago (`MedioPago`): `pesos` ("Efectivo (pesos)" 💵), `dolares`
-   ("Dólares" 💲), `transferencia` 🏦, `cripto` 🪙, `tarjeta` ("Tarjeta de
-   crédito") 💳 — label/tone/emoji centralizados en `medioPago`
-   (`lib/status.ts`), nunca hardcodeados. Los internos (`"pesos"`,
-   `"tarjeta"`, `"canje"`, …) no cambian aunque el label sí — son el valor
-   persistido en `cajas`/`movimientos_caja`/`compras`
-   (`MEDIOS_CAJA` en `lib/status.ts`, fuente única para esos selectores +
-   Turnos). **`canje` («Mercadería») y `"cuenta_corriente"` no son medios de
-   caja** (plan 020): `Pago.medio` (tipo `MedioPagoVenta`, `MEDIOS_VENTA`
-   con los 6 de caja + ambos) es el único lugar donde existen; ninguno mueve
-   plata ni genera `movimientos_caja`. `Venta.pagos` es `Pago[]` = `{
-   medio, montoUsd, caja, cajaId?, recargoPct?, compraId?, celularId? }[]`
-   (1+ medios, pago dividido; la suma de `montoUsd` cubre `totalUsd`, sin
-   importar el recargo — ver abajo). Un pago `canje`: no pide caja (`caja`
-   queda `"usd"`) y abre `CanjeModal` (mismo archivo): **modelo, IMEI y
-   color obligatorios, estado (condición de `CONDICIONES_CELULAR`),
-   batería % (no aplica en NUEVO), detalles, testeo opcional
-   (`ChecklistEditor`, compartido con Reparaciones) y precio de compra**,
-   que ES el `montoUsd` del pago (el campo del pago queda de solo lectura y
-   `saldarUltimoPago` saltea los pagos en canje). Sin variante ni marca.
-   Validación pura en `lib/canje.ts` (`erroresCanje`, con test), que
-   `createVenta` vuelve a correr. Al confirmar, `createVenta` crea **solo**
-   la `Compra` `origen: "canje"` (columnas `canje_modelo/color/condicion/
-   bateria/testeado` + `imei`, `checklist` si hubo testeo y `aclaraciones`
-   = detalles) y guarda `compraId` en el pago: **el equipo no entra al
-   stock al vender**, se pasa después desde Compras («Pasar al stock», ver
-   "Compras"). Canjes viejos (plan 020) sí crearon el celular `en_revision`
-   y tienen `Pago.celularId`.
-   Formularios → `Dialog` + `Field`.
-   El modal de **Nueva venta** (`app/(app)/ventas/ventas-client.tsx`) es la
-   referencia de form completo: eyebrows en mayúscula, cliente existente/
-   nuevo, ítems desde el stock (`celulares`/`notebooks`) o libres, y pago dividido con
-   conciliación (faltan/sobran/completo + botón «Saldar» — lógica en
-   `lib/ventas.ts`, no reimplementarla inline). Cada pago es una tarjeta
-   propia (`rounded-lg border`, una fila entera por pago -- varios pagos
-   de un pago dividido quedan uno debajo del otro, nunca lado a lado),
-   **un método por fila** (01/12): el bloque «Pago» va a todo el ancho del
-   modal, debajo de Cliente/Datos (izq.) e Ítems (der.), y desde `md` cada
-   pago es una sola fila (`FILA_PAGO`: etiqueta · medio · caja · monto ·
-   quitar; en mobile dos columnas), sin scroll horizontal y **sin textos
-   cortados** (selects a 13px con poco relleno, `SELECT_FILA_PAGO`; medido
-   desde 800px): primero el **medio**
-   (Select con solo los medios que tienen alguna caja activa + "Cuenta
-   corriente"), al lado la **caja** en cuanto el medio elegido tiene alguna
-   (auto-elegida la primera) — así nunca hay que adivinar a qué caja fue la
-   plata aunque dos cajas compartan medio (ver "Cajas" más abajo) — y por
-   último el campo «Cobrado», que cambia de moneda según la caja elegida:
-   si es ARS pide el monto en pesos y debajo muestra en vivo su equivalente
-   en USD (`fmtUsd(montoUsd)`, con `montoUsd = arsIngresado / dolarVenta`)
-   a la cotización vigente — es el único lugar de la app donde se tipea en
-   ARS en vez de USD, justamente porque ahí es donde el vendedor sabe
-   cuántos pesos cobró, no cuántos dólares equivalen. `Negocio.recargosMediosPago`
-   (Configuración → Datos del negocio) es un % opcional por medio que
-   infla lo que se **cobra/mueve** de verdad
-   (`montoConRecargo` en `lib/ventas.ts`) sin tocar `montoUsd` ni la
-   conciliación. Al confirmar la venta, cada pago genera su movimiento:
-   "Cuenta corriente" → cargo en `movimientos_cc`; el resto → ingreso en
-   `movimientos_caja` de la `cajaId` elegida — ambas tablas con `venta_id`
-   (`on delete set null`), y `Venta.tieneMovimientoCaja`/`tieneMovimientoCC`
-   habilitan el checkbox correspondiente al borrar (ver "Ventas" abajo).
-   Un ítem de categoría `servicio` puede además cargar **repuestos
-   usados** (`VentaItem.repuestos`, tabla propia `venta_item_repuestos`) —
-   descuenta stock de `repuestos` al vender, checkbox propio para
-   devolverlo al borrar.
+   Formularios → `Dialog` + `Field`; el modal de **Nueva venta** es la
+   referencia de form completo (ver "Ventas").
 5. Lógica de negocio no trivial (cálculos, gating) → extraerla a
    `lib/<algo>.ts` puro (sin Supabase) con test en `lib/<algo>.test.ts` al
    lado — ver `lib/cajas.ts`/`lib/ventas.ts`.
@@ -1627,7 +1545,15 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   editar en la fila (ícono de lápiz, `updateTicketItemPrecio` en
   `lib/db/reparaciones.ts` -- solo toca `precioUsd`, no descuenta/repone
   stock). `presupuesto_usd` se recalcula solo, suma de `precioUsd *
-  cantidad` de todos los ítems. **Rentabilidad del ticket** (admin/técnico,
+  cantidad` de todos los ítems. **Precios en pesos (07/12)**: todo se
+  guarda en U$; `CampoPrecioMoneda` (`components/reparaciones/precio-moneda.tsx`)
+  deja tipear en U$ o $ («Agregar» y el lápiz) y convierte con
+  `precioUsdDesde` (`lib/reparaciones.ts`, 4 decimales para que vuelva a dar
+  los mismos pesos, con test). El detalle muestra «≈ $» (`EquivalenteArs`,
+  solo con cotización real de la API) y «Presupuesto ▾» imprime en dólares o
+  en pesos (`ReciboLineas.fmtMonto`, con la cotización escrita en el PDF).
+  Al entregar, los pagos ARS guardan `montoArs`/`cotizacion` y el Ticket de
+  egreso los muestra con `montoPagoLabel`. **Rentabilidad del ticket** (admin/técnico,
   bloque bajo "Servicios asociados"): `rentabilidadTicket`
   (`lib/reparaciones.ts`, con test) = presupuesto − costo de repuestos; la
   mano de obra no tiene costo. `addTicketItem` **congela** el costo del
@@ -1714,6 +1640,33 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   nuevo" en el modal ahora persiste de verdad (`createCliente`) antes de
   crear la venta. El margen/restante/saldar del pago dividido usan
   `lib/ventas.ts` (con tests), no lógica inline.
+  **Medios de pago**: label/tono/emoji solo en `medioPago` (`lib/status.ts`);
+  los valores internos (`pesos`, `dolares`, `transferencia`, `cripto`,
+  `tarjeta`, `otro`) son lo persistido y no cambian aunque cambie el label
+  (`MEDIOS_CAJA`, fuente única de los selectores). `canje` («Mercadería») y
+  `cuenta_corriente` **no son medios de caja** (plan 020): solo existen en
+  `Pago.medio` (`MedioPagoVenta`, `MEDIOS_VENTA`) y no generan
+  `movimientos_caja`. `Venta.pagos: Pago[]` = `{ medio, montoUsd, caja,
+  cajaId?, recargoPct?, compraId?, celularId?, … }` (pago dividido; Σ
+  `montoUsd` cubre `totalUsd`). En cada fila de pago se elige el **medio**
+  (solo los que tienen caja activa + «Cuenta corriente»), la **caja**
+  (auto la primera) y «Cobrado» en la moneda de esa caja (si es ARS se tipea
+  en pesos y se ve el equivalente U$ en vivo — único lugar donde se tipea
+  ARS). El recargo % sale de la caja (`conRecargoDeCaja`) e infla lo que se
+  cobra (`montoConRecargo`) sin tocar `montoUsd` ni la conciliación. Al
+  confirmar: «Cuenta corriente» → cargo en `movimientos_cc`; el resto →
+  ingreso en `movimientos_caja` de su `cajaId` (ambas con `venta_id`, `on
+  delete set null`; `Venta.tieneMovimientoCaja`/`tieneMovimientoCC` habilitan
+  los checkboxes al borrar). Un ítem `servicio` puede cargar **repuestos
+  usados** (`venta_item_repuestos`, descuenta stock). **Canje**: sin caja,
+  abre `CanjeModal` (modelo, IMEI y color obligatorios; condición de
+  `CONDICIONES_CELULAR`, batería salvo NUEVO, detalles, testeo opcional con
+  `ChecklistEditor`, precio de compra = `montoUsd` del pago, de solo lectura
+  y salteado por `saldarUltimoPago`); validación `erroresCanje`
+  (`lib/canje.ts`, con test) que `createVenta` repite. `createVenta` crea
+  **solo** la `Compra` `origen: "canje"` y guarda `compraId`: el equipo
+  entra al stock después, desde Compras («Pasar al stock»). Canjes viejos
+  crearon el celular `en_revision` y tienen `Pago.celularId`.
   **Montos de pagos en pesos**: `Pago.cotizacion`/`Pago.montoArs`
   (snapshot persistido en el `jsonb` de `pagos` por `createVenta`) — el
   `montoArs` ES el `monto` del movimiento de caja generado (recargo
@@ -2081,48 +2034,40 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   `/clientes?open=<id>`. `margenPorTipo` (`lib/analiticas.ts`, con test) es
   real desde que `VentaItem` tiene tabla propia (`venta_items`). Helper
   `BarRows`/`BarColumns` (`app/(app)/analiticas/bar-rows.tsx`).
-- **Dashboard admin · layout (rediseño estilo sistema-update)**: de arriba abajo `KpisAdmin` (4: ventas destacada sobre `bg-table-header`, ganancia, margen, ticket), `AgendaLocalCard` (`agendaDelLocal` en `lib/dashboard.ts`: listos sin retirar + próximos turnos, bandas con `turnoBlockClass[tipo].banda` + ícono `TURNO_ICONO` (ticket listo: tono de «retira» + `CircleCheck`), `AgendaItem.tipo`; tickets abiertos/turnos hoy pasaron a sus contadores), `ObjetivoMes` (`components/dashboard/objetivo-mes.tsx`, cálculos en `avanceObjetivo`; `ObjetivoPanel` queda solo para la landing), `RitmoChart` + `RubrosPie` y `VentasRecientesTabla`. La página scrollea (ya no entra fija en el viewport). La demo pasa `demo` (sin links a Turnos/Reparaciones).
-- **Dashboard · mes** (admin): el selector es un navegador de mes (`‹ Octubre de 2026 ›`, `?mes=YYYY-MM`, `mesDashboard` en `lib/dashboard.ts`; mes pasado = calculado al último día del mes). "Ritmo del mes" (`RitmoChart`, `ritmoDelMes`) reemplazó a "Tendencia de ventas" (`TrendChart` queda solo para el vendedor); hay card "Ganancia del mes" (`margenVenta`). La demo lleva el mes en estado local (`onMesChange`).
 - **Dashboard** (`app/(app)/dashboard/`, migrado): **dos dashboards por
-  rol, la ramificación vive en el server** (`page.tsx`, ver plan 005) —
-  `admin` → `dashboard-admin.tsx`; `vendedor`/`tecnico` →
-  `dashboard-empleado.tsx`. Regla de oro: **el filtrado por rol no es CSS ni
-  esconder props — al empleado no se le calcula ni se le pasa ganancia,
-  margen, `costoUsd` ni el objetivo de facturación de la org** (todo lo que
-  viaja en el payload RSC se lee desde DevTools). **El de empleado usa el
-  mismo diseño que el de admin** (25/11): `KpisAdmin` con `metricasEmpleado`
-  → `AgendaLocalCard` → (vendedor) `RitmoChart` con `target={0}` (sin meta) y
-  título «Mi ritmo del mes» + `RubrosPie` + `VentasRecientesTabla`, todo con
+  rol, la ramificación vive en el server** (`page.tsx`) — `admin` →
+  `dashboard-admin.tsx`; `vendedor`/`tecnico` → `dashboard-empleado.tsx`.
+  Regla de oro: **el filtrado por rol no es CSS ni esconder props — al
+  empleado no se le calcula ni se le pasa ganancia, margen, `costoUsd` ni el
+  objetivo de la org** (el payload RSC se lee desde DevTools). **Admin**, de
+  arriba abajo: `KpisAdmin` (ventas destacada sobre `bg-table-header`,
+  ganancia, margen, ticket), `AgendaLocalCard` (`agendaDelLocal`: listos sin
+  retirar + próximos turnos, bandas `turnoBlockClass[tipo].banda` + ícono
+  `TURNO_ICONO`; ticket listo = tono «retira» + `CircleCheck`), `ObjetivoMes`
+  (`avanceObjetivo`; `ObjetivoPanel` queda solo para la landing),
+  `RitmoChart` (`ritmoDelMes`) + `RubrosPie` y `VentasRecientesTabla`; la
+  página scrollea. Navegador de mes (`‹ Octubre de 2026 ›`, `?mes=YYYY-MM`,
+  `mesDashboard`; mes pasado = calculado al último día); la demo lo lleva en
+  estado local (`onMesChange`) y pasa `demo` (sin links a Turnos/
+  Reparaciones). **Empleado**, mismo diseño: `KpisAdmin` con
+  `metricasEmpleado` (Mis ventas destacada con delta, Turnos hoy y Tickets
+  abiertos del local) → `AgendaLocalCard` → (vendedor) `RitmoChart`
+  `target={0}` «Mi ritmo del mes» + `RubrosPie` + `VentasRecientesTabla` con
   **sus** ventas (`MisVentasDashboard`) → (técnico) `MisTickets`
-  (`ticketsDeTecnico`). Siempre el mes en curso, sin navegador de meses.
-  "Listos para retirar" es de toda la org. `TrendChart`/`MetricCards`/
-  `TurnosHeatmap`/`RecentSales` ya no los usa ningún dashboard de la app. Cálculo en `lib/dashboard.ts` (con tests):
-  `metricasDashboard` (5 métricas, `delta` **opcional** — los conteos
-  puntuales no van con el chip "+0.0%"; `destacada` = la principal sobre
-  `bg-accent` ocupando 2 columnas), `metricasEmpleado` (3 tarjetas iguales para cualquier rol
-  empleado: **Mis ventas** destacada con delta, **Turnos hoy** y **Tickets
-  abiertos** de todo el local; Vendedor + Técnico ve además sus bloques de
-  ventas y de tickets),
-  `objetivoDelMes` (`target` = `organizations.objetivo_mes_usd`),
-  `ventaGananciaPorPeriodo` (venta/ganancia/**fechas** ISO por día para los
-  3 períodos), `ventasPorRubro` (mix del donut `RubrosPie` desde
-  `VentaItem.categoria`), `ventasRecientes` (lista clicable → `/ventas?open=`
-  con `hace` relativo calculado en el server — `Venta.fechaISO` no tiene
-  hora, granularidad por día) y `ticketsEje`/`fmtUsdCompact` en
-  `lib/chart.ts` (escala del eje Y contra el máximo "lindo", no el crudo —
-  o las marcas mienten). `TrendChart`: barras en reposo `CHART_TRACK`, la
-  de hoy en `CHART_COLORS[3]`, eje X con día del mes + mes en la primera
-  etiqueta, tooltip con fecha real (`fechaCorta`, ISO parseado con
-  `.slice()` + `Date.UTC` — nunca `new Date(iso)`), pill "Prom." al borde
-  derecho. **Tiempo real**: `useRefrescoEnVivo` (`components/dashboard/`)
-  — evento de la org → `router.refresh()` con debounce de 1,5 s (el emisor
-  no recibe su propio evento; para él alcanza el
-  `revalidatePath("/dashboard")` que hacen las actions de
-  ventas/reparaciones/turnos). Deep links nuevos: `?estado=` en
-  Reparaciones (desde el widget Taller, validado contra `TICKET_FLOW`),
-  `?open=` en Ventas (desde Ventas recientes, mismo patrón que
-  Clientes/Compras) y búsqueda por `#id` de ticket en Reparaciones
-  (desde "Mis tickets" del técnico).
+  (`ticketsDeTecnico`); siempre el mes en curso. `TrendChart`/`MetricCards`/
+  `TurnosHeatmap`/`RecentSales` ya no los usa ningún dashboard de la app.
+  Cálculo en `lib/dashboard.ts` (con tests): `metricasDashboard` (`delta`
+  opcional: los conteos no llevan «+0.0%»), `objetivoDelMes` (`target` =
+  `organizations.objetivo_mes_usd`), `ventasPorRubro` (desde
+  `VentaItem.categoria`), `ventasRecientes` (→ `/ventas?open=`, `hace`
+  calculado en el server, granularidad por día); `ticketsEje`/
+  `fmtUsdCompact` en `lib/chart.ts` (eje Y contra el máximo «lindo»). Fechas
+  ISO se parsean con `.slice()` + `Date.UTC`, nunca `new Date(iso)`.
+  **Tiempo real**: `useRefrescoEnVivo` — evento de la org →
+  `router.refresh()` con debounce de 1,5 s (el emisor se refresca con el
+  `revalidatePath("/dashboard")` de las actions). Deep links: `?estado=` en
+  Reparaciones (validado contra `TICKET_FLOW`), `?open=` en Ventas y
+  búsqueda por `#id` de ticket.
 - **Configuración** (`app/(app)/configuracion/`, migrado): admin-only salvo
   la pestaña **«Cuenta y negocio»** (`?tab=cuenta-negocio`), que cualquier rol
   ve en su parte «Mi cuenta» (un vendedor/técnico ve la sección titulada «Mi
@@ -2215,23 +2160,15 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
 
 ### Recibos / PDFs
 
-`components/recibos/recibo.tsx`: `ReciboImprimir` (sin preview -- ver "Sin
-modal de preview" abajo) envuelve `ReciboShell`, que arma una o
-varias `ReciboHoja` (una por `ReciboPagina` en `paginas`, cada una con
-`break-after: page` propio — ver "una o varias hojas" abajo; sin `paginas`
-cae al uso de siempre, una sola hoja con `titulo`+`children`). Cada hoja:
-banda superior `accent` (título/N°/fecha en blanco; a la derecha el logo
-placeholder, o los datos del negocio si `garantia`, ver abajo) → bloque de
-identificación del cliente → `children` → firmas (siempre al final, msvia
-`mt-auto`) → footer `accent` de una línea ("Documento no válido como
-factura…"), con clase `recibo-print-footer` para repetirse en **cada
-página física** vía `position: fixed` en `@media print` (`app/globals.css`)
-— si una sección no entra en una hoja, el footer no queda pegado solo al
-final de todo, sale en cada una. Todo bloque de cuerpo
-(`ReciboCampos`/`ReciboLineas`/`ReciboGarantiaItems`/`ReciboChecklist`/
-`ReciboNota`/`ReciboNotaLista`) lleva `print:break-inside-avoid-page`: si no
-entra completo en lo que queda de una hoja, pasa entero a la siguiente en
-vez de cortarse a la mitad.
+`components/recibos/recibo.tsx`: `ReciboImprimir` (sin preview, ver abajo)
+envuelve `ReciboShell`, que arma una `ReciboHoja` por `ReciboPagina` de
+`paginas` (cada una con `break-after: page`; sin `paginas`, una sola hoja con
+`titulo`+`children`). Cada hoja: banda `accent` (título/N°/fecha; a la
+derecha logo o datos del negocio) → identificación del cliente → `children`
+→ firmas (`mt-auto`) → footer `recibo-print-footer` («Documento no válido
+como factura…»), que se repite en **cada página física** (`position: fixed`
+en `@media print`). Todo bloque de cuerpo lleva
+`print:break-inside-avoid-page` (pasa entero a la hoja siguiente).
 
 Bloque de identificación del cliente, dos variantes (prop `compacto` de
 `ReciboPagina`, o top-level en `ReciboImprimir`/`ReciboShell` para el uso de
@@ -2288,41 +2225,21 @@ páginas siempre lo pasan). El teléfono/email del cliente (`clienteTelefono`/
 `clienteEmail` en `ReciboImprimir`) se resuelve en cada client component
 contra `ClienteOpcion` (por `clienteId`), no viaja en `Venta`/`Ticket`.
 
-**Sin modal de preview**: el ícono/botón de cada documento (Ticket de
-ingreso, Garantía, Recibo de canje, etc.) manda directo al diálogo nativo
-de imprimir/guardar PDF del navegador — no hay paso intermedio de preview
-en un `Dialog`. El estado que dispara cada documento (`recibo`/`open` en
-cada `*-client.tsx`) sigue siendo un simple booleano/objeto-o-null, sin
-cambios ahí: lo que cambió es que `ReciboImprimir` ya no envuelve un
-`Dialog` — arma el recibo directo en `#recibo-print-root` (portal a
-`document.body`, mismo mecanismo de aislamiento de impresión de
-`app/globals.css` que ya existía) y, en un `useEffect` sobre `open`, espera
-a que las imágenes del recibo (el logo del negocio) terminen de cargar —
-con un timeout de seguridad (`ESPERA_MAXIMA_IMAGENES_MS`, 2s) por si alguna
-nunca resuelve — antes de llamar a `window.print()`. Al cerrarse ese
-diálogo nativo (evento `afterprint`, se dispare imprimiendo o cancelando)
-llama a `onClose()` para volver el estado a `null`/`false`, listo para el
-próximo click.
+**Sin modal de preview**: cada botón de documento va directo al diálogo
+nativo de imprimir/PDF. `ReciboImprimir` arma el recibo en
+`#recibo-print-root` (portal a `body`), espera a que carguen las imágenes
+(tope `ESPERA_MAXIMA_IMAGENES_MS`, 2 s), llama a `window.print()` y en
+`afterprint` llama a `onClose()` (el estado vuelve a `null`/`false`).
 
-Textos editables de garantía (`Negocio.garantiaTexto/garantiaCondiciones/
-garantiaImportante/garantiaCausales`, columnas nuevas en `organizations`,
-sin policy de `update` para `authenticated` -- mismo criterio que el resto
-de "Datos del negocio", se guarda por `service role` + `requireRole("admin")`
-en `updateNegocio`) y `Negocio.reparacionTerminosIngreso/
-reparacionTerminosPresupuesto/reparacionTerminosEgreso` (mismo criterio, un
-texto por documento de Reparaciones, no uno compartido) más
-`Negocio.reparacionAclaracionesIngreso` (mismo criterio, espacio libre al
-final del **Ticket de ingreso** para aclaraciones propias del negocio,
-separado de los términos y condiciones de ese mismo documento): se editan en
-Configuración → **Recibos** (`RecibosForm` en `configuracion-client.tsx`),
-con preview en vivo del lado de Garantía — el mismo `ReciboShell`/
-`ReciboGarantiaItems`/`ReciboNota` renderizado al lado del form, atado al
-`form` state (no al `negocio` guardado) para que el cambio se vea antes de
-guardar (los 3 campos de Reparaciones no tienen preview propio, solo el
-campo de texto). El recibo de canje no tiene textos editables acá a
-propósito -- sus "Aclaraciones" son libres por canje, cargadas en
-`CanjeModal` al momento de la venta (ver "Ventas"), no un texto fijo del
-negocio.
+Textos editables (columnas de `organizations`, guardadas por service role +
+`requireRole("admin")` en `updateNegocio`, como el resto de "Datos del
+negocio"): `Negocio.garantiaTexto/garantiaCondiciones/garantiaImportante/
+garantiaCausales`, `reparacionTerminosIngreso/Presupuesto/Egreso` (uno por
+documento) y `reparacionAclaracionesIngreso` (bloque libre al final del
+Ticket de ingreso). Se editan en Configuración → **Recibos** (`RecibosForm`),
+con preview en vivo de la Garantía atado al estado del form (no al
+`negocio` guardado). El recibo de canje no tiene textos fijos: sus
+"Aclaraciones" se cargan por canje en `CanjeModal`.
 
 ## Notificaciones en tiempo real
 

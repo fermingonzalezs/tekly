@@ -66,3 +66,20 @@ export function ticketParaRol<T extends Pick<Ticket, "servicios">>(
     servicios: ticket.servicios.map(({ costoUsd: _c, ...s }) => s),
   };
 }
+
+/** Moneda en la que se tipea un precio de reparación. Se guarda siempre en
+ * U$ (`precioUsd`); los pesos son solo para cargar y para mostrar. */
+export type MonedaPrecio = "usd" | "ars";
+
+/** U$ a guardar para un precio tipeado en `moneda`. En pesos se convierte a
+ * la cotización del momento, con 4 decimales para que al volver a pesos dé
+ * lo mismo que se tipeó (con 2 se pierde hasta un peso). `NaN` si el monto o la cotización no sirven. */
+export function precioUsdDesde(monto: number, moneda: MonedaPrecio, cotizacion: number): number {
+  if (!Number.isFinite(monto) || monto < 0) return NaN;
+  if (moneda === "usd") return monto;
+  if (!Number.isFinite(cotizacion) || cotizacion <= 0) return NaN;
+  return Math.round((monto / cotizacion) * 10000) / 10000;
+}
+
+/** Pesos de un monto en U$ a una cotización (redondeado al peso). */
+export const usdAArs = (usd: number, cotizacion: number) => Math.round(usd * cotizacion);

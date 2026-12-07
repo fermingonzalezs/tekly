@@ -499,6 +499,7 @@ export function ReciboLineas({
   total,
   forzarTabla = false,
   ajustes,
+  fmtMonto = fmtUsd,
 }: {
   titulo: string;
   lineas: {
@@ -523,6 +524,9 @@ export function ReciboLineas({
   /** Filas de ajuste entre las líneas y el total (ej. descuento de la venta,
    * plan 026). `resta` antepone "−". */
   ajustes?: { label: string; montoUsd: number; resta?: boolean }[];
+  /** Cómo se escriben los montos (default `fmtUsd`). Un presupuesto «en
+   * pesos» pasa la conversión a la cotización del momento. */
+  fmtMonto?: (usd: number) => string;
 }) {
   const conSerial = lineas.some((l) => l.serial);
   const conGarantia = lineas.some((l) => l.garantia !== undefined);
@@ -570,7 +574,7 @@ export function ReciboLineas({
               <td
                 className={`px-3 py-2 font-medium tabular-nums ${tabla ? "text-center" : "text-end"}`}
               >
-                {l.montoLabel ?? fmtUsd(l.montoUsd)}
+                {l.montoLabel ?? fmtMonto(l.montoUsd)}
               </td>
             </tr>
           ))}
@@ -584,7 +588,7 @@ export function ReciboLineas({
           <span>{a.label}</span>
           <span className="font-medium tabular-nums">
             {a.resta ? "−" : ""}
-            {fmtUsd(Math.abs(a.montoUsd))}
+            {fmtMonto(Math.abs(a.montoUsd))}
           </span>
         </div>
       ))}
@@ -594,7 +598,7 @@ export function ReciboLineas({
             Total
           </span>
           <span className="font-grotesk text-lg font-semibold tabular-nums">
-            {fmtUsd(total)}
+            {fmtMonto(total)}
           </span>
         </div>
       )}

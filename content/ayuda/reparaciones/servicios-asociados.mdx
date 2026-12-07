@@ -4,7 +4,7 @@ resumen: "Cómo agregar lo que se le hace al equipo, desde el catálogo, con un 
 seccion: reparaciones
 roles: []
 orden: 4
-actualizado: 2026-11-25
+actualizado: 2026-12-07
 ---
 
 En el detalle del ticket, el bloque **«Servicios asociados»** junta todo lo que se le hace al equipo. El botón **«Agregar»** abre un diálogo con tres orígenes.
@@ -13,17 +13,19 @@ En el detalle del ticket, el bloque **«Servicios asociados»** junta todo lo qu
 - **Catálogo de servicios**: elegís un servicio activo; trae su precio y sus días de garantía.
 - **Repuesto**: elegís un repuesto del inventario, la cantidad (con tope = stock disponible) y el precio a cobrar. **Descuenta stock** al agregarlo.
 - **Ítem libre**: nombre y precio a mano.
+
+El precio de un repuesto o de un ítem libre se puede escribir en **U$** o en **$** (selector al lado del monto). Si lo cargás en pesos, Tekly lo convierte a dólares con la cotización del momento y te muestra cuánto queda en U$: el ticket se guarda siempre en dólares.
 </Paso>
 
 <Paso n={2} titulo="Ajustá el precio">
-Con el lápiz de la fila (sólo en escritorio) podés editar el **precio** de un ítem ya cargado. No toca el stock.
+Con el lápiz de la fila (sólo en escritorio) podés editar el **precio** de un ítem ya cargado, también en U$ o en $. No toca el stock.
 </Paso>
 
 <Paso n={3} titulo="Quitá lo que no va">
 El botón de quitar elimina el ítem. Si era un **repuesto**, **repone** el stock.
 </Paso>
 
-El **«Presupuesto total»** del bloque es la suma de todos los ítems y se recalcula solo.
+El **«Presupuesto total»** del bloque es la suma de todos los ítems y se recalcula solo. Debajo ves su equivalente en pesos a la cotización de hoy (≈ $), que cambia con el dólar.
 
 ## Rentabilidad del ticket
 

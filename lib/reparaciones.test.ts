@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rentabilidadTicket } from "./reparaciones";
+import { precioUsdDesde, rentabilidadTicket, usdAArs } from "./reparaciones";
 import type { TicketServicio } from "./types";
 
 const actual = (id: string) => ({ pantalla: 50, bateria: 20 } as Record<string, number>)[id];
@@ -40,5 +40,22 @@ describe("rentabilidadTicket", () => {
   });
   it("sin ítems no hay margen", () => {
     expect(rentabilidadTicket([]).margenPct).toBeNull();
+  });
+});
+
+describe("precioUsdDesde / usdAArs", () => {
+  it("en U$ guarda lo tipeado", () => {
+    expect(precioUsdDesde(80, "usd", 1465)).toBe(80);
+  });
+  it("en pesos convierte a la cotización con 4 decimales", () => {
+    expect(precioUsdDesde(85000, "ars", 1465)).toBe(58.0205);
+  });
+  it("vuelve a dar los pesos tipeados", () => {
+    expect(usdAArs(precioUsdDesde(85000, "ars", 1465), 1465)).toBe(85000);
+    expect(usdAArs(precioUsdDesde(12345, "ars", 1480), 1480)).toBe(12345);
+  });
+  it("rechaza montos o cotizaciones inválidos", () => {
+    expect(precioUsdDesde(-1, "usd", 1465)).toBeNaN();
+    expect(precioUsdDesde(1000, "ars", 0)).toBeNaN();
   });
 });

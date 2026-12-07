@@ -690,7 +690,9 @@ export function InventarioClient({
           // de un producto de esa categoría (plan 030).
           tab === "otros" && otrosCat !== "resto"
             ? `/compras?accion=nueva-compra&categoria=${otrosCat}`
-            : "/compras?accion=nueva-compra"
+            : tab === "celulares" || tab === "notebooks"
+              ? `/compras?accion=nueva-compra&tipo=${tab === "celulares" ? "celular" : "notebook"}`
+              : "/compras?accion=nueva-compra"
         }
         icon={Plus}
         variant="tonal"
@@ -4401,6 +4403,10 @@ const bateriaUnidad = (u: Pick<DraftUnidad, "bateria" | "condicion">, pide: bool
     ? Math.max(0, Math.min(100, Math.round(Number(u.bateria) || 0)))
     : undefined;
 
+/** Valores del selector de categoría de `IngresoDialog` para las categorías
+ * fijas (no son ids de `categorias_inventario` de Otros). */
+const TIPO_FIJO = { celular: "tipo:celular", notebook: "tipo:notebook" } as const;
+
 export function IngresoDialog({
   open,
   onClose,
@@ -4412,6 +4418,7 @@ export function IngresoDialog({
   onNuevo,
   modoCompra = false,
   categoriaInicial,
+  onTipoFijo,
 }: {
   open: boolean;
   onClose: () => void;
@@ -4445,6 +4452,10 @@ export function IngresoDialog({
    * `onSubmit` solo agrega el ítem (no guarda) y el dialog se cierra, sin el
    * paso de «Confirmar ingreso al stock». */
   modoCompra?: boolean;
+  /** Compras: suma Celulares/Notebooks (con el nombre de la tienda) al
+   * selector de categoría; elegirlas abre su propio formulario. Sin esto el
+   * usuario no las encuentra ahí (reporte 03/12: «no aparece Macbooks»). */
+  onTipoFijo?: (tipo: "celular" | "notebook") => void;
 }) {
   const [modo, setModo] = useState<"nuevo" | "existente">(
     existentes.length ? "existente" : "nuevo",
@@ -4453,7 +4464,8 @@ export function IngresoDialog({
   const [nombre, setNombre] = useState("");
   // Otros (plan 030): categorías activas de la tienda; la elegida define si
   // arranca por unidad con serie y si pide batería.
-  const categoriasActivas = categoriasOtros(useCategorias(), true);
+  const todasCategorias = useCategorias();
+  const categoriasActivas = categoriasOtros(todasCategorias, true);
   const catInicial =
     categoriasActivas.find((c) => c.id === categoriaInicial) ?? categoriasActivas[0];
   const [cat, setCat] = useState<string>(catInicial?.id ?? "");
@@ -4687,11 +4699,22 @@ export function IngresoDialog({
                   <Select
                     value={cat}
                     onChange={(e) => {
-                      setCat(e.target.value);
-                      const c = categoriasActivas.find((x) => x.id === e.target.value);
+                      const v = e.target.value;
+                      if (onTipoFijo && (v === TIPO_FIJO.celular || v === TIPO_FIJO.notebook)) {
+                        onTipoFijo(v === TIPO_FIJO.celular ? "celular" : "notebook");
+                        return;
+                      }
+                      setCat(v);
+                      const c = categoriasActivas.find((x) => x.id === v);
                       if (c) setSerializadoNuevo(c.vendePor === "unidad");
                     }}
                   >
+                    {onTipoFijo &&
+                      (["celular", "notebook"] as const).map((t) => (
+                        <option key={t} value={TIPO_FIJO[t]}>
+                          {nombreTipo(todasCategorias, t)}
+                        </option>
+                      ))}
                     {categoriasActivas.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nombre}

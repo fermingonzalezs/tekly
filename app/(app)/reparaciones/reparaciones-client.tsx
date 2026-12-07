@@ -3,7 +3,9 @@
 import { InputFecha } from "@/components/ui/input-fecha";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { rentabilidadTicket } from "@/lib/reparaciones";
+import { rentabilidadTicket, precioUsdDesde, usdAArs, type MonedaPrecio } from "@/lib/reparaciones";
+import { CampoPrecioMoneda, EquivalenteArs } from "@/components/reparaciones/precio-moneda";
+import { MenuAcciones } from "@/components/ui/menu-acciones";
 import {
   Plus,
   Wrench,
@@ -42,8 +44,8 @@ import {
   ReciboFirmas,
 } from "@/components/recibos/recibo";
 import { TICKET_FLOW, nextTicketStatus, ticketStatus, dotClass, medioPago as medioPagoCfg, MEDIOS_CAJA } from "@/lib/status";
-import { fmtUsd, fmtArs, fmtNum } from "@/lib/format";
-import { calcularRestante, saldarUltimoPago, montoConRecargo } from "@/lib/ventas";
+import { fmtUsd, fmtArs, fmtNum, fmtDateSlash } from "@/lib/format";
+import { calcularRestante, saldarUltimoPago, montoConRecargo, montoPagoLabel } from "@/lib/ventas";
 import { useDolar } from "@/lib/dolar";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import type {
@@ -65,7 +67,7 @@ import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { filterPill, thDivider } from "@/lib/ui-styles";
-import { DATE_PRESETS, presetRange, type DatePreset } from "@/lib/date-presets";
+import { DATE_PRESETS, hoyISO, presetRange, type DatePreset } from "@/lib/date-presets";
 import {
   addTicketItemAction,
   createTicketAction,
@@ -103,7 +105,7 @@ function lineaSinGarantia(s: TicketServicio) {
 /** Ticket de egreso, hoja 1: equipo + servicios + forma de pago + firmas --
  * la firma queda arriba, en la primera hoja impresa. La hoja 2 (checklist)
  * la pasa el `ReciboImprimir` vía `paginas` -- por eso lleva `sinFirmas`. */
-function egresoHoja1(ticket: Ticket, negocio: Negocio, dolarVenta: number) {
+function egresoHoja1(ticket: Ticket, negocio: Negocio) {
   return (
     <>
       <div className="mt-10 print:break-inside-avoid-page">
@@ -151,7 +153,8 @@ function egresoHoja1(ticket: Ticket, negocio: Negocio, dolarVenta: number) {
           lineas={ticket.pagos.map((p) => ({
             detalle: medioPagoCfg[p.medio].label,
             montoUsd: p.montoUsd,
-            montoLabel: p.caja === "ars" ? fmtArs(p.montoUsd * dolarVenta) : fmtUsd(p.montoUsd),
+            // Lo que se cobró (snapshot en pesos), nunca el dólar de hoy.
+            montoLabel: montoPagoLabel(p),
           }))}
           total={ticket.pagos.reduce((a, p) => a + p.montoUsd, 0)}
         />
@@ -231,6 +234,8 @@ export function ReparacionesClient({
   const [recibo, setRecibo] = useState<{
     ticket: Ticket;
     tipo: "ingreso" | "presupuesto" | "egreso";
+    /** Presupuesto «en pesos»: cotización con la que se imprime. */
+    cotizacionArs?: number;
   } | null>(null);
   const [checklistEgresoTicket, setChecklistEgresoTicket] = useState<Ticket | null>(null);
   const [entregando, setEntregando] = useState<Ticket | null>(null);
@@ -240,6 +245,7 @@ export function ReparacionesClient({
     ticketId: number;
     index: number;
     valor: string;
+    moneda: MonedaPrecio;
   } | null>(null);
 
   useEffect(() => {
@@ -389,7 +395,12 @@ export function ReparacionesClient({
 
   function guardarPrecio() {
     if (!editandoPrecio) return;
-    const valor = Number(editandoPrecio.valor);
+    // Se tipea en U$ o en $; se guarda siempre en U$ (cotización de ahora).
+    const valor = precioUsdDesde(
+      Number(editandoPrecio.valor),
+      editandoPrecio.moneda,
+      dolarVenta,
+    );
     if (!Number.isFinite(valor) || valor < 0) return;
     const { ticketId, index } = editandoPrecio;
     setEditandoPrecio(null);
@@ -912,8 +923,9 @@ export function ReparacionesClient({
                       <span className="text-sm font-semibold uppercase tracking-wide text-neutral-900">
                         Presupuesto total
                       </span>
-                      <span className="text-sm font-semibold tabular-nums">
+                      <span className="text-right text-sm font-semibold tabular-nums">
                         {fmtUsd(open.presupuestoUsd)}
+                        <EquivalenteArs usd={open.presupuestoUsd} />
                       </span>
                     </div>
                   </Card>
@@ -956,6 +968,21 @@ export function ReparacionesClient({
                               {editandoPrecio?.ticketId === open.id &&
                               editandoPrecio.index === i ? (
                                 <div className="flex items-center justify-center gap-1">
+                                  <Select
+                                    aria-label="Moneda del precio"
+                                    value={editandoPrecio.moneda}
+                                    onChange={(e) =>
+                                      setEditandoPrecio((prev) =>
+                                        prev
+                                          ? { ...prev, moneda: e.target.value as MonedaPrecio }
+                                          : prev,
+                                      )
+                                    }
+                                    className="h-7 w-14 px-1 text-center"
+                                  >
+                                    <option value="usd">U$</option>
+                                    <option value="ars">$</option>
+                                  </Select>
                                   <Input
                                     type="number"
                                     min={0}
@@ -993,6 +1020,7 @@ export function ReparacionesClient({
                                       ticketId: open.id,
                                       index: i,
                                       valor: String(s.precioUsd),
+                                      moneda: "usd",
                                     })
                                   }
                                   title="Editar precio"
@@ -1025,6 +1053,7 @@ export function ReparacionesClient({
                           </td>
                           <td className="px-4 py-2.5 text-center tabular-nums">
                             {fmtUsd(open.presupuestoUsd)}
+                            <EquivalenteArs usd={open.presupuestoUsd} />
                           </td>
                         </tr>
                       </tbody>
@@ -1052,12 +1081,25 @@ export function ReparacionesClient({
                 Ticket de ingreso
               </Button>
               {open.servicios.length > 0 && (
-                <Button icon={Receipt}
-                  onClick={() => setRecibo({ ticket: open, tipo: "presupuesto" })}
-                  variant="tonal" size="sm"
-                >
-                  Presupuesto
-                </Button>
+                <MenuAcciones
+                  texto="Presupuesto"
+                  label={`Imprimir el presupuesto del ticket #${open.id}`}
+                  tonoTexto="tonal"
+                  tamanoTexto="sm"
+                  acciones={[
+                    {
+                      label: "En dólares",
+                      icon: Receipt,
+                      onClick: () => setRecibo({ ticket: open, tipo: "presupuesto" }),
+                    },
+                    {
+                      label: "En pesos",
+                      icon: Receipt,
+                      onClick: () =>
+                        setRecibo({ ticket: open, tipo: "presupuesto", cotizacionArs: dolarVenta }),
+                    },
+                  ]}
+                />
               )}
               {["listo", "entregado"].includes(open.estado) && (
                 <Button icon={FileCheck2}
@@ -1143,7 +1185,7 @@ export function ReparacionesClient({
                   titulo: "Ticket de egreso",
                   compacto: true,
                   sello: "egreso" as const,
-                  children: egresoHoja1(recibo.ticket, negocio, dolarVenta),
+                  children: egresoHoja1(recibo.ticket, negocio),
                 },
                 {
                   titulo: "Checklist de egreso",
@@ -1253,25 +1295,35 @@ export function ReparacionesClient({
               );
               const repuestos = recibo.ticket.servicios.filter((s) => s.origen === "repuesto");
               const libres = recibo.ticket.servicios.filter((s) => s.origen === "libre");
+              // «En pesos»: los montos se guardan en U$ y se imprimen a la
+              // cotización del momento, que queda escrita en el documento.
+              const cot = recibo.cotizacionArs;
+              const fmtMonto = cot ? (usd: number) => fmtArs(usdAArs(usd, cot)) : fmtUsd;
               return (
                 <>
                   {servicios.length > 0 && (
-                    <ReciboLineas titulo="Servicios" lineas={servicios.map(lineaDeItem)} />
+                    <ReciboLineas titulo="Servicios" lineas={servicios.map(lineaDeItem)} fmtMonto={fmtMonto} />
                   )}
                   {repuestos.length > 0 && (
-                    <ReciboLineas titulo="Repuestos" lineas={repuestos.map(lineaSinGarantia)} />
+                    <ReciboLineas titulo="Repuestos" lineas={repuestos.map(lineaSinGarantia)} fmtMonto={fmtMonto} />
                   )}
                   {libres.length > 0 && (
-                    <ReciboLineas titulo="Ítems extra" lineas={libres.map(lineaSinGarantia)} />
+                    <ReciboLineas titulo="Ítems extra" lineas={libres.map(lineaSinGarantia)} fmtMonto={fmtMonto} />
                   )}
                   <div className="mt-2 flex items-center justify-between rounded-lg bg-accent/20 px-3 py-2">
                     <span className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
                       Total
                     </span>
                     <span className="font-grotesk text-lg font-semibold tabular-nums">
-                      {fmtUsd(recibo.ticket.presupuestoUsd)}
+                      {fmtMonto(recibo.ticket.presupuestoUsd)}
                     </span>
                   </div>
+                  {cot && (
+                    <p className="mt-1.5 text-right text-[11px] text-neutral-500">
+                      Precios en pesos a la cotización del dólar de {fmtArs(cot)} del{" "}
+                      {fmtDateSlash(hoyISO())}.
+                    </p>
+                  )}
                 </>
               );
             })()}
@@ -1285,7 +1337,7 @@ export function ReparacionesClient({
           /* Sin checklist de egreso: una sola hoja con todo. Con checklist,
            * `paginas` arriba se queda con todo y estos children se ignoran. */
           <>
-            {egresoHoja1(recibo.ticket, negocio, dolarVenta)}
+            {egresoHoja1(recibo.ticket, negocio)}
             {!recibo.ticket.checklistEgreso && (
               <>
                 <ReciboNota
@@ -1425,8 +1477,12 @@ function AgregarItemDialog({
   const [repuestoId, setRepuestoId] = useState("");
   const [cantidad, setCantidad] = useState(1);
   const [nombre, setNombre] = useState("");
-  const [precioUsd, setPrecioUsd] = useState("");
+  const [monto, setMonto] = useState("");
+  const [moneda, setMoneda] = useState<MonedaPrecio>("usd");
   const [pending, startTransition] = useTransition();
+  const dolarVenta = useDolar().venta;
+  // Siempre se guarda en U$; si se tipeó en pesos, a la cotización de ahora.
+  const precioUsd = precioUsdDesde(Number(monto), moneda, dolarVenta);
 
   const activos = useMemo(() => servicios.filter((s) => s.activo), [servicios]);
   const servicioSel = activos.find((s) => s.id === servicioId);
@@ -1438,15 +1494,15 @@ function AgregarItemDialog({
     setRepuestoId("");
     setCantidad(1);
     setNombre("");
-    setPrecioUsd("");
+    setMonto("");
   }
 
   const puedeGuardar =
     origen === "servicio"
       ? !!servicioSel
       : origen === "repuesto"
-        ? !!repuestoSel && cantidad > 0 && cantidad <= repuestoSel.stock && Number(precioUsd) > 0
-        : nombre.trim().length > 0 && Number(precioUsd) > 0;
+        ? !!repuestoSel && cantidad > 0 && cantidad <= repuestoSel.stock && precioUsd > 0
+        : nombre.trim().length > 0 && precioUsd > 0;
 
   function submit() {
     if (!puedeGuardar) return;
@@ -1464,10 +1520,10 @@ function AgregarItemDialog({
               origen: "repuesto",
               repuestoId: repuestoSel!.id,
               nombre: repuestoSel!.nombre,
-              precioUsd: Number(precioUsd),
+              precioUsd,
               cantidad,
             }
-          : { origen: "libre", nombre: nombre.trim(), precioUsd: Number(precioUsd) };
+          : { origen: "libre", nombre: nombre.trim(), precioUsd };
     startTransition(() => {
       onAdd(item);
       reset();
@@ -1542,15 +1598,15 @@ function AgregarItemDialog({
                 onChange={(e) => setCantidad(Number(e.target.value) || 1)}
               />
             </Field>
-            <Field label="Precio a cobrar (USD)" className="sm:col-span-2">
-              <Input
-                type="number"
-                min={0}
-                value={precioUsd}
-                onChange={(e) => setPrecioUsd(e.target.value)}
-                placeholder="0"
-              />
-            </Field>
+            <CampoPrecioMoneda
+              label="Precio a cobrar"
+              className="sm:col-span-2"
+              monto={monto}
+              moneda={moneda}
+              onMonto={setMonto}
+              onMoneda={setMoneda}
+              cotizacion={dolarVenta}
+            />
             {repuestoSel && cantidad > repuestoSel.stock && (
               <p className="text-xs text-red-500 sm:col-span-3">
                 No hay stock suficiente (quedan {repuestoSel.stock}).
@@ -1560,18 +1616,18 @@ function AgregarItemDialog({
         )}
         {origen === "libre" && (
           <>
-            <Field label="Nombre" className="sm:col-span-2">
+            <Field label="Nombre" className="sm:col-span-3">
               <Input value={nombre} onChange={(e) => setNombre(e.target.value)} />
             </Field>
-            <Field label="Precio (USD)">
-              <Input
-                type="number"
-                min={0}
-                value={precioUsd}
-                onChange={(e) => setPrecioUsd(e.target.value)}
-                placeholder="0"
-              />
-            </Field>
+            <CampoPrecioMoneda
+              label="Precio"
+              className="sm:col-span-2"
+              monto={monto}
+              moneda={moneda}
+              onMonto={setMonto}
+              onMoneda={setMoneda}
+              cotizacion={dolarVenta}
+            />
           </>
         )}
       </GrillaCampos>

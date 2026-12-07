@@ -4,7 +4,7 @@ resumen: "Ticket de ingreso, Presupuesto y Ticket de egreso: cuándo aparece cad
 seccion: reparaciones
 roles: []
 orden: 7
-actualizado: 2026-10-17
+actualizado: 2026-12-07
 ---
 
 Del detalle de un ticket salen tres documentos, todos con el membrete del negocio, los datos del cliente y las firmas (cliente y empresa). Cada uno se imprime directo desde el navegador (o se guarda como PDF).
@@ -26,6 +26,8 @@ Aparece sólo si el ticket tiene **servicios cargados**. Es para mandarle al cli
 - Los ítems separados en hasta tres tablas: **Servicios**, **Repuestos** e **Ítems extra** (cada una se oculta si no tiene ítems).
 - Total general.
 - «Términos y condiciones» del presupuesto.
+
+El botón **«Presupuesto»** abre un menú: **En dólares** o **En pesos**. En pesos, todos los montos se pasan a la cotización del momento y el documento lo aclara («Precios en pesos a la cotización del dólar de $ … del dd/mm/aaaa»): si lo reimprimís otro día, los pesos pueden cambiar.
 
 ## Ticket de egreso
 

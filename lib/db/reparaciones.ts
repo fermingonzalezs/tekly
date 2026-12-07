@@ -154,7 +154,19 @@ export async function entregarTicket(id: number, data: EntregarTicketInput): Pro
   const concepto = `Entrega ticket #${id} · ${ticketRow.clientes?.nombre ?? "—"}`;
   // Recargo: de la caja elegida (o de la org para cuenta corriente), nunca
   // del cliente; queda como snapshot en los pagos del ticket.
-  const pagos = await conRecargoDeCaja(data.pagos);
+  const pagosConRecargo = await conRecargoDeCaja(data.pagos);
+  // Snapshot de lo cobrado en pesos (`montoArs` = el monto del movimiento de
+  // caja, recargo incluido): el Ticket de egreso lo muestra tal cual, nunca
+  // recalculado con el dólar de hoy -- mismo criterio que Ventas.
+  const pagos = pagosConRecargo.map((p) =>
+    p.medio !== "cuenta_corriente" && p.cajaId && p.caja === "ars"
+      ? {
+          ...p,
+          cotizacion: data.dolarVenta,
+          montoArs: Math.round(montoConRecargo(p.montoUsd, p.recargoPct) * data.dolarVenta),
+        }
+      : p,
+  );
 
   for (const pago of pagos) {
     const montoReal = montoConRecargo(pago.montoUsd, pago.recargoPct);
