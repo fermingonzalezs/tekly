@@ -12,7 +12,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { SeccionTabla } from "@/components/ui/seccion-tabla";
 import { BarraFiltros } from "@/components/ui/barra-filtros";
 import { ticketStatus, turnoStatus, dotClass, type Tone } from "@/lib/status";
-import { fmtUsd } from "@/lib/format";
+import { fmtDayMonth, fmtUsd } from "@/lib/format";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
 import { filterPill, thDivider } from "@/lib/ui-styles";
@@ -320,10 +320,7 @@ type FilaHistorial = {
 };
 
 function filaDe(e: HistorialEntry): FilaHistorial {
-  const fecha = new Date(e.fechaISO).toLocaleDateString("es-AR", {
-    day: "2-digit",
-    month: "short",
-  });
+  const fecha = fmtDayMonth(e.fechaISO);
   if (e.tipo === "venta") {
     return {
       key: `v-${e.id}`,

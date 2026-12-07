@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MEDIOS_CAJA, MEDIOS_VENTA } from "@/lib/status";
 import {
+  bateriaUsado,
+  condicionUsado,
+  detalleItemVenta,
   cobradoNeto,
   errorVuelto,
   montosPorMedio,
@@ -601,5 +604,27 @@ describe("seña y vuelto (reportes Mundo Phone)", () => {
       { medio: "dolares", montoUsd: 1000 },
       { medio: "pesos", montoUsd: -150 },
     ]);
+  });
+});
+
+describe("batería de equipos usados en ventas", () => {
+  it("solo se muestra en usados con batería cargada", () => {
+    expect(bateriaUsado({ bateria: 87, condicion: "A+" })).toBe(87);
+    expect(bateriaUsado({ bateria: 100, condicion: "NUEVO" })).toBeUndefined();
+    expect(bateriaUsado({ bateria: null, condicion: "B" })).toBeUndefined();
+    expect(bateriaUsado(null)).toBeUndefined();
+  });
+
+  it("la condición solo en celulares usados", () => {
+    expect(condicionUsado({ condicion: "a+" })).toBe("A+");
+    expect(condicionUsado({ condicion: "NUEVO" })).toBeUndefined();
+    expect(condicionUsado(null)).toBeUndefined();
+  });
+
+  it("pega condición y batería al nombre del ítem", () => {
+    const detalle = "IPHONE 18 PRO 256GB BLACK";
+    expect(detalleItemVenta({ detalle, condicion: "A", bateria: 84 })).toBe("IPHONE 18 PRO 256GB BLACK A 🔋84%");
+    expect(detalleItemVenta({ detalle, bateria: 84 })).toBe("IPHONE 18 PRO 256GB BLACK 🔋84%");
+    expect(detalleItemVenta({ detalle })).toBe(detalle);
   });
 });

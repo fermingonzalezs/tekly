@@ -3,7 +3,8 @@ import { createServerClient, createServiceRoleClient } from "@/lib/auth/supabase
 import { requireRole } from "@/lib/auth";
 import type { Rol } from "@/lib/auth/types";
 import { normalizarRoles } from "@/lib/roles";
-import type { MedioPagoVenta } from "@/lib/types";
+import type { MedioPagoVenta, PlantillaTurno } from "@/lib/types";
+import { leerPlantillaTurno } from "@/lib/agenda";
 import type { OnboardingPasoId } from "@/lib/onboarding";
 import type { PaletaId } from "@/lib/theme-presets";
 
@@ -103,6 +104,11 @@ export type Negocio = {
   /** Logo de la organización -- URL pública del bucket `logos` de Storage.
    * Se ve en el TopNav y en el membrete de los recibos. null = placeholder. */
   logoUrl: string | null;
+  /** Plantilla de «Copiar texto» de los turnos de la tienda principal
+   * (Configuración → Agenda). null = sin configurar. Las tiendas extra
+   * tienen la suya en `Tienda.textoTurno`. No la toca `updateNegocio`:
+   * se guarda con `updatePlantillaTurno` (`lib/db/tiendas.ts`). */
+  textoTurno?: PlantillaTurno | null;
 };
 
 /** `organizations` sí tiene policy de select para `authenticated` -- lectura
@@ -112,7 +118,7 @@ export async function getNegocio(): Promise<Negocio> {
   const { data, error } = await supabase
     .from("organizations")
     .select(
-      "nombre, direccion, telefono, cuit, horario, objetivo_mes_usd, garantia_texto, garantia_condiciones, garantia_importante, garantia_causales, reparacion_terminos_ingreso, reparacion_terminos_presupuesto, reparacion_terminos_egreso, reparacion_aclaraciones_ingreso, reparacion_aclaraciones_egreso, recargos_medios_pago, onboarding_pasos, color_tema, logo_url",
+      "nombre, direccion, telefono, cuit, horario, objetivo_mes_usd, garantia_texto, garantia_condiciones, garantia_importante, garantia_causales, reparacion_terminos_ingreso, reparacion_terminos_presupuesto, reparacion_terminos_egreso, reparacion_aclaraciones_ingreso, reparacion_aclaraciones_egreso, recargos_medios_pago, onboarding_pasos, color_tema, logo_url, texto_turno",
     )
     .single();
   if (error) throw error;
@@ -136,6 +142,7 @@ export async function getNegocio(): Promise<Negocio> {
     onboardingPasos: data.onboarding_pasos ?? {},
     colorTema: data.color_tema,
     logoUrl: data.logo_url ?? null,
+    textoTurno: leerPlantillaTurno(data.texto_turno),
   };
 }
 

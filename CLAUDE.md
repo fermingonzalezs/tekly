@@ -1384,9 +1384,17 @@ Para migrar una sección que sigue en mock, o agregar una completamente nueva:
   `Ellipsis`, tono `--chart-4`) con comentario. El cliente se puede
   escribir **«solo el nombre»** (input de texto plano → `tipo: "libre"`),
   además de buscarlo con el picker. **«Copiar texto»** en el menú «Acciones» del detalle del turno y en cada tarjeta de «Próximos» (esquina superior izquierda) (`textoParaCliente`, `components/agenda/turno-detalle.tsx`):
-  `textoTurno` (`lib/agenda.ts`, con test) arma Nombre / Motivo / Equipos /
-  Día / Horario + Página (tienda del turno o el negocio) y Dirección del
-  local, para mandar por WhatsApp. `Turno.clienteId` es nullable a propósito (`ClientePicker`
+  `textoTurno` (`lib/agenda.ts`, con test) arma el texto para mandar por
+  WhatsApp según la **plantilla de la tienda del turno** (04/12,
+  `20261204100000_texto_turno_por_tienda.sql`): texto de arriba, los datos
+  tildados (Nombre / Motivo / Equipo(s), línea en blanco, Día / Horario) y
+  texto de abajo (`PlantillaTurno`, jsonb `texto_turno` en `organizations`
+  para la principal y en `tiendas` para las extra; `leerPlantillaTurno` no
+  confía en la forma guardada). Se edita en **Configuración → Agenda**
+  (`components/configuracion/texto-turno.tsx`, con vista previa, solo admin,
+  `updatePlantillaTurno` en `lib/db/tiendas.ts`). Sin plantilla (`null`) van
+  todos los datos y abajo Página + Dirección del local
+  (`plantillaTurnoInicial`, con lo que arranca el editor). `Turno.clienteId` es nullable a propósito (`ClientePicker`
   con `allowLibre`): turnos de gente aún no registrada. **Pedidos**
   (encargos): tabla `pedidos` (`cliente`/`cliente_id`, `descripcion`,
   `items` jsonb, `sena_usd`, `fecha_entrega`, `estado`
@@ -2374,6 +2382,14 @@ nombre de actor** -- eso fue un bug real que quedó de la época mock.
 - No usar los indicadores nativos (flechas de incremento/decremento) de los
   `<input type="number">` — quedan feos en montos, batería, cantidades, etc.
   Ya están ocultos globalmente en `app/globals.css`; no reintroducirlos.
+- **Fechas y horas siempre en hora argentina** (04/12): los `timestamptz`
+  llegan en UTC y el server corre en UTC. Nunca `getHours()`/`getDate()`
+  sobre un timestamp, ni `ts.slice(0, 10)` / `toISOString().slice(0, 10)`
+  para sacar «el día», ni `toLocaleString`/`toLocaleDateString` sin
+  `timeZone`: usar `fmtTime`/`fmtDayMonth`/`fmtMonthYear`/`fmtFechaHora`/
+  `fechaISOAR`/`partesAR` (`lib/format.ts`, con test) o `hoyISO()`.
+  `instrumentation.ts` fija `process.env.TZ` del server en Argentina para la
+  aritmética con `Date` local (dashboard, analíticas); vitest corre igual.
 - No usar `<input type="date">` a mano: muestra el formato del idioma del
   navegador (MM/DD/AAAA en inglés). Las fechas van siempre en **DD/MM/AAAA**
   con `InputFecha` (`components/ui/input-fecha.tsx`, valor en ISO).

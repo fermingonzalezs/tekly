@@ -3,7 +3,7 @@
 // una fecha local). Portado de `agendaUtils.js` de sistema-update.
 import { sumarDias } from "@/lib/date-presets";
 import { turnoTipo } from "@/lib/status";
-import type { Pedido, Turno, TurnoTipo } from "@/lib/types";
+import type { CampoTextoTurno, Pedido, PlantillaTurno, Turno, TurnoTipo } from "@/lib/types";
 
 export type VistaAgenda = "semana" | "mes";
 export const VISTAS_AGENDA: VistaAgenda[] = ["semana", "mes"];
@@ -147,24 +147,98 @@ export function fechaLarga(fecha: string): string {
   return `${DIAS_LARGOS[diaDeSemana(fecha)]} ${Number(fecha.slice(8, 10))} de ${mes}`;
 }
 
-/** Texto del turno para copiar y mandarle al cliente (WhatsApp). `equipos`
- * lo arma quien llama (celulares/ítems del turno o el equipo del ticket);
- * vacío = no va la línea. `tienda` = la página del turno (o el nombre del
- * negocio) y `direccion` la del local; vacías no se escriben. */
+// ── Texto del turno para el cliente (WhatsApp) ─────────────────
+
+export const CAMPOS_TEXTO_TURNO: { id: CampoTextoTurno; label: string }[] = [
+  { id: "nombre", label: "Nombre" },
+  { id: "motivo", label: "Motivo" },
+  { id: "equipos", label: "Equipos" },
+  { id: "dia", label: "Día" },
+  { id: "horario", label: "Horario" },
+];
+
+/** Tope de cada texto libre (arriba / abajo) de la plantilla. */
+export const TEXTO_TURNO_MAX = 1000;
+
+const TODOS_LOS_CAMPOS: Record<CampoTextoTurno, boolean> = {
+  nombre: true,
+  motivo: true,
+  equipos: true,
+  dia: true,
+  horario: true,
+};
+
+/** Lee la plantilla guardada (jsonb) sin confiar en su forma: lo que falta
+ * o no es del tipo esperado cae al default (campo incluido / texto vacío).
+ * `null` = la tienda nunca la configuró. */
+export function leerPlantillaTurno(raw: unknown): PlantillaTurno | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const c = (r.campos && typeof r.campos === "object" ? r.campos : {}) as Record<string, unknown>;
+  const campos = { ...TODOS_LOS_CAMPOS };
+  for (const { id } of CAMPOS_TEXTO_TURNO) if (typeof c[id] === "boolean") campos[id] = c[id] as boolean;
+  return {
+    encabezado: typeof r.encabezado === "string" ? r.encabezado : "",
+    pie: typeof r.pie === "string" ? r.pie : "",
+    campos,
+  };
+}
+
+/** Error de validación de una plantilla, o `null` si se puede guardar. */
+export function errorPlantillaTurno(p: PlantillaTurno): string | null {
+  if (p.encabezado.length > TEXTO_TURNO_MAX || p.pie.length > TEXTO_TURNO_MAX) {
+    return `Cada texto puede tener hasta ${TEXTO_TURNO_MAX} caracteres.`;
+  }
+  const algo = p.encabezado.trim() || p.pie.trim() || Object.values(p.campos).some(Boolean);
+  return algo ? null : "El texto quedaría vacío: escribí algo o elegí al menos un dato del turno.";
+}
+
+/** Pie de una tienda que no configuró su plantilla: página + dirección. */
+export function pieTurnoPorDefecto(tienda: string, direccion: string): string {
+  return [
+    tienda.trim() && `Página: ${tienda.trim()}`,
+    direccion.trim() && `Dirección: ${direccion.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+/** Plantilla con la que arranca el editor de una tienda sin configurar: la
+ * misma que se usa hoy, para que nada cambie hasta que la toquen. */
+export function plantillaTurnoInicial(tienda: string, direccion: string): PlantillaTurno {
+  return { encabezado: "", pie: pieTurnoPorDefecto(tienda, direccion), campos: { ...TODOS_LOS_CAMPOS } };
+}
+
+/** Texto del turno para copiar y mandarle al cliente (WhatsApp), según la
+ * plantilla de la tienda del turno: texto de arriba, los datos elegidos
+ * (Nombre / Motivo / Equipo(s), línea en blanco, Día / Horario) y texto de
+ * abajo, separados por una línea en blanco. `equipos` lo arma quien llama
+ * (celulares/ítems del turno o el equipo del ticket); vacío = no va la
+ * línea. Sin plantilla (`null`) van todos los datos y, abajo, la página
+ * (`tienda`) y la dirección del local. */
 export function textoTurno(
   turno: Pick<Turno, "cliente" | "tipo" | "fecha" | "hora">,
-  extra: { equipos: string[]; tienda: string; direccion: string },
+  extra: { equipos: string[]; tienda: string; direccion: string; plantilla?: PlantillaTurno | null },
 ): string {
-  const lineas = [`Nombre: ${turno.cliente}`, `Motivo: ${turnoTipo[turno.tipo].label}`];
+  const p = extra.plantilla ?? plantillaTurnoInicial(extra.tienda, extra.direccion);
   const equipos = extra.equipos.map((e) => e.trim()).filter(Boolean);
-  if (equipos.length) lineas.push(`Equipos: ${equipos.join(", ")}`);
-  lineas.push(`Día: ${fechaLarga(turno.fecha)}`, `Horario: ${turno.hora} hs`);
-  const pie = [
-    extra.tienda.trim() && `Página: ${extra.tienda.trim()}`,
-    extra.direccion.trim() && `Dirección: ${extra.direccion.trim()}`,
+  const quien = [
+    p.campos.nombre && `Nombre: ${turno.cliente}`,
+    p.campos.motivo && `Motivo: ${turnoTipo[turno.tipo].label}`,
+    p.campos.equipos && equipos.length > 0 &&
+      `${equipos.length === 1 ? "Equipo" : "Equipos"}: ${equipos.join(", ")}`,
+  ];
+  const cuando = [
+    p.campos.dia && `Día: ${fechaLarga(turno.fecha)}`,
+    p.campos.horario && `Horario: ${turno.hora} hs`,
+  ];
+  const bloques = [
+    p.encabezado.trim(),
+    quien.filter(Boolean).join("\n"),
+    cuando.filter(Boolean).join("\n"),
+    p.pie.trim(),
   ].filter(Boolean);
-  if (pie.length) lineas.push("", ...pie);
-  return lineas.join("\n");
+  return bloques.join("\n\n");
 }
 
 // ── Filtros (la URL manda) ──────────────────────────────────────

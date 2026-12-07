@@ -46,16 +46,17 @@ import type { SessionUser, Rol } from "@/lib/auth/types";
 import { ROL_ETIQUETA, mismosRoles, normalizarRoles, tieneRol } from "@/lib/roles";
 import type { Miembro, Negocio } from "@/lib/db/configuracion";
 import { accionesMiembro, estadoMiembro, type EstadoMiembro } from "@/lib/miembros";
-import type { Variante } from "@/lib/types";
+import type { Tienda, Variante } from "@/lib/types";
+import { TextoTurnoConfig } from "@/components/configuracion/texto-turno";
 
-type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "importar";
+type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "agenda" | "importar";
 
 const ROLES: Rol[] = ["admin", "vendedor", "tecnico"];
 
 /** Tabs válidos para `?tab=`. `negocio` y `cuenta` eran dos pestañas antes de
  * unificarse en `cuenta-negocio`; se siguen aceptando por los links viejos
  * (mails, ayuda, bookmarks). Un valor desconocido cae al default. */
-const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "categorias", "preferencias", "recibos", "importar"];
+const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "categorias", "preferencias", "recibos", "agenda", "importar"];
 const TABS_VIEJAS: Record<string, Tab> = { negocio: "cuenta-negocio", cuenta: "cuenta-negocio" };
 
 function tabDeParam(valor: string | null): Tab | null {
@@ -70,6 +71,7 @@ export function ConfiguracionClient({
   negocio,
   iaRestantes,
   variantes,
+  tiendas = [],
 }: {
   user: SessionUser;
   miembros: Miembro[];
@@ -78,6 +80,8 @@ export function ConfiguracionClient({
   iaRestantes: Record<EntidadImportacion, number>;
   /** Variantes activas de celulares (Importar datos las exige por fila). */
   variantes: Variante[];
+  /** Tiendas extra activas (Configuración → Agenda, texto del turno por tienda). */
+  tiendas?: Tienda[];
 }) {
   const esAdmin = tieneRol(user, "admin");
   const searchParams = useSearchParams();
@@ -109,6 +113,7 @@ export function ConfiguracionClient({
             { value: "categorias", label: "Categorías" },
             { value: "preferencias", label: "Preferencias" },
             { value: "recibos", label: "Recibos" },
+            { value: "agenda", label: "Agenda" },
             { value: "importar", label: "Importar datos" },
           ]}
         />
@@ -206,6 +211,8 @@ export function ConfiguracionClient({
         {tab === "preferencias" && negocio && <PreferenciasForm negocio={negocio} />}
 
         {tab === "recibos" && negocio && <RecibosForm negocio={negocio} />}
+
+        {tab === "agenda" && negocio && <TextoTurnoConfig negocio={negocio} tiendas={tiendas} />}
 
         {tab === "importar" && (
           <ImportarDatos iaRestantes={iaRestantes} variantes={variantes} />

@@ -4,7 +4,7 @@ import { movimientoStockOtro } from "@/lib/otros";
 import { createServerClient } from "@/lib/auth/supabase";
 import { requireUser, requireRole } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth/types";
-import { fmtDayMonth, fmtTime } from "@/lib/format";
+import { fechaISOAR, fmtDayMonth, fmtTime } from "@/lib/format";
 import { diffCelular, diffRepuesto, diffOtro } from "@/lib/inventario-diff";
 import { camposDesdeVariante } from "@/lib/variantes";
 import { varianteParaUnidad, variantesParaUnidades } from "@/lib/db/variantes";
@@ -908,7 +908,7 @@ export async function listMovimientosStockBulk(): Promise<MovimientoStockBulk[]>
     itemTipo: m.item_type as ItemType,
     itemId: m.item_id,
     tipo: m.tipo as MovimientoTipo,
-    fechaISO: m.fecha.slice(0, 10),
+    fechaISO: fechaISOAR(m.fecha),
     detalle: m.detalle,
   }));
 }
@@ -941,7 +941,7 @@ function toRecuento(row: RecuentoRow): Recuento {
     tipo: row.tipo,
     fecha: fmtDayMonth(row.fecha),
     hora: fmtTime(row.fecha),
-    fechaISO: row.fecha.slice(0, 10),
+    fechaISO: fechaISOAR(row.fecha),
     responsable: row.responsable_nombre,
     estado: row.estado,
     revisadoPor: row.revisado_por_nombre ?? undefined,
@@ -1179,7 +1179,7 @@ export async function listMovimientosStock(filtro: {
   return data.map((m) => ({
     fecha: fmtDayMonth(m.fecha),
     hora: fmtTime(m.fecha),
-    fechaISO: m.fecha.slice(0, 10),
+    fechaISO: fechaISOAR(m.fecha),
     detalle: m.detalle,
     usuario: m.usuario_nombre,
     tipo: m.tipo as MovimientoTipo,

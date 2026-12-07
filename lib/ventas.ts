@@ -754,3 +754,30 @@ export function descuentoSinDiferencia(v: Pick<Venta, "ajusteUsd" | "diferenciaU
   if (ajuste < 0) return ajuste;
   return Math.max(0, Math.round((ajuste - (v.diferenciaUsd ?? 0)) * 100) / 100);
 }
+
+/** % de batería a mostrar de una unidad vendida: solo si es usada (un
+ * equipo NUEVO no la lleva) y la tiene cargada. */
+export function bateriaUsado(
+  u: { bateria: number | null; condicion: string | null } | null | undefined,
+): number | undefined {
+  if (!u || u.bateria == null) return undefined;
+  if ((u.condicion ?? "").trim().toUpperCase() === "NUEVO") return undefined;
+  return u.bateria;
+}
+
+/** Condición (A+, A, B…) a mostrar de un celular vendido: solo si es usado. */
+export function condicionUsado(
+  u: { condicion: string | null } | null | undefined,
+): string | undefined {
+  const c = (u?.condicion ?? "").trim().toUpperCase();
+  return c && c !== "NUEVO" ? c : undefined;
+}
+
+/** Nombre de un ítem vendido con la condición y la batería pegadas si es un
+ * equipo usado: «IPHONE 15 128GB AZUL A 🔋88%». Lo usan la tabla de Ventas,
+ * «Ítems vendidos», el detalle y los recibos (venta y garantía). */
+export function detalleItemVenta(i: { detalle: string; condicion?: string; bateria?: number }): string {
+  return [i.detalle, i.condicion, i.bateria != null ? `🔋${i.bateria}%` : undefined]
+    .filter(Boolean)
+    .join(" ");
+}

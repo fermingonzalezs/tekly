@@ -62,6 +62,7 @@ import {
   descuentoSinDiferencia,
   preciosConDiferencia,
   costoUnitarioItem,
+  detalleItemVenta,
   categoriaDe,
   motivoNoConfirmable,
   VENDEDOR_LIBRE_MAX,
@@ -637,7 +638,7 @@ export function VentasClient({
       <>
         <ReciboGarantiaItems
           items={itemsVenta.map((i) => ({
-            detalle: i.detalle,
+            detalle: detalleItemVenta(i),
             serial:
               i.serial ??
               (i.celularId
@@ -684,7 +685,7 @@ export function VentasClient({
                   titulo="Detalle"
                   forzarTabla
                   lineas={recibo.venta.items.map((i) => ({
-                    detalle: i.detalle,
+                    detalle: detalleItemVenta(i),
                     cantidad: i.cantidad,
                     // Precio de lista: el descuento va como ajuste aparte.
                     montoUsd: i.cantidad * (i.precioListaUsd ?? i.precioUsd),
@@ -1564,7 +1565,7 @@ function ItemsVendidosTabla({
             </div>
             <div className="mt-1 flex items-start justify-between gap-2">
               <p className="min-w-0 truncate text-sm font-medium text-neutral-900">
-                {i.detalle}
+                {detalleItemVenta(i)}
               </p>
               <span className="flex shrink-0 items-center gap-1.5">
                 {i.regalo && <ChipRegalo />}
@@ -1625,7 +1626,7 @@ function ItemsVendidosTabla({
                 <td className="max-w-[160px] truncate px-5 py-2 text-center">{v.cliente}</td>
                 <td className="max-w-[260px] px-5 py-2 text-center">
                   <span className="flex items-center justify-center gap-2">
-                    <span className="truncate">{i.detalle}</span>
+                    <span className="truncate">{detalleItemVenta(i)}</span>
                     {i.regalo && <ChipRegalo />}
                   </span>
                 </td>
@@ -1715,7 +1716,7 @@ function ItemsConSerie({ items }: { items: VentaItem[] }) {
         const serie = i.serial ?? i.otroSerial;
         return (
           <span key={k} className="block min-w-0">
-            <span className="block truncate">{i.detalle}</span>
+            <span className="block truncate">{detalleItemVenta(i)}</span>
             {serie && (
               <span className="block truncate font-mono text-[11px] text-neutral-500">({serie})</span>
             )}
@@ -1941,7 +1942,9 @@ function VentaDetalle({
             <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 truncate text-sm text-neutral-900">{i.detalle}</span>
+                  <span className="min-w-0 truncate text-sm text-neutral-900">
+                    {detalleItemVenta(i)}
+                  </span>
                   {i.regalo && !venta.regalo && <ChipRegalo />}
                 </span>
                 {i.serial && (
@@ -2017,7 +2020,7 @@ function VentaDetalle({
                 <tr key={idx} className="border-t border-neutral-100 first:border-t-0">
                   <td className="px-4 py-2.5">
                     <span className="flex items-center justify-center gap-2">
-                      <span className="truncate">{i.detalle}</span>
+                      <span className="truncate">{detalleItemVenta(i)}</span>
                       {i.regalo && !venta.regalo && <ChipRegalo />}
                     </span>
                     {i.serial && (

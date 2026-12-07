@@ -1,0 +1,25 @@
+import { describe, expect, it } from "vitest";
+import { fechaISOAR, fmtDayMonth, fmtFechaHora, fmtMonthYear, fmtTime } from "./format";
+
+// Timestamps como los devuelve Supabase (UTC). Argentina = UTC-3.
+describe("fechas en hora argentina", () => {
+  it("la hora sale en Argentina, no en UTC", () => {
+    expect(fmtTime("2026-12-02T21:09:55.99+00:00")).toBe("18:09");
+  });
+
+  it("después de las 21 h sigue siendo el mismo día en Argentina", () => {
+    const ts = "2026-12-03T01:30:00+00:00"; // 02/12 22:30 en Argentina
+    expect(fechaISOAR(ts)).toBe("2026-12-02");
+    expect(fmtDayMonth(ts)).toBe("02 dic");
+    expect(fmtFechaHora(ts)).toBe("02/12/2026 22:30");
+  });
+
+  it("el cambio de mes también", () => {
+    expect(fmtMonthYear("2027-01-01T02:00:00Z")).toBe("dic 2026");
+  });
+
+  it("una fecha sola (columna date) se toma tal cual", () => {
+    expect(fechaISOAR("2026-12-02")).toBe("2026-12-02");
+    expect(fmtDayMonth("2026-12-02")).toBe("02 dic");
+  });
+});

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { listMiembros, getNegocio } from "@/lib/db/configuracion";
 import { listVariantes } from "@/lib/db/variantes";
+import { listTiendas } from "@/lib/db/tiendas";
 import { lecturasIaIlimitadas, lecturasIaUsadas } from "@/lib/db/ia-lecturas";
 import { ENTIDADES_IMPORTACION, lecturasRestantes, type EntidadImportacion } from "@/lib/ia-lecturas";
 import { tieneRol } from "@/lib/roles";
@@ -30,12 +31,13 @@ export default async function ConfiguracionPage() {
     );
   }
 
-  const [miembros, negocio, lecturasIa, iaIlimitadas, variantes] = await Promise.all([
+  const [miembros, negocio, lecturasIa, iaIlimitadas, variantes, tiendas] = await Promise.all([
     listMiembros(),
     getNegocio(),
     lecturasIaUsadas(),
     lecturasIaIlimitadas(),
     listVariantes({ categoria: "todas" }),
+    listTiendas(),
   ]);
 
   return (
@@ -45,6 +47,7 @@ export default async function ConfiguracionPage() {
         miembros={miembros}
         negocio={negocio}
         variantes={variantes}
+        tiendas={tiendas}
         iaRestantes={
           Object.fromEntries(
             ENTIDADES_IMPORTACION.map((e) => [e, lecturasRestantes(lecturasIa[e], iaIlimitadas)]),

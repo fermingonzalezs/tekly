@@ -2,7 +2,7 @@ import "server-only";
 import { listCategorias } from "@/lib/db/categorias";
 import { errorDiferencia, precioMayoristaDe } from "@/lib/precios";
 import { createServerClient } from "@/lib/auth/supabase";
-import { fmtDayMonth } from "@/lib/format";
+import { fechaISOAR, fmtDayMonth } from "@/lib/format";
 import { addMovimiento, deleteCelular, moverStockOtro } from "@/lib/db/inventario";
 import { createMovimientoCC } from "@/lib/db/cuentas-corrientes";
 import { createCompra } from "@/lib/db/compras";
@@ -10,6 +10,8 @@ import { conRecargoDeCaja, monedasDeCajasActivas } from "@/lib/db/cajas";
 import { MEDIOS_CAJA } from "@/lib/status";
 import { bateriaCanje, erroresCanje } from "@/lib/canje";
 import {
+  bateriaUsado,
+  condicionUsado,
   celularCanjeBorrable,
   cobradoNeto,
   errorVuelto,
@@ -73,9 +75,11 @@ type VentaItemRow = {
   categoria: VentaItem["categoria"] | null;
   venta_item_repuestos: VentaItemRepuestoRow[] | null;
   /** IMEI / número de serie de la unidad vendida (solo lectura). */
-  celulares?: { imei: string | null } | null;
-  notebooks?: { numero_serie: string | null } | null;
+  celulares?: UnidadRow | null;
+  notebooks?: (Omit<UnidadRow, "imei"> & { numero_serie: string | null }) | null;
 };
+
+type UnidadRow = { imei: string | null; bateria: number | null; condicion: string | null };
 
 type VentaRow = {
   id: string;
@@ -102,7 +106,7 @@ type VentaRow = {
 };
 
 const VENTA_COLS =
-  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei), notebooks(numero_serie), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, margen_pct, tipo";
+  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, margen_pct, tipo";
 
 function toVentaItem(row: VentaItemRow): VentaItem {
   return {
@@ -117,6 +121,8 @@ function toVentaItem(row: VentaItemRow): VentaItem {
     otroId: row.otro_id ?? undefined,
     otroSerial: row.otro_serial ?? undefined,
     serial: row.celulares?.imei || row.notebooks?.numero_serie || row.otro_serial || undefined,
+    bateria: bateriaUsado(row.celulares ?? row.notebooks),
+    condicion: condicionUsado(row.celulares),
     categoria: row.categoria ?? undefined,
     repuestos: (row.venta_item_repuestos ?? []).map((r) => ({
       repuestoId: r.repuesto_id,
@@ -134,7 +140,7 @@ function toVenta(
   return {
     id: `V-${row.numero}`,
     fecha: fmtDayMonth(row.fecha),
-    fechaISO: row.fecha.slice(0, 10),
+    fechaISO: fechaISOAR(row.fecha),
     clienteId: row.cliente_id ?? "",
     cliente: row.cliente,
     vendedorId: row.vendedor_id ?? "",
@@ -538,13 +544,13 @@ type ItemRow = {
   otro_id: string | null;
   otro_serial: string | null;
   categoria: VentaItem["categoria"] | null;
-  celulares: { imei: string } | null;
-  notebooks: { numero_serie: string | null } | null;
+  celulares: UnidadRow | null;
+  notebooks: (Omit<UnidadRow, "imei"> & { numero_serie: string | null }) | null;
   ventas: { id: string };
 };
 
 const ITEM_COLS =
-  "detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei), notebooks(numero_serie), ventas!inner(id, fecha, numero, total_usd, ajuste_usd, regalo, margen_pct)";
+  "detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), ventas!inner(id, fecha, numero, total_usd, ajuste_usd, regalo, margen_pct)";
 
 /** Una página de ítems vendidos (vista "Ítems vendidos"), con las mismas
  * reglas de filtro/orden que la tabla de ventas. Cada fila trae su `Venta`
@@ -587,6 +593,8 @@ export async function listItemsVendidosPagina(
         otroId: r.otro_id ?? undefined,
         otroSerial: r.otro_serial ?? undefined,
         categoria: r.categoria ?? undefined,
+        bateria: bateriaUsado(r.celulares ?? r.notebooks),
+        condicion: condicionUsado(r.celulares),
       },
       serial: r.celulares?.imei ?? r.notebooks?.numero_serie ?? r.otro_serial ?? undefined,
     });

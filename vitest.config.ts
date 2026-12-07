@@ -7,5 +7,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Mismo huso que el server en producción (ver instrumentation.ts).
+    env: { TZ: "America/Argentina/Buenos_Aires" },
   },
 });

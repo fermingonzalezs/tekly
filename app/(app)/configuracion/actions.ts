@@ -16,6 +16,8 @@ import {
 } from "@/lib/auth";
 import type { AuthResult, Rol } from "@/lib/auth/types";
 import { updateNegocio, uploadLogo, removeLogo, type Negocio } from "@/lib/db/configuracion";
+import { updatePlantillaTurno } from "@/lib/db/tiendas";
+import type { PlantillaTurno } from "@/lib/types";
 import {
   createCategoria,
   deleteCategoria,
@@ -115,6 +117,24 @@ export async function updateNegocioAction(data: Negocio): Promise<void> {
   await requireEscritura();
   await updateNegocio(data);
   revalidatePath("/configuracion");
+}
+
+/** Plantilla de «Copiar texto» de los turnos de una tienda (`null` = la
+ * principal). Devuelve el error en vez de tirarlo: en producción Next
+ * esconde el mensaje de una excepción. */
+export async function updatePlantillaTurnoAction(
+  tiendaId: string | null,
+  plantilla: PlantillaTurno,
+): Promise<{ error?: string }> {
+  await requireRoleEscritura("admin");
+  try {
+    await updatePlantillaTurno(tiendaId, plantilla);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo guardar el texto." };
+  }
+  revalidatePath("/configuracion");
+  revalidatePath("/agenda");
+  return {};
 }
 
 /** Upload del logo (FormData con `file`) -- flujo propio, no va con el

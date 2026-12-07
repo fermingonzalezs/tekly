@@ -1,7 +1,7 @@
 import "server-only";
 import { createServerClient } from "@/lib/auth/supabase";
 import { requireUser } from "@/lib/auth";
-import { fmtDayMonth, fmtMonthYear, fmtTime } from "@/lib/format";
+import { fechaISOAR, fmtDayMonth, fmtMonthYear, fmtTime } from "@/lib/format";
 import { getNegocio } from "@/lib/db/configuracion";
 import type {
   EtiquetaMovimiento,
@@ -156,7 +156,7 @@ function toMovimiento(row: MovimientoRow): MovimientoCaja {
   return {
     id: row.id,
     fecha: fmtDayMonth(row.fecha),
-    fechaISO: row.fecha.slice(0, 10),
+    fechaISO: fechaISOAR(row.fecha),
     hora: fmtTime(row.fecha),
     concepto: row.concepto,
     medioPago: row.medio_pago,

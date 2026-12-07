@@ -612,6 +612,12 @@ export type VentaItem = {
    * «Otros» serializado). Solo lectura: lo arma `lib/db/ventas.ts` al leer;
    * nunca se manda al crear una venta. */
   serial?: string;
+  /** % de batería de la unidad vendida, solo si es usada (celular o
+   * notebook que no es NUEVO). Solo lectura, igual que `serial`. */
+  bateria?: number;
+  /** Condición (A+, A, B…) del celular vendido, solo si es usado. Solo
+   * lectura, igual que `bateria`. */
+  condicion?: string;
   /** Origen elegido en "Nueva venta" (equipo del stock, servicio del
    * catálogo, producto de "Otros" o ítem libre) -- alimenta el mix de
    * categorías del dashboard (`ventasPorRubro` en `lib/dashboard.ts`).
@@ -750,7 +756,24 @@ export type Venta = {
 
 /** Tienda / página extra de la organización (tabla `tiendas`). La tienda
  * principal no es una fila: es el nombre de la organización. */
-export type Tienda = { id: string; nombre: string };
+export type Tienda = {
+  id: string;
+  nombre: string;
+  /** Plantilla de «Copiar texto» de sus turnos (null = la de siempre). */
+  textoTurno?: PlantillaTurno | null;
+};
+
+/** Campos del turno que puede llevar el texto para el cliente. */
+export type CampoTextoTurno = "nombre" | "motivo" | "equipos" | "dia" | "horario";
+
+/** Plantilla del texto «Copiar texto» de un turno, una por tienda
+ * (Configuración → Agenda): texto de arriba, qué campos del turno van y
+ * texto de abajo. Lógica en `lib/agenda.ts` (`textoTurno`). */
+export type PlantillaTurno = {
+  encabezado: string;
+  pie: string;
+  campos: Record<CampoTextoTurno, boolean>;
+};
 
 /** Elección del campo «Tienda» de Nueva venta. `nueva` se crea recién
  * cuando la venta se confirma (mismo criterio diferido que `ClienteSeleccion`). */

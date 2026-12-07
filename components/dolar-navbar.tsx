@@ -1,7 +1,7 @@
 "use client";
 
 import { useDolar } from "@/lib/dolar";
-import { fmtArs } from "@/lib/format";
+import { fmtArs, fmtFechaHora } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function DolarNavbar() {
@@ -10,7 +10,7 @@ export function DolarNavbar() {
     <div
       title={
         d.fuente === "api"
-          ? `dolarapi.com${d.actualizado ? ` · ${new Date(d.actualizado).toLocaleString("es-AR")}` : ""}`
+          ? `dolarapi.com${d.actualizado ? ` · ${fmtFechaHora(d.actualizado)}` : ""}`
           : "Sin conexión con dolarapi.com — valor de referencia"
       }
       className="hidden items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 md:flex"

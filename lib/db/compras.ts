@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@/lib/auth/supabase";
 import { requireUser } from "@/lib/auth";
+import { fechaISOAR, fmtDayMonth } from "@/lib/format";
 import {
   addMovimiento,
   crearOtro,
@@ -83,8 +84,8 @@ function toCompra(row: CompraRow): Compra {
       : undefined;
   return {
     id: `C-${row.numero}`,
-    fecha: new Date(row.fecha).toLocaleDateString("es-AR", { day: "2-digit", month: "short" }),
-    fechaISO: row.fecha.slice(0, 10),
+    fecha: fmtDayMonth(row.fecha),
+    fechaISO: fechaISOAR(row.fecha),
     origen: row.origen,
     proveedor: row.proveedor_nombre ?? undefined,
     clienteId: row.cliente_id ?? undefined,
@@ -596,8 +597,8 @@ export async function listIngresos(): Promise<IngresoStock[]> {
     return {
       id: r.id,
       compraId: r.compra ? `C-${r.compra.numero}` : "—",
-      fecha: new Date(fecha).toLocaleDateString("es-AR", { day: "2-digit", month: "short" }),
-      fechaISO: fecha.slice(0, 10),
+      fecha: fmtDayMonth(fecha),
+      fechaISO: fechaISOAR(fecha),
       tipo: r.tipo,
       detalle: r.detalle,
       cantidad: r.cantidad,

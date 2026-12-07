@@ -1,7 +1,7 @@
 import "server-only";
 import { createServerClient } from "@/lib/auth/supabase";
 import { requireUser } from "@/lib/auth";
-import { fmtDayMonth, fmtTime } from "@/lib/format";
+import { fechaISOAR, fmtDayMonth, fmtTime } from "@/lib/format";
 import type { MovimientoCC } from "@/lib/types";
 
 type MovimientoCCRow = {
@@ -22,7 +22,7 @@ function toMovimiento(row: MovimientoCCRow): MovimientoCC {
     id: row.id,
     clienteId: row.cliente_id,
     fecha: fmtDayMonth(row.fecha),
-    fechaISO: row.fecha.slice(0, 10),
+    fechaISO: fechaISOAR(row.fecha),
     hora: fmtTime(row.fecha),
     concepto: row.concepto,
     tipo: row.tipo,

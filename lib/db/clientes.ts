@@ -294,7 +294,7 @@ export async function clienteHistorial(clienteId: string): Promise<HistorialEntr
     ...(turnos ?? []).map((t): HistorialEntry => ({
       tipo: "turno",
       id: t.id,
-      fechaISO: `${t.fecha}T${t.hora}`,
+      fechaISO: `${t.fecha}T${t.hora}-03:00`, // hora argentina
       detalle: t.tipo,
       estado: t.estado,
     })),

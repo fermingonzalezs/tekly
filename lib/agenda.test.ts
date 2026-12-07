@@ -18,8 +18,12 @@ import {
   turnosSuperpuestos,
   fechaLarga,
   textoTurno,
+  leerPlantillaTurno,
+  errorPlantillaTurno,
+  plantillaTurnoInicial,
+  pieTurnoPorDefecto,
 } from "./agenda";
-import type { Pedido, Turno } from "./types";
+import type { Pedido, PlantillaTurno, Turno } from "./types";
 
 const t = (p: Partial<Turno>): Turno => ({
   id: "x",
@@ -250,17 +254,21 @@ describe("pedidos", () => {
 });
 
 describe("textoTurno", () => {
-  it("arma el texto con equipos, página y dirección", () => {
+  const turno = { cliente: "Ana", tipo: "compra" as const, fecha: "2026-11-26", hora: "16:00" };
+
+  it("sin plantilla: todos los datos y abajo página y dirección", () => {
     expect(
-      textoTurno(
-        { cliente: "Ana", tipo: "compra", fecha: "2026-11-26", hora: "16:00" },
-        { equipos: ["iPhone 13 128GB Azul", "Funda"], tienda: "Heavenstore", direccion: "Calle 7 123" },
-      ),
+      textoTurno(turno, {
+        equipos: ["iPhone 13 128GB Azul", "Funda"],
+        tienda: "Heavenstore",
+        direccion: "Calle 7 123",
+      }),
     ).toBe(
       [
         "Nombre: Ana",
         "Motivo: Compra equipo",
         "Equipos: iPhone 13 128GB Azul, Funda",
+        "",
         "Día: jueves 26 de noviembre",
         "Horario: 16:00 hs",
         "",
@@ -275,12 +283,77 @@ describe("textoTurno", () => {
       { cliente: "Ana", tipo: "otro", fecha: "2026-11-30", hora: "09:30" },
       { equipos: [], tienda: "Mi Local", direccion: " " },
     );
-    expect(txt).not.toContain("Equipos:");
+    expect(txt).not.toContain("Equipo");
     expect(txt).not.toContain("Dirección:");
     expect(txt).toContain("Motivo: Otro");
     expect(txt.endsWith("Página: Mi Local")).toBe(true);
   });
 
+  it("con plantilla: texto de arriba, solo los campos elegidos y texto de abajo", () => {
+    const plantilla: PlantillaTurno = {
+      encabezado: "¡Hola! Te confirmamos el turno:",
+      pie: "🏢 Nuestra oficina se encuentra en Av 44 N862.\n\niPhone La Plata o Mundo Phone",
+      campos: { nombre: true, motivo: false, equipos: true, dia: true, horario: true },
+    };
+    expect(
+      textoTurno(turno, { equipos: ["iPhone 13"], tienda: "X", direccion: "Y", plantilla }),
+    ).toBe(
+      [
+        "¡Hola! Te confirmamos el turno:",
+        "",
+        "Nombre: Ana",
+        "Equipo: iPhone 13",
+        "",
+        "Día: jueves 26 de noviembre",
+        "Horario: 16:00 hs",
+        "",
+        "🏢 Nuestra oficina se encuentra en Av 44 N862.",
+        "",
+        "iPhone La Plata o Mundo Phone",
+      ].join("\n"),
+    );
+  });
+
+  it("los bloques vacíos no dejan líneas en blanco de más", () => {
+    const plantilla: PlantillaTurno = {
+      encabezado: "  ",
+      pie: "",
+      campos: { nombre: false, motivo: false, equipos: false, dia: true, horario: true },
+    };
+    expect(textoTurno(turno, { equipos: [], tienda: "X", direccion: "Y", plantilla })).toBe(
+      "Día: jueves 26 de noviembre\nHorario: 16:00 hs",
+    );
+  });
+});
+
+describe("plantilla del texto del turno", () => {
+  it("lee lo guardado sin confiar en la forma", () => {
+    expect(leerPlantillaTurno(null)).toBeNull();
+    expect(leerPlantillaTurno([])).toBeNull();
+    expect(leerPlantillaTurno({ encabezado: 3, campos: { motivo: false, dia: "no" } })).toEqual({
+      encabezado: "",
+      pie: "",
+      campos: { nombre: true, motivo: false, equipos: true, dia: true, horario: true },
+    });
+  });
+
+  it("valida largo y que no quede vacía", () => {
+    const base = plantillaTurnoInicial("Mi Local", "Calle 1");
+    expect(errorPlantillaTurno(base)).toBeNull();
+    expect(errorPlantillaTurno({ ...base, pie: "x".repeat(1001) })).toMatch(/1000/);
+    expect(
+      errorPlantillaTurno({
+        encabezado: "",
+        pie: " ",
+        campos: { nombre: false, motivo: false, equipos: false, dia: false, horario: false },
+      }),
+    ).toMatch(/vacío/);
+  });
+
+  it("la inicial reproduce el pie de siempre", () => {
+    expect(pieTurnoPorDefecto("Mi Local", "")).toBe("Página: Mi Local");
+    expect(plantillaTurnoInicial("A", "B").pie).toBe("Página: A\nDirección: B");
+  });
   it("fechaLarga", () => {
     expect(fechaLarga("2026-11-30")).toBe("lunes 30 de noviembre");
   });

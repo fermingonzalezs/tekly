@@ -15,7 +15,7 @@ import { MenuAcciones, type AccionMenu } from "@/components/ui/menu-acciones";
 import { celularStatus, dotClass, medioPago, turnoBlockClass, turnoStatus, turnoTipo } from "@/lib/status";
 import { TURNO_ICONO } from "./turno-icono";
 import { TicketResumen } from "./ticket-resumen";
-import type { Caja, Celular, ClienteOpcion, Ticket, Turno, TurnoEstado } from "@/lib/types";
+import type { Caja, Celular, ClienteOpcion, Ticket, Tienda, Turno, TurnoEstado } from "@/lib/types";
 import type { Negocio } from "@/lib/db/configuracion";
 
 /** Texto del turno para mandarle al cliente (WhatsApp): equipos =
@@ -27,12 +27,20 @@ export function textoParaCliente(
     celulares,
     ticketsListos,
     negocio,
+    tiendas = [],
   }: {
     celulares: Celular[];
     ticketsListos: Ticket[];
-    negocio: Pick<Negocio, "nombre" | "direccion">;
+    negocio: Pick<Negocio, "nombre" | "direccion" | "textoTurno">;
+    /** Tiendas extra: cada una puede tener su propia plantilla de texto. */
+    tiendas?: Tienda[];
   },
 ): string {
+  // Plantilla de la tienda del turno (Configuración → Agenda); sin tienda =
+  // la principal, que la guarda en la organización.
+  const plantilla = turno.tiendaId
+    ? tiendas.find((t) => t.id === turno.tiendaId)?.textoTurno
+    : negocio.textoTurno;
   return textoTurno(turno, {
     equipos: [
       ...(turno.celularIds ?? []).map((id) => {
@@ -48,6 +56,7 @@ export function textoParaCliente(
     ],
     tienda: turno.tienda ?? negocio.nombre,
     direccion: negocio.direccion,
+    plantilla,
   });
 }
 
@@ -59,6 +68,7 @@ export function TurnoDetalle({
   clientes,
   esAdmin,
   negocio,
+  tiendas = [],
   cajas = [],
   onClose,
   onEstado,
@@ -71,7 +81,9 @@ export function TurnoDetalle({
   clientes: ClienteOpcion[];
   esAdmin: boolean;
   /** Nombre (tienda principal) y dirección del local, para el texto a copiar. */
-  negocio: Pick<Negocio, "nombre" | "direccion">;
+  negocio: Pick<Negocio, "nombre" | "direccion" | "textoTurno">;
+  /** Tiendas extra (plantilla de texto propia de cada una). */
+  tiendas?: Tienda[];
   /** Para mostrar la caja y la moneda de la seña. */
   cajas?: Caja[];
   onClose: () => void;
@@ -82,7 +94,7 @@ export function TurnoDetalle({
   const abierto = turno && (turno.estado === "pendiente" || turno.estado === "confirmado");
   const IconoTipo = turno ? TURNO_ICONO[turno.tipo] : null;
   const cliente = turno?.clienteId ? clientes.find((c) => c.id === turno.clienteId) : undefined;
-  const texto = turno ? textoParaCliente(turno, { celulares, ticketsListos, negocio }) : "";
+  const texto = turno ? textoParaCliente(turno, { celulares, ticketsListos, negocio, tiendas }) : "";
   // «Pasar a venta»: abre Nueva venta con los productos, el cliente, la
   // tienda y la seña del turno ya cargados (un turno «retira» es de un
   // ticket de Reparaciones, no de una venta).

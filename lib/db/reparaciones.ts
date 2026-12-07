@@ -5,7 +5,7 @@ import { addMovimiento } from "@/lib/db/inventario";
 import { createMovimientoCC } from "@/lib/db/cuentas-corrientes";
 import { conRecargoDeCaja } from "@/lib/db/cajas";
 import { montoConRecargo } from "@/lib/ventas";
-import { fmtDayMonth, fmtTime } from "@/lib/format";
+import { fechaISOAR, fmtDayMonth, fmtTime } from "@/lib/format";
 import type { Checklist, Pago, Servicio, Ticket, TicketServicio, TicketStatus } from "@/lib/types";
 
 // ─────────────────────────── Tickets ───────────────────────────
@@ -37,7 +37,6 @@ const TICKET_COLS =
   "id, cliente_id, clientes(nombre), marca, equipo, imei, falla, reparacion_solicitada, clave_codigo, descripcion_equipo, checklist_ingreso, checklist_egreso, tecnico_id, profiles(nombre), estado, ingreso, presupuesto_usd, servicios, pagos, nota";
 
 function toTicket(row: TicketRow): Ticket {
-  const ingreso = new Date(row.ingreso);
   return {
     id: row.id,
     clienteId: row.cliente_id ?? "",
@@ -55,7 +54,7 @@ function toTicket(row: TicketRow): Ticket {
     tecnico: row.profiles?.nombre ?? null,
     estado: row.estado,
     ingreso: `${fmtDayMonth(row.ingreso)} ${fmtTime(row.ingreso)}`,
-    fechaISO: ingreso.toISOString().slice(0, 10),
+    fechaISO: fechaISOAR(row.ingreso),
     presupuestoUsd: row.presupuesto_usd,
     servicios: row.servicios ?? [],
     pagos: row.pagos ?? undefined,

@@ -353,7 +353,7 @@ export function AgendaClient({
           hoy={hoy}
           onAbrirTurno={setSelId}
           onAbrirPedido={setPedidoSelId}
-          textoDe={(t) => textoParaCliente(t, { celulares, ticketsListos, negocio })}
+          textoDe={(t) => textoParaCliente(t, { celulares, ticketsListos, negocio, tiendas })}
         />
       </div>
 
@@ -364,6 +364,7 @@ export function AgendaClient({
         clientes={clientesOpciones}
         esAdmin={esAdmin}
         negocio={negocio}
+        tiendas={tiendas}
         cajas={cajas}
         onClose={() => setSelId(null)}
         onEstado={cambiarEstado}

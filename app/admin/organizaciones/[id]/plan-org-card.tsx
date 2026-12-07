@@ -18,6 +18,7 @@ import {
   type Suscripcion,
 } from "@/lib/planes";
 import { setPlanOrganizacionAction } from "./actions";
+import { hoyISO } from "@/lib/date-presets";
 
 const ESTADOS: { value: PlanEstado; label: string }[] = [
   { value: "trial", label: "En prueba" },
@@ -124,7 +125,7 @@ export function PlanOrgCard({
               size="sm"
               type="button"
               onClick={() => {
-                setPeriodo(sumarDias(periodo || new Date().toISOString().slice(0, 10), 30));
+                setPeriodo(sumarDias(periodo || hoyISO(), 30));
                 setEstado("activo");
               }}
             >
