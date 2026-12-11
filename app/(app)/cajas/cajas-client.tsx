@@ -1736,7 +1736,7 @@ function ConciliacionesTab({
   );
 }
 
-/** Chip «Seña» / «Vuelto» al lado del concepto de un movimiento. */
+/** Chip «Seña» / «Vuelto» / «Cambio» al lado del concepto de un movimiento. */
 function EtiquetaMov({ etiqueta }: { etiqueta: EtiquetaMovimiento }) {
   return (
     <span
@@ -1745,7 +1745,7 @@ function EtiquetaMov({ etiqueta }: { etiqueta: EtiquetaMovimiento }) {
         etiqueta === "sena" ? "bg-accent-soft text-accent" : "bg-neutral-200 text-neutral-700",
       )}
     >
-      {etiqueta === "sena" ? "Seña" : "Vuelto"}
+      {etiqueta === "sena" ? "Seña" : etiqueta === "cambio" ? "Cambio" : "Vuelto"}
     </span>
   );
 }

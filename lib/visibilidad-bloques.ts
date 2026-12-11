@@ -6,9 +6,10 @@
 export type VisibilidadBloques = { graficos: boolean; tarjetas: boolean };
 export type BloqueVisible = keyof VisibilidadBloques;
 
-/** Estado inicial: ambos bloques visibles (también en SSR/primer render). */
+/** Estado inicial: Gráficos ocultos y Tarjetas visibles (también en
+ * SSR/primer render). */
 export const VISIBILIDAD_DEFAULT: VisibilidadBloques = {
-  graficos: true,
+  graficos: false,
   tarjetas: true,
 };
 
@@ -35,8 +36,14 @@ export function parseVisibilidad(raw: string | null): VisibilidadBloques {
   try {
     const obj = JSON.parse(raw) as Partial<VisibilidadBloques> | null;
     return {
-      graficos: typeof obj?.graficos === "boolean" ? obj.graficos : true,
-      tarjetas: typeof obj?.tarjetas === "boolean" ? obj.tarjetas : true,
+      graficos:
+        typeof obj?.graficos === "boolean"
+          ? obj.graficos
+          : VISIBILIDAD_DEFAULT.graficos,
+      tarjetas:
+        typeof obj?.tarjetas === "boolean"
+          ? obj.tarjetas
+          : VISIBILIDAD_DEFAULT.tarjetas,
     };
   } catch {
     return { ...VISIBILIDAD_DEFAULT };

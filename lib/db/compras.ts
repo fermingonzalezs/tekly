@@ -63,13 +63,14 @@ type CompraRow = {
   canje_color: string | null;
   canje_condicion: string | null;
   canje_bateria: number | null;
+  canje_almacenamiento: string | null;
   canje_testeado: boolean;
   /** Celulares que entraron al stock con esta compra (`compra_id`). */
   celulares: { id: string }[] | null;
 };
 
 const COMPRA_COLS =
-  "id, numero, fecha, origen, proveedor_nombre, cliente_id, cliente_nombre, venta:ventas(numero, pagos), items, total_usd, medio_pago, caja_id, estado, monto_ars, cotizacion, marca, imei, checklist, aclaraciones, sube_stock, costos_adicionales_usd, notas, canje_modelo, canje_color, canje_condicion, canje_bateria, canje_testeado, celulares(id)";
+  "id, numero, fecha, origen, proveedor_nombre, cliente_id, cliente_nombre, venta:ventas(numero, pagos), items, total_usd, medio_pago, caja_id, estado, monto_ars, cotizacion, marca, imei, checklist, aclaraciones, sube_stock, costos_adicionales_usd, notas, canje_modelo, canje_color, canje_condicion, canje_bateria, canje_almacenamiento, canje_testeado, celulares(id)";
 
 function toCompra(row: CompraRow): Compra {
   const venta = Array.isArray(row.venta) ? row.venta[0] : row.venta;
@@ -110,6 +111,7 @@ function toCompra(row: CompraRow): Compra {
     canjeColor: row.canje_color ?? undefined,
     canjeCondicion: row.canje_condicion ?? undefined,
     canjeBateria: row.canje_bateria ?? undefined,
+    canjeAlmacenamiento: row.canje_almacenamiento ?? undefined,
     canjeTesteado: row.canje_testeado,
   };
 }
@@ -156,6 +158,7 @@ export async function createCompra(data: {
   /** Solo canje: datos del equipo recibido (no entra al stock al vender). */
   canje?: {
     modelo: string;
+    almacenamiento?: string;
     color: string;
     condicion: string;
     bateria?: number;
@@ -226,6 +229,7 @@ export async function createCompra(data: {
       canje_color: origen === "canje" ? data.canje?.color ?? null : null,
       canje_condicion: origen === "canje" ? data.canje?.condicion ?? null : null,
       canje_bateria: origen === "canje" ? data.canje?.bateria ?? null : null,
+      canje_almacenamiento: origen === "canje" ? data.canje?.almacenamiento?.trim() || null : null,
       canje_testeado: origen === "canje" ? !!data.canje?.testeado : false,
     })
     .select(COMPRA_COLS)

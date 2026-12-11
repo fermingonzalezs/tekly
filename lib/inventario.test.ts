@@ -13,6 +13,10 @@ import {
   valorInventario,
   valorPorCategoria,
   valorPorProveedor,
+  diasEnStock,
+  porPrecioDesc,
+  resumenStockUnidades,
+  resumenStockOtros,
 } from "@/lib/inventario";
 import type { Celular, CelularStatus, Notebook, OtroItem, Repuesto } from "@/lib/types";
 
@@ -338,5 +342,63 @@ describe("coincideCondicion / opcionesCondicionCelular", () => {
   it("opciones: fijas + las cargadas que no están en la lista", () => {
     const op = opcionesCondicionCelular(["NUEVO", "A+", "A"], ["A", "Sellado", "", "sellado", "nuevo"]);
     expect(op.map((o) => o.value)).toEqual(["NUEVO", "usado", "A+", "A", "Sellado"]);
+  });
+});
+
+describe("diasEnStock", () => {
+  it("cuenta días calendario en hora argentina", () => {
+    // 2026-12-01 02:00 UTC = 30/11 23:00 en Argentina.
+    expect(diasEnStock({ ingresoEl: "2026-12-01T02:00:00Z", estado: "disponible" }, "2026-12-10")).toBe(10);
+    expect(diasEnStock({ ingresoEl: "2026-12-10T15:00:00Z", estado: "reservado" }, "2026-12-10")).toBe(0);
+  });
+  it("vendido o sin fecha → null", () => {
+    expect(diasEnStock({ ingresoEl: "2026-12-01T15:00:00Z", estado: "vendido" }, "2026-12-10")).toBeNull();
+    expect(diasEnStock({ estado: "disponible" }, "2026-12-10")).toBeNull();
+  });
+});
+
+describe("porPrecioDesc", () => {
+  it("el más caro primero, sin mutar", () => {
+    const xs = [{ precioUsd: 300 }, { precioUsd: 900 }, { precioUsd: 500 }];
+    expect(porPrecioDesc(xs).map((x) => x.precioUsd)).toEqual([900, 500, 300]);
+    expect(xs[0].precioUsd).toBe(300);
+  });
+});
+
+describe("resumenStockUnidades", () => {
+  it("solo lo que está en stock: sin vendidos ni extraviados", () => {
+    const r = resumenStockUnidades([
+      celular("1", "disponible", 100, 150),
+      celular("2", "vendido", 200, 300),
+      celular("3", "reservado", 50, 80),
+      celular("4", "extraviado", 70, 90),
+    ]);
+    expect(r).toEqual({
+      unidades: 2, disponibles: 1, reservados: 1,
+      costo: 150, venta: 230, ganancia: 80, margenPct: (80 / 230) * 100, sinCosto: 0,
+    });
+  });
+  it("sin stock: margen null", () => {
+    expect(resumenStockUnidades([]).margenPct).toBeNull();
+  });
+});
+
+describe("resumenStockOtros", () => {
+  it("serializados sin vendidas + cantidad", () => {
+    const r = resumenStockOtros([
+      otro("1", "ipad", 2, 100),
+      {
+        id: "2", nombre: "AirPods", categoriaId: "airpods", precioUsd: 50, serializado: true,
+        unidades: [
+          { serial: "S1", costoUsd: 30 },
+          { serial: "S2", costoUsd: 40, estado: "vendido" },
+          { serial: "S3", costoUsd: 0, estado: "reservado" },
+        ],
+      },
+    ]);
+    expect(r.unidades).toBe(4);
+    expect(r.reservados).toBe(1);
+    expect(r.costo).toBe(2 * 100 + 30);
+    expect(r.sinCosto).toBe(1);
   });
 });

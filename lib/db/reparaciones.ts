@@ -7,6 +7,8 @@ import { conRecargoDeCaja } from "@/lib/db/cajas";
 import { montoConRecargo } from "@/lib/ventas";
 import { fechaISOAR, fmtDayMonth, fmtTime } from "@/lib/format";
 import type { Checklist, Pago, Servicio, Ticket, TicketServicio, TicketStatus } from "@/lib/types";
+import { pagoDeSena, senaDeTicket, type MovTicketRow } from "@/lib/reparaciones";
+import type { SenaResuelta } from "@/lib/db/senas";
 
 // ─────────────────────────── Tickets ───────────────────────────
 
@@ -27,6 +29,10 @@ type TicketRow = {
   profiles: { nombre: string } | null;
   estado: TicketStatus;
   ingreso: string;
+  entregado_at: string | null;
+  tienda_id: string | null;
+  tiendas: { nombre: string } | null;
+  movs: MovTicketRow[] | null;
   presupuesto_usd: number;
   servicios: TicketServicio[];
   pagos: Pago[] | null;
@@ -34,7 +40,7 @@ type TicketRow = {
 };
 
 const TICKET_COLS =
-  "id, cliente_id, clientes(nombre), marca, equipo, imei, falla, reparacion_solicitada, clave_codigo, descripcion_equipo, checklist_ingreso, checklist_egreso, tecnico_id, profiles(nombre), estado, ingreso, presupuesto_usd, servicios, pagos, nota";
+  "id, cliente_id, clientes(nombre), marca, equipo, imei, falla, reparacion_solicitada, clave_codigo, descripcion_equipo, checklist_ingreso, checklist_egreso, tecnico_id, profiles(nombre), estado, ingreso, entregado_at, presupuesto_usd, servicios, pagos, nota, tienda_id, tiendas(nombre), movs:movimientos_caja(id, caja_id, monto, cotizacion, conciliacion_id, etiqueta, medio_pago, cajas(moneda))";
 
 function toTicket(row: TicketRow): Ticket {
   return {
@@ -55,10 +61,16 @@ function toTicket(row: TicketRow): Ticket {
     estado: row.estado,
     ingreso: `${fmtDayMonth(row.ingreso)} ${fmtTime(row.ingreso)}`,
     fechaISO: fechaISOAR(row.ingreso),
+    entregado: row.entregado_at
+      ? `${fmtDayMonth(row.entregado_at)} ${fmtTime(row.entregado_at)}`
+      : undefined,
     presupuestoUsd: row.presupuesto_usd,
     servicios: row.servicios ?? [],
     pagos: row.pagos ?? undefined,
     nota: row.nota ?? undefined,
+    tiendaId: row.tienda_id ?? undefined,
+    tienda: row.tiendas?.nombre ?? undefined,
+    sena: senaDeTicket(row.movs),
   };
 }
 
@@ -83,6 +95,8 @@ export async function createTicket(data: {
   descripcionEquipo?: string;
   checklistIngreso?: Checklist;
   tecnicoId: string | null;
+  /** `null` = la tienda principal. */
+  tiendaId: string | null;
 }): Promise<Ticket> {
   const supabase = createServerClient();
   const { data: row, error } = await supabase
@@ -98,6 +112,7 @@ export async function createTicket(data: {
       descripcion_equipo: data.descripcionEquipo || null,
       checklist_ingreso: data.checklistIngreso ?? null,
       tecnico_id: data.tecnicoId,
+      tienda_id: data.tiendaId,
       estado: "recibido" satisfies TicketStatus,
       servicios: [],
     })
@@ -127,6 +142,9 @@ export type EntregarTicketInput = {
   /** Cotización blue vigente -- para convertir a pesos el monto de los
    * pagos que van a una caja ARS, mismo criterio que `createVenta`. */
   dolarVenta: number;
+  /** Cuándo retiró el cliente (ISO ya validado con `fechaRetiroISO`);
+   * sin dato = ahora. */
+  entregadoAt?: string | null;
 };
 
 /** Entrega el equipo: guarda el checklist de egreso (si se completó/editó en
@@ -154,7 +172,7 @@ export async function entregarTicket(id: number, data: EntregarTicketInput): Pro
   const concepto = `Entrega ticket #${id} · ${ticketRow.clientes?.nombre ?? "—"}`;
   // Recargo: de la caja elegida (o de la org para cuenta corriente), nunca
   // del cliente; queda como snapshot en los pagos del ticket.
-  const pagosConRecargo = await conRecargoDeCaja(data.pagos);
+  const pagosConRecargo = await conRecargoDeCaja(data.pagos.filter((p) => !p.sena));
   // Snapshot de lo cobrado en pesos (`montoArs` = el monto del movimiento de
   // caja, recargo incluido): el Ticket de egreso lo muestra tal cual, nunca
   // recalculado con el dólar de hoy -- mismo criterio que Ventas.
@@ -196,12 +214,24 @@ export async function entregarTicket(id: number, data: EntregarTicketInput): Pro
     }
   }
 
+  // La seña (si hay) va primero entre los pagos guardados, armada desde lo
+  // que entró a caja: no se confía en el cliente y no genera otro movimiento.
+  const { data: senaRow, error: senaError } = await supabase
+    .from("movimientos_caja")
+    .select("id, caja_id, monto, cotizacion, conciliacion_id, etiqueta, medio_pago, cajas(moneda)")
+    .eq("ticket_id", id)
+    .eq("etiqueta", "sena");
+  if (senaError) throw senaError;
+  const sena = senaDeTicket(senaRow as unknown as MovTicketRow[]);
+  const pagosGuardados = sena ? [pagoDeSena(sena), ...pagos] : pagos;
+
   const { data: row, error } = await supabase
     .from("tickets")
     .update({
       checklist_egreso: data.checklist,
-      pagos,
+      pagos: pagosGuardados,
       estado: "entregado" satisfies TicketStatus,
+      entregado_at: data.entregadoAt ?? new Date().toISOString(),
     })
     .eq("id", id)
     .select(TICKET_COLS)
@@ -350,11 +380,22 @@ export async function setTicketEstado(id: number, estado: TicketStatus): Promise
   const supabase = createServerClient();
   const { data: row, error } = await supabase
     .from("tickets")
-    .update({ estado })
+    // Pasarlo a «entregado» a mano también registra cuándo (si no lo tenía).
+    .update(estado === "entregado" ? { estado } : { estado, entregado_at: null })
     .eq("id", id)
     .select(TICKET_COLS)
     .single();
   if (error) throw error;
+  if (estado === "entregado" && !(row as unknown as TicketRow).entregado_at) {
+    const { data: conFecha, error: e2 } = await supabase
+      .from("tickets")
+      .update({ entregado_at: new Date().toISOString() })
+      .eq("id", id)
+      .select(TICKET_COLS)
+      .single();
+    if (e2) throw e2;
+    return toTicket(conFecha as unknown as TicketRow);
+  }
   return toTicket(row as unknown as TicketRow);
 }
 
@@ -369,6 +410,16 @@ export async function deleteTicket(id: number): Promise<void> {
     .update({ ticket_id: null })
     .eq("ticket_id", id);
   if (unlinkError) throw unlinkError;
+
+  // La seña sin conciliar se va con el ticket; la conciliada queda en la caja
+  // (`ticket_id` pasa a null por el FK): su conciliación ya la contó.
+  const { error: senaError } = await supabase
+    .from("movimientos_caja")
+    .delete()
+    .eq("ticket_id", id)
+    .eq("etiqueta", "sena")
+    .is("conciliacion_id", null);
+  if (senaError) throw senaError;
 
   const { error } = await supabase.from("tickets").delete().eq("id", id);
   if (error) throw error;
@@ -396,6 +447,7 @@ export async function listTecnicos(): Promise<{ id: string; nombre: string }[]> 
 type ServicioRow = {
   id: string;
   nombre: string;
+  descripcion: string | null;
   precio_usd: number;
   garantia_dias: number;
   activo: boolean;
@@ -405,6 +457,7 @@ function toServicio(row: ServicioRow): Servicio {
   return {
     id: row.id,
     nombre: row.nombre,
+    descripcion: row.descripcion ?? "",
     precioUsd: row.precio_usd,
     garantiaDias: row.garantia_dias,
     activo: row.activo,
@@ -415,7 +468,7 @@ export async function listServicios(): Promise<Servicio[]> {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("servicios")
-    .select("id, nombre, precio_usd, garantia_dias, activo")
+    .select("id, nombre, descripcion, precio_usd, garantia_dias, activo")
     .order("nombre");
   if (error) throw error;
   return data.map(toServicio);
@@ -425,6 +478,7 @@ export async function saveServicio(servicio: Servicio): Promise<Servicio> {
   const supabase = createServerClient();
   const patch = {
     nombre: servicio.nombre,
+    descripcion: servicio.descripcion?.trim() ?? "",
     precio_usd: servicio.precioUsd,
     garantia_dias: servicio.garantiaDias,
     activo: servicio.activo,
@@ -433,8 +487,54 @@ export async function saveServicio(servicio: Servicio): Promise<Servicio> {
     ? supabase.from("servicios").update(patch).eq("id", servicio.id)
     : supabase.from("servicios").insert(patch);
   const { data: row, error } = await query
-    .select("id, nombre, precio_usd, garantia_dias, activo")
+    .select("id, nombre, descripcion, precio_usd, garantia_dias, activo")
     .single();
   if (error) throw error;
   return toServicio(row);
+}
+
+// ─────────────────────────── Seña ───────────────────────────
+
+/** Ingreso de la seña de una reparación en su caja (etiqueta «Seña»). */
+export async function crearSenaTicket(ticketId: number, cliente: string, s: SenaResuelta) {
+  const user = await requireUser();
+  const supabase = createServerClient();
+  const { error } = await supabase.from("movimientos_caja").insert({
+    caja_id: s.cajaId,
+    concepto: `Seña reparación #${ticketId} · ${cliente}`,
+    medio_pago: s.medio,
+    tipo: "ingreso",
+    monto: s.monto,
+    cotizacion: s.cotizacion > 0 ? s.cotizacion : null,
+    usuario_id: user.id,
+    usuario_nombre: user.nombre,
+    ticket_id: ticketId,
+    etiqueta: "sena",
+  });
+  if (error) throw error;
+}
+
+/** «Pasar a reparación»: el turno queda atendido y vinculado al ticket, y su
+ * seña (si tenía) pasa a ser la de la reparación — el mismo movimiento, que
+ * deja de colgar del turno (borrar el turno no se la lleva). */
+export async function vincularTurnoATicket(turnoId: string, ticketId: number): Promise<void> {
+  const supabase = createServerClient();
+  const { error } = await supabase
+    .from("turnos")
+    .update({ ticket_id: ticketId, estado: "atendido" })
+    .eq("id", turnoId);
+  if (error) throw error;
+  const { error: senaError } = await supabase
+    .from("movimientos_caja")
+    .update({ ticket_id: ticketId, turno_id: null })
+    .eq("turno_id", turnoId)
+    .eq("etiqueta", "sena");
+  if (senaError) throw senaError;
+}
+
+export async function getTicket(id: number): Promise<Ticket> {
+  const supabase = createServerClient();
+  const { data, error } = await supabase.from("tickets").select(TICKET_COLS).eq("id", id).single();
+  if (error) throw error;
+  return toTicket(data as unknown as TicketRow);
 }

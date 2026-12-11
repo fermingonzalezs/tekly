@@ -21,6 +21,7 @@ export function erroresCanje(c: CanjeEquipo | undefined, precioUsd: number): str
   if (!c) return ["Falta cargar el equipo del canje."];
   const errores: string[] = [];
   if (!c.modelo?.trim()) errores.push("Falta el modelo del equipo.");
+  if (!c.almacenamiento?.trim()) errores.push("Falta el almacenamiento (GB) del equipo.");
   if (!c.imei?.trim()) errores.push("Falta el IMEI / serial del equipo.");
   if (!c.color?.trim()) errores.push("Falta el color del equipo.");
   if (!(CONDICIONES_CELULAR as readonly string[]).includes(c.condicion)) {
@@ -40,7 +41,7 @@ export function erroresCanje(c: CanjeEquipo | undefined, precioUsd: number): str
 export function resumenCanje(c: CanjeEquipo): string {
   const bat = bateriaCanje(c);
   return [
-    c.modelo.trim(),
+    [c.modelo.trim(), c.almacenamiento?.trim() ?? ""].filter(Boolean).join(" "),
     c.color.trim(),
     c.condicion,
     !esCelularNuevo(c.condicion) && bat !== undefined ? `${bat} %` : "",

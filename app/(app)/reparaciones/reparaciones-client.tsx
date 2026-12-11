@@ -1,5 +1,12 @@
 "use client";
 
+import { IconoCategoria } from "@/components/ui/icono-categoria";
+import { TiendaTag } from "@/components/ui/tienda-tag";
+import { SenaTurnoFields } from "@/components/agenda/agendar-dialog";
+import { senaEnCaja, type SenaCaja } from "@/lib/pedidos";
+import { aCobrarAlEntregar, pagoDeSena } from "@/lib/reparaciones";
+import { TIENDA_NOMBRE_MAX } from "@/lib/tiendas";
+
 import { InputFecha } from "@/components/ui/input-fecha";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -43,9 +50,11 @@ import {
   ReciboNota,
   ReciboFirmas,
 } from "@/components/recibos/recibo";
-import { TICKET_FLOW, nextTicketStatus, ticketStatus, dotClass, medioPago as medioPagoCfg, MEDIOS_CAJA } from "@/lib/status";
-import { fmtUsd, fmtArs, fmtNum, fmtDateSlash } from "@/lib/format";
-import { calcularRestante, saldarUltimoPago, montoConRecargo, montoPagoLabel } from "@/lib/ventas";
+import { TICKET_FLOW, nextTicketStatus, ticketStatus, dotClass, chipTonoClass, medioPago as medioPagoCfg, MEDIOS_CAJA } from "@/lib/status";
+import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, nombrePropio } from "@/lib/format";
+import { GHOST_STRIPES } from "@/lib/chart";
+import { calcularRestante, saldarUltimoPago, montoConRecargo, montoDoblePago } from "@/lib/ventas";
+import { MontoDoble } from "@/components/ui/monto-doble";
 import { useDolar } from "@/lib/dolar";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import type {
@@ -59,6 +68,9 @@ import type {
   Repuesto,
   Servicio,
   Ticket,
+  Tienda,
+  TiendaSeleccion,
+  Turno,
   TicketServicio,
   TicketStatus,
 } from "@/lib/types";
@@ -78,6 +90,7 @@ import {
   setTicketEstadoAction,
   updateTicketItemPrecioAction,
   deleteTicketAction,
+  registrarSenaTicketAction,
 } from "./actions";
 
 /** Fila de `ReciboLineas` para un ítem de ticket -- misma garantía/cantidad
@@ -154,7 +167,7 @@ function egresoHoja1(ticket: Ticket, negocio: Negocio) {
             detalle: medioPagoCfg[p.medio].label,
             montoUsd: p.montoUsd,
             // Lo que se cobró (snapshot en pesos), nunca el dólar de hoy.
-            montoLabel: montoPagoLabel(p),
+            montoLabel: <MontoDoble monto={montoDoblePago(p)} />,
           }))}
           total={ticket.pagos.reduce((a, p) => a + p.montoUsd, 0)}
         />
@@ -202,7 +215,12 @@ export function ReparacionesClient({
   cajas,
   negocio,
   user,
+  tiendas = [],
+  turnoOrigen = null,
 }: {
+  tiendas?: Tienda[];
+  /** «Pasar a reparación»: turno de la Agenda que precarga Nuevo ticket. */
+  turnoOrigen?: Turno | null;
   initialTickets: Ticket[];
   initialServicios: Servicio[];
   repuestos: Repuesto[];
@@ -226,7 +244,8 @@ export function ReparacionesClient({
   const [q, setQ] = useState(useSearchParams().get("q") ?? "");
   const [openId, setOpenId] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(!!turnoOrigen);
+  const [senando, setSenando] = useState<Ticket | null>(null);
   const [vista, setVista] = useState<"tickets" | "servicios">(
     useSearchParams().get("vista") === "servicios" ? "servicios" : "tickets",
   );
@@ -605,19 +624,17 @@ export function ReparacionesClient({
 
               <div className="flex items-stretch gap-3 p-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-neutral-900">{t.cliente}</p>
+                  <p className="truncate text-sm font-medium text-neutral-900">{nombrePropio(t.cliente)}</p>
+                  {tiendas.length > 0 && (
+                    <TiendaTag nombre={t.tienda ?? negocio.nombre ?? "Principal"} chica className="mt-0.5" />
+                  )}
                   <p className="mt-0.5 truncate text-xs text-neutral-500">
                     {t.equipo} · {t.falla}
                   </p>
 
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
                     <span>{t.tecnico ?? "Sin asignar"}</span>
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                      <span
-                        className={cn("h-1.5 w-1.5 rounded-full", dotClass[ticketStatus[t.estado].tone])}
-                      />
-                      {ticketStatus[t.estado].label}
-                    </span>
+                    <ChipEstadoTicket estado={t.estado} />
                   </div>
                 </div>
 
@@ -639,19 +656,19 @@ export function ReparacionesClient({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-                <th className={cn("px-5 py-3 text-center", thDivider)}>
+                <th className={cn("w-[84px] px-3 py-3 text-center", thDivider)}>
                   Ticket
                 </th>
-                <th className={cn("px-5 py-3 text-center", thDivider)}>
+                <th className={cn("w-[170px] px-3 py-3 text-center", thDivider)}>
                   Cliente
                 </th>
                 <th className={cn("px-5 py-3 text-center", thDivider)}>
                   Equipo
                 </th>
-                <th className={cn("px-5 py-3 text-center", thDivider)}>
+                <th className={cn("w-[110px] px-3 py-3 text-center", thDivider)}>
                   Técnico
                 </th>
-                <th className={cn("px-5 py-3 text-center", thDivider)}>
+                <th className={cn("w-[110px] px-3 py-3 text-center", thDivider)}>
                   Presupuesto
                 </th>
                 <th className="px-5 py-3 text-center">Estado</th>
@@ -664,39 +681,55 @@ export function ReparacionesClient({
                   onClick={() => setOpenId(t.id)}
                   className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
                 >
-                  <td className="px-5 py-2 text-center font-medium text-neutral-500">
+                  <td className="whitespace-nowrap px-3 py-2 text-center font-medium text-neutral-500">
                     #{t.id}
                     <span className="block text-xs font-normal text-neutral-400">
                       {t.ingreso}
                     </span>
                   </td>
-                  <td className="max-w-[140px] truncate px-5 py-2">
-                    {t.cliente}
-                  </td>
-                  <td className="max-w-[220px] truncate px-5 py-2">
-                    {t.equipo}
-                    <span className="block truncate text-xs text-neutral-400">
-                      {t.falla}
+                  <td className="w-[170px] max-w-[170px] px-3 py-2">
+                    <span className="flex min-w-0 flex-col items-center gap-0.5">
+                      <span className="block max-w-full truncate" title={t.cliente}>
+                        {nombrePropio(t.cliente)}
+                      </span>
+                      {tiendas.length > 0 && (
+                        <TiendaTag nombre={t.tienda ?? negocio.nombre ?? "Principal"} chica />
+                      )}
                     </span>
                   </td>
-                  <td className="max-w-[110px] truncate px-5 py-2 text-center">
+                  <td
+                    className="w-full max-w-0 px-5 py-2 text-[13px] leading-snug"
+                    style={AL_PRINCIPIO}
+                  >
+                    <span
+                      className="block truncate text-neutral-800"
+                      title={[t.equipo, t.imei].filter(Boolean).join(" · ")}
+                    >
+                      <IconoCategoria categoria="celular" className="mr-1.5 inline-block align-[-2px]" />
+                      {t.equipo}
+                      {t.imei && t.imei !== "—" && (
+                        <span className="ml-1 font-mono text-[11px] text-neutral-500">({t.imei})</span>
+                      )}
+                    </span>
+                    {(t.falla || t.reparacionSolicitada) && (
+                      <span
+                        className="block truncate text-[11px] text-neutral-500"
+                        title={t.falla || t.reparacionSolicitada}
+                      >
+                        {t.falla || t.reparacionSolicitada}
+                      </span>
+                    )}
+                  </td>
+                  <td className="max-w-[110px] truncate px-3 py-2 text-center text-[13px]" title={t.tecnico ?? undefined}>
                     {t.tecnico ?? (
                       <span className="text-neutral-400">Sin asignar</span>
                     )}
                   </td>
-                  <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                  <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
                     {t.presupuestoUsd ? fmtUsd(t.presupuestoUsd) : "—"}
                   </td>
                   <td className="px-5 py-2 text-center">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                      <span
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          dotClass[ticketStatus[t.estado].tone],
-                        )}
-                      />
-                      {ticketStatus[t.estado].label}
-                    </span>
+                    <ChipEstadoTicket estado={t.estado} />
                   </td>
                 </tr>
               ))}
@@ -723,7 +756,7 @@ export function ReparacionesClient({
         onClose={() => setOpenId(null)}
         size="3xl"
         title={open ? `Ticket #${open.id} · ${open.equipo}` : ""}
-        description={open ? `${open.cliente} · ingresó ${open.ingreso}` : ""}
+        description={open ? `${nombrePropio(open.cliente)} · ingresó ${open.ingreso}` : ""}
         footer={
           open && (
             <>
@@ -735,6 +768,55 @@ export function ReparacionesClient({
                   Eliminar ticket
                 </Button>
               )}
+              {/* Documentos del ticket, contraídos en un menú al lado de Cerrar. */}
+              <MenuAcciones
+                texto="Documentos"
+                label={`Documentos del ticket #${open.id}`}
+                fullOnMobile
+                acciones={[
+                  {
+                    label: "Ticket de ingreso",
+                    icon: FileText,
+                    onClick: () => setRecibo({ ticket: open, tipo: "ingreso" }),
+                  },
+                  ...(open.servicios.length > 0
+                    ? [
+                        {
+                          label: "Presupuesto en dólares",
+                          icon: Receipt,
+                          onClick: () => setRecibo({ ticket: open, tipo: "presupuesto" }),
+                        },
+                        {
+                          label: "Presupuesto en pesos",
+                          icon: Receipt,
+                          onClick: () =>
+                            setRecibo({ ticket: open, tipo: "presupuesto", cotizacionArs: dolarVenta }),
+                        },
+                      ]
+                    : []),
+                  ...(["listo", "entregado"].includes(open.estado)
+                    ? [
+                        open.checklistEgreso
+                          ? {
+                              label: "Ticket de egreso",
+                              icon: FileCheck2,
+                              onClick: () => setRecibo({ ticket: open, tipo: "egreso" }),
+                            }
+                          : {
+                              // Sin checklist de egreso no hay ticket de egreso: lo abre para completarlo.
+                              label: "Ticket de egreso (completar checklist)",
+                              icon: FileCheck2,
+                              onClick: () => setChecklistEgresoTicket(open),
+                            },
+                      ]
+                    : []),
+                  {
+                    label: open.checklistEgreso ? "Editar checklist de egreso" : "Checklist de egreso",
+                    icon: ClipboardCheck,
+                    onClick: () => setChecklistEgresoTicket(open),
+                  },
+                ]}
+              />
               <Button
                 onClick={() => setOpenId(null)}
                 variant="outline" fullOnMobile
@@ -781,66 +863,58 @@ export function ReparacionesClient({
               <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 Información general
               </p>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <Card className="p-2 text-center">
+              <div className="grid grid-cols-2 gap-3">
+                <Card className="flex flex-col p-2 text-center">
                   <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                     IMEI
                   </p>
-                  <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">
+                  <p className="flex flex-1 items-center justify-center pt-1.5 text-sm font-normal text-neutral-600"><span className="truncate">
                     {open.imei}
-                  </p>
+                  </span></p>
                 </Card>
-                <Card className="p-2 text-center">
+                <Card className="flex flex-col p-2 text-center">
                   <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                     Estado
                   </p>
-                  <div className="mt-1.5 flex justify-center">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                      <span
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          dotClass[ticketStatus[open.estado].tone],
-                        )}
-                      />
-                      {ticketStatus[open.estado].label}
-                    </span>
+                  <div className="flex flex-1 items-center justify-center pt-1.5">
+                    <ChipEstadoTicket estado={open.estado} />
                   </div>
                 </Card>
                 {open.claveCodigo && (
-                  <Card className="p-2 text-center">
+                  <Card className="col-span-2 flex flex-col p-2 text-center">
                     <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                       Clave / código
                     </p>
-                    <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">
+                    <p className="flex flex-1 items-center justify-center pt-1.5 text-sm font-normal text-neutral-600"><span className="truncate">
                       {open.claveCodigo}
-                    </p>
+                    </span></p>
                   </Card>
                 )}
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <Card className="p-3">
+                <Card className="flex flex-col p-3">
                   <p className="font-grotesk border-b border-neutral-300 pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                     Falla reportada
                   </p>
-                  <p className="mt-1.5 text-start text-sm text-neutral-700">{open.falla}</p>
+                  <p className="flex flex-1 items-center justify-center pt-1 text-center text-[12px] leading-snug text-neutral-600">{open.falla}</p>
                 </Card>
                 {open.reparacionSolicitada && (
-                  <Card className="p-3">
+                  <Card className="flex flex-col p-3">
                     <p className="font-grotesk border-b border-neutral-300 pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                       Reparación solicitada
                     </p>
-                    <p className="mt-1.5 text-start text-sm text-neutral-700">
+                    <p className="flex flex-1 items-center justify-center pt-1 text-center text-[12px] leading-snug text-neutral-600">
                       {open.reparacionSolicitada}
                     </p>
                   </Card>
                 )}
                 {open.descripcionEquipo && (
-                  <Card className="col-span-2 p-3">
+                  <Card className="col-span-2 flex flex-col p-3">
                     <p className="font-grotesk border-b border-neutral-300 pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                       Observaciones
                     </p>
-                    <p className="mt-1.5 text-start text-sm text-neutral-700">
+                    <p className="flex flex-1 items-center justify-center pt-1 text-center text-[12px] leading-snug text-neutral-600">
                       {open.descripcionEquipo}
                     </p>
                   </Card>
@@ -853,6 +927,31 @@ export function ReparacionesClient({
               <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 Progreso
               </p>
+              {(() => {
+                const cur = TICKET_FLOW.indexOf(open.estado);
+                const pct = Math.round((cur / (TICKET_FLOW.length - 1)) * 100);
+                return (
+                  <div className="mb-2.5">
+                    <div
+                      className="h-2 overflow-hidden rounded-full"
+                      style={{ background: GHOST_STRIPES }}
+                      role="progressbar"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                      aria-label="Progreso de la reparación"
+                    >
+                      <div
+                        className="h-full rounded-full bg-accent transition-[width] duration-300"
+                        style={{ width: `${Math.max(pct, 4)}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-center text-[11px] tabular-nums text-neutral-500">
+                      Paso {cur + 1} de {TICKET_FLOW.length} · {pct} %
+                    </p>
+                  </div>
+                );
+              })()}
               <ol className="flex flex-wrap justify-center gap-1.5">
                 {TICKET_FLOW.map((s) => {
                   const idx = TICKET_FLOW.indexOf(s);
@@ -897,8 +996,8 @@ export function ReparacionesClient({
                 <>
                   <Card className="divide-y divide-neutral-100 overflow-hidden md:hidden">
                     {open.servicios.map((s, i) => (
-                      <div key={i} className="flex items-center justify-between gap-2 px-3 py-2">
-                        <span className="flex min-w-0 flex-1 items-center gap-2 truncate text-sm text-neutral-900">
+                      <div key={i} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                        <span className="flex min-w-0 flex-1 items-center gap-2 truncate text-[13px] text-neutral-900">
                           <Wrench className="h-3.5 w-3.5 shrink-0 text-neutral-400" />
                           <span className="truncate">
                             {(s.cantidad ?? 1) > 1 ? `${s.cantidad}× ` : ""}
@@ -908,12 +1007,6 @@ export function ReparacionesClient({
                         <span className="shrink-0 text-sm font-semibold tabular-nums">
                           {fmtUsd(s.precioUsd * (s.cantidad ?? 1))}
                         </span>
-                        <button
-                          onClick={() => quitarItem(open.id, i)}
-                          className="shrink-0 text-neutral-300 hover:text-red-500"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
                       </div>
                     ))}
                     <div
@@ -923,118 +1016,50 @@ export function ReparacionesClient({
                       <span className="text-sm font-semibold uppercase tracking-wide text-neutral-900">
                         Presupuesto total
                       </span>
-                      <span className="text-right text-sm font-semibold tabular-nums">
+                      <span className="whitespace-nowrap text-right text-sm font-semibold tabular-nums">
                         {fmtUsd(open.presupuestoUsd)}
-                        <EquivalenteArs usd={open.presupuestoUsd} />
+                        <EquivalenteArs
+                          usd={open.presupuestoUsd}
+                          parentesis
+                          className="block text-[10px] font-normal text-neutral-500"
+                        />
                       </span>
                     </div>
                   </Card>
                   <div className="hidden overflow-hidden rounded-xl border border-neutral-200 md:block">
-                    <table className="w-full text-sm">
+                    <table className="w-full table-fixed text-[13px]">
                       <thead>
                         <tr>
                           <th
-                            className={cn(
-                              "px-4 py-2 text-center text-[11px] font-medium",
-                              thDivider,
-                            )}
+                            className={cn("px-3 py-1.5 text-[10px] font-medium", thDivider)}
+                            style={AL_PRINCIPIO}
                           >
                             Servicio
                           </th>
-                          <th
-                            className={cn(
-                              "px-4 py-2 text-center text-[11px] font-medium",
-                              thDivider,
-                            )}
-                          >
+                          <th className="w-[140px] px-3 py-1.5 text-[10px] font-medium" style={AL_FINAL}>
                             Precio
-                          </th>
-                          <th className="px-4 py-2 text-center text-[11px] font-medium">
-                            Acciones
                           </th>
                         </tr>
                       </thead>
                       <tbody>
                         {open.servicios.map((s, i) => (
                           <tr key={i}>
-                            <td className="px-4 py-2.5">
-                              <span className="flex items-center justify-center gap-2">
-                                <Wrench className="h-3.5 w-3.5 text-neutral-400" />
-                                {(s.cantidad ?? 1) > 1 ? `${s.cantidad}× ` : ""}
-                                {s.nombre}
+                            <td className="px-3 py-1" style={AL_PRINCIPIO}>
+                              <span
+                                className="flex min-w-0 items-center gap-1.5"
+                                title={s.nombre}
+                              >
+                                <IconoCategoria
+                                  categoria={s.origen === "repuesto" ? "otro" : s.origen === "libre" ? "libre" : "servicio"}
+                                />
+                                <span className="truncate">
+                                  {(s.cantidad ?? 1) > 1 ? `${s.cantidad}× ` : ""}
+                                  {s.nombre}
+                                </span>
                               </span>
                             </td>
-                            <td className="px-4 py-2.5 text-center font-medium tabular-nums">
-                              {editandoPrecio?.ticketId === open.id &&
-                              editandoPrecio.index === i ? (
-                                <div className="flex items-center justify-center gap-1">
-                                  <Select
-                                    aria-label="Moneda del precio"
-                                    value={editandoPrecio.moneda}
-                                    onChange={(e) =>
-                                      setEditandoPrecio((prev) =>
-                                        prev
-                                          ? { ...prev, moneda: e.target.value as MonedaPrecio }
-                                          : prev,
-                                      )
-                                    }
-                                    className="h-7 w-14 px-1 text-center"
-                                  >
-                                    <option value="usd">U$</option>
-                                    <option value="ars">$</option>
-                                  </Select>
-                                  <Input
-                                    type="number"
-                                    min={0}
-                                    autoFocus
-                                    value={editandoPrecio.valor}
-                                    onChange={(e) =>
-                                      setEditandoPrecio((prev) =>
-                                        prev ? { ...prev, valor: e.target.value } : prev,
-                                      )
-                                    }
-                                    className="h-7 w-20 text-center"
-                                  />
-                                  <button
-                                    onClick={guardarPrecio}
-                                    className="text-emerald-600 hover:text-emerald-700"
-                                  >
-                                    <Check className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    onClick={() => setEditandoPrecio(null)}
-                                    className="text-neutral-400 hover:text-neutral-600"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              ) : (
-                                fmtUsd(s.precioUsd * (s.cantidad ?? 1))
-                              )}
-                            </td>
-                            <td className="px-4 py-2.5 text-center">
-                              <div className="flex items-center justify-center gap-1">
-                                <button
-                                  onClick={() =>
-                                    setEditandoPrecio({
-                                      ticketId: open.id,
-                                      index: i,
-                                      valor: String(s.precioUsd),
-                                      moneda: "usd",
-                                    })
-                                  }
-                                  title="Editar precio"
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-accent-soft hover:text-accent"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  onClick={() => quitarItem(open.id, i)}
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-500"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
+                            <td className="whitespace-nowrap px-3 py-1 font-medium tabular-nums" style={AL_FINAL}>
+                              {fmtUsd(s.precioUsd * (s.cantidad ?? 1))}
                             </td>
                           </tr>
                         ))}
@@ -1046,14 +1071,18 @@ export function ReparacionesClient({
                           }}
                         >
                           <td
-                            className="px-4 py-2.5 uppercase tracking-wide"
-                            colSpan={2}
+                            className="px-3 py-1.5 text-[11px] uppercase tracking-wide"
+                            style={AL_PRINCIPIO}
                           >
                             Presupuesto total
                           </td>
-                          <td className="px-4 py-2.5 text-center tabular-nums">
+                          <td className="whitespace-nowrap px-3 py-1.5 tabular-nums" style={AL_FINAL}>
                             {fmtUsd(open.presupuestoUsd)}
-                            <EquivalenteArs usd={open.presupuestoUsd} />
+                            <EquivalenteArs
+                              usd={open.presupuestoUsd}
+                              parentesis
+                              className="block text-[10px] font-normal text-neutral-500"
+                            />
                           </td>
                         </tr>
                       </tbody>
@@ -1062,8 +1091,17 @@ export function ReparacionesClient({
                 </>
               )}
               {puedeVerCosto && open.servicios.length > 0 && (
-                <RentabilidadTicket servicios={open.servicios} repuestos={repuestos} />
+                <RentabilidadTicket
+                  servicios={open.servicios}
+                  repuestos={repuestos}
+                  presupuestoUsd={open.presupuestoUsd}
+                />
               )}
+              <CobroEntrega
+                ticket={open}
+                cajas={cajas}
+                onSenar={() => setSenando(open)}
+              />
             </div>
             </div>
 
@@ -1073,51 +1111,6 @@ export function ReparacionesClient({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-center gap-2 border-t border-neutral-100 pt-3">
-              <Button icon={FileText}
-                onClick={() => setRecibo({ ticket: open, tipo: "ingreso" })}
-                variant="tonal" size="sm"
-              >
-                Ticket de ingreso
-              </Button>
-              {open.servicios.length > 0 && (
-                <MenuAcciones
-                  texto="Presupuesto"
-                  label={`Imprimir el presupuesto del ticket #${open.id}`}
-                  tonoTexto="tonal"
-                  tamanoTexto="sm"
-                  acciones={[
-                    {
-                      label: "En dólares",
-                      icon: Receipt,
-                      onClick: () => setRecibo({ ticket: open, tipo: "presupuesto" }),
-                    },
-                    {
-                      label: "En pesos",
-                      icon: Receipt,
-                      onClick: () =>
-                        setRecibo({ ticket: open, tipo: "presupuesto", cotizacionArs: dolarVenta }),
-                    },
-                  ]}
-                />
-              )}
-              {["listo", "entregado"].includes(open.estado) && (
-                <Button icon={FileCheck2}
-                  onClick={() => open.checklistEgreso && setRecibo({ ticket: open, tipo: "egreso" })}
-                  disabled={!open.checklistEgreso}
-                  title={!open.checklistEgreso ? "Completá el checklist de egreso primero" : undefined}
-                  variant="tonal" size="sm"
-                >
-                  Ticket de egreso
-                </Button>
-              )}
-              <Button icon={ClipboardCheck}
-                onClick={() => setChecklistEgresoTicket(open)}
-                variant="tonal" size="sm"
-              >
-                Checklist
-              </Button>
-            </div>
           </div>
         )}
       </Dialog>
@@ -1141,12 +1134,20 @@ export function ReparacionesClient({
 
       <NuevoTicketDialog
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => {
+          setCreating(false);
+          if (turnoOrigen) router.replace("/reparaciones");
+        }}
+        turno={turnoOrigen}
+        cajas={cajas}
         clientesOpciones={clientesOpciones}
         tecnicos={tecnicos}
+        tiendas={tiendas}
+        nombrePrincipal={negocio.nombre}
         onCreate={(t) => {
           setList((prev) => [t, ...prev]);
           setCreating(false);
+          if (turnoOrigen) router.replace("/reparaciones");
         }}
       />
 
@@ -1402,6 +1403,17 @@ export function ReparacionesClient({
         repuestos={repuestos}
       />
 
+      <SenaTicketDialog
+        key={senando ? `sena-${senando.id}` : "sena-none"}
+        ticket={senando}
+        cajas={cajas}
+        onClose={() => setSenando(null)}
+        onGuardado={(actualizado) => {
+          setList((prev) => prev.map((t) => (t.id === actualizado.id ? actualizado : t)));
+          setSenando(null);
+        }}
+      />
+
       <EntregarEquipoDialog
         key={entregando ? String(entregando.id) : "entregar-none"}
         ticket={entregando}
@@ -1422,34 +1434,223 @@ export function ReparacionesClient({
 function RentabilidadTicket({
   servicios,
   repuestos,
+  presupuestoUsd,
 }: {
   servicios: TicketServicio[];
   repuestos: Repuesto[];
+  presupuestoUsd: number;
 }) {
   const r = rentabilidadTicket(servicios, (id) => repuestos.find((x) => x.id === id)?.costoUsd);
+  const celdas: { label: string; valor: string; clase?: string }[] = [
+    { label: "Presupuesto", valor: fmtUsd(presupuestoUsd) },
+    { label: "Costo repuestos", valor: fmtUsd(r.costoUsd) },
+    {
+      label: "Ganancia",
+      valor: fmtUsd(r.gananciaUsd),
+      clase: r.gananciaUsd < 0 ? "text-red-600" : "text-emerald-700",
+    },
+    { label: "Margen", valor: r.margenPct === null ? "—" : `${r.margenPct.toFixed(1)}%` },
+  ];
   return (
     <div className="mt-4">
       <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
         Rentabilidad
       </p>
-      <div className="grid grid-cols-3 gap-3">
-        <StatCard align="left" label="Costo repuestos" value={fmtUsd(r.costoUsd)} />
-        <StatCard
-          align="left"
-          label="Ganancia"
-          value={fmtUsd(r.gananciaUsd)}
-          valueClassName={r.gananciaUsd < 0 ? "text-red-600" : undefined}
-        />
-        <StatCard
-          align="left"
-          label="Margen"
-          value={r.margenPct === null ? "—" : `${r.margenPct.toFixed(1)}%`}
-        />
+      <div className="grid grid-cols-4 divide-x divide-neutral-100 rounded-xl border border-neutral-200 bg-white">
+        {celdas.map((c) => (
+          <div key={c.label} className="px-2 py-2.5 text-center">
+            <p className="truncate text-[9px] font-semibold uppercase tracking-wider text-neutral-500">
+              {c.label}
+            </p>
+            <p className={cn("mt-1 font-grotesk text-sm font-semibold tabular-nums text-neutral-900", c.clase)}>
+              {c.valor}
+            </p>
+          </div>
+        ))}
       </div>
-      <p className="mt-1.5 text-[11px] text-neutral-500">
-        Presupuesto total menos el costo de los repuestos usados (al costo de cuando se agregaron).
-        {r.sinCosto > 0 &&
-          ` ${r.sinCosto === 1 ? "Un repuesto no tiene" : `${r.sinCosto} repuestos no tienen`} costo cargado.`}
+      {r.sinCosto > 0 && (
+        <p className="mt-1 text-center text-[11px] text-neutral-500">
+          {r.sinCosto === 1 ? "Un repuesto no tiene" : `${r.sinCosto} repuestos no tienen`} costo cargado.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** «Cobro y entrega» del detalle: cómo pagó (medio, caja, moneda, monto con
+ * el snapshot en pesos si fue en pesos), cuándo se entregó y lo que falta
+ * cobrar. Los montos guardados no se recalculan con la cotización de hoy. */
+function CobroEntrega({
+  ticket,
+  cajas,
+  onSenar,
+}: {
+  ticket: Ticket;
+  cajas: Caja[];
+  onSenar: () => void;
+}) {
+  const entregado = ticket.estado === "entregado";
+  // Antes de entregar, la seña es el único pago; al entregar queda guardada
+  // como primer pago (`sena: true`).
+  const pagos = ticket.pagos?.length
+    ? ticket.pagos
+    : ticket.sena
+      ? [pagoDeSena(ticket.sena)]
+      : [];
+  const cobrado = pagos.reduce((a, p) => a + p.montoUsd, 0);
+  const saldo = Math.max(0, ticket.presupuestoUsd - cobrado);
+  return (
+    <div className="mt-4">
+      <div className="mb-1.5 flex items-center justify-between border-b border-neutral-200 pb-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+          Cobro y entrega
+        </p>
+        {!entregado && !ticket.sena && (
+          <button
+            onClick={onSenar}
+            className="flex items-center gap-1 text-xs font-semibold text-accent hover:text-accent/80"
+          >
+            <Plus className="h-3.5 w-3.5" /> Registrar seña
+          </button>
+        )}
+      </div>
+      <div className="rounded-xl border border-neutral-200 bg-white text-[13px]">
+        <div className="grid grid-cols-3 divide-x divide-neutral-100 border-b border-neutral-100">
+          <Dato label="Ingresó" valor={ticket.ingreso} />
+          <Dato
+            label="Retiró"
+            valor={entregado ? (ticket.entregado ?? "Sin fecha") : "Todavía no"}
+            clase={entregado ? "text-emerald-700" : "text-neutral-500"}
+          />
+          <Dato
+            label={saldo > 0 ? "Falta cobrar" : "Cobrado"}
+            valor={fmtUsd(saldo > 0 ? saldo : cobrado)}
+            clase={saldo > 0 ? "text-amber-700" : "text-emerald-700"}
+          />
+        </div>
+        {pagos.length === 0 ? (
+          <p className="px-3 py-2 text-center text-[12px] text-neutral-500">
+            {entregado ? "Se entregó sin pagos registrados." : "Sin pagos registrados todavía."}
+          </p>
+        ) : (
+          <ul className="divide-y divide-neutral-100">
+            {pagos.map((p, i) => {
+              const medio = medioPagoCfg[p.medio];
+              const caja = cajas.find((c) => c.id === p.cajaId);
+              const moneda = p.caja === "ars" ? "Pesos" : "Dólares";
+              const monto = montoDoblePago(p);
+              return (
+                <li key={i} className="flex items-center gap-2 px-3 py-2.5">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                    <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medio.tone])} />
+                    {medio.label}
+                  </span>
+                  {p.sena && (
+                    <span className="shrink-0 rounded-md bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                      Seña
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-start text-[12px] text-neutral-500">
+                    {[caja?.nombre, p.medio === "cuenta_corriente" ? null : moneda]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    {p.recargoPct ? ` · +${p.recargoPct} % recargo` : ""}
+                  </span>
+                  <span className="flex shrink-0 flex-col items-center leading-tight tabular-nums">
+                    <span className="font-medium text-neutral-900">{fmtUsd(monto.usd)}</span>
+                    {monto.ars !== undefined && (
+                      <span className="text-[10px] text-neutral-500">({fmtArs(monto.ars)})</span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** «Registrar seña» de un ticket ya cargado: caja + monto en su moneda. */
+function SenaTicketDialog({
+  ticket,
+  cajas,
+  onClose,
+  onGuardado,
+}: {
+  ticket: Ticket | null;
+  cajas: Caja[];
+  onClose: () => void;
+  onGuardado: (t: Ticket) => void;
+}) {
+  const dolar = useDolar().venta;
+  const activas = cajas.filter((c) => c.activa && c.medioPago !== "canje");
+  const [cajaId, setCajaId] = useState(activas[0]?.id ?? "");
+  const [monto, setMonto] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const caja = activas.find((c) => c.id === cajaId);
+  const n = monto.trim() === "" ? Number.NaN : Number(monto);
+  const senaUsd = caja ? (senaEnCaja(caja.moneda, n, dolar)?.senaUsd ?? null) : null;
+
+  function guardar() {
+    if (!ticket || !caja || senaUsd === null) return;
+    setError(null);
+    startTransition(async () => {
+      try {
+        onGuardado(await registrarSenaTicketAction(ticket.id, { cajaId, monto: n, cotizacion: dolar }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "No se pudo registrar la seña.");
+      }
+    });
+  }
+
+  return (
+    <Dialog
+      open={!!ticket}
+      onClose={onClose}
+      title="Registrar seña"
+      description={ticket ? `Ticket #${ticket.id} · ${nombrePropio(ticket.cliente)}` : ""}
+      formulario
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} fullOnMobile>
+            Cancelar
+          </Button>
+          <Button
+            loading={pending}
+            disabled={!caja || senaUsd === null || pending}
+            onClick={guardar}
+            fullOnMobile
+          >
+            {pending ? "Guardando…" : "Registrar seña"}
+          </Button>
+        </>
+      }
+    >
+      <SenaTurnoFields
+        abona
+        onAbona={() => {}}
+        cajas={activas}
+        cajaId={cajaId}
+        onCaja={setCajaId}
+        monto={monto}
+        onMonto={setMonto}
+        senaUsd={senaUsd}
+        fija={false}
+      />
+      {error && <p className="mt-3 text-center text-sm text-red-600">{error}</p>}
+    </Dialog>
+  );
+}
+
+function Dato({ label, valor, clase }: { label: string; valor: string; clase?: string }) {
+  return (
+    <div className="px-2 py-1.5 text-center">
+      <p className="text-[9px] font-semibold uppercase tracking-wider text-neutral-500">{label}</p>
+      <p className={cn("truncate text-[13px] font-medium tabular-nums text-neutral-900", clase)}>
+        {valor}
       </p>
     </div>
   );
@@ -1641,30 +1842,77 @@ function NuevoTicketDialog({
   onCreate,
   clientesOpciones,
   tecnicos,
+  tiendas,
+  nombrePrincipal,
+  turno,
+  cajas,
 }: {
+  turno: Turno | null;
+  cajas: Caja[];
   open: boolean;
   onClose: () => void;
   onCreate: (t: Ticket) => void;
   clientesOpciones: ClienteOpcion[];
   tecnicos: { id: string; nombre: string }[];
+  tiendas: Tienda[];
+  nombrePrincipal: string;
 }) {
-  const [cliente, setCliente] = useState<ClienteSeleccion | null>(null);
+  // Tienda que se encarga: hay que elegirla («» = sin elegir). Sin tiendas
+  // extra no hay nada que elegir: va la principal.
+  // Desde un turno: la tienda del turno (o la principal).
+  const [tiendaSel, setTiendaSel] = useState(
+    turno ? (turno.tiendaId ?? TIENDA_PRINCIPAL_SEL) : tiendas.length === 0 ? TIENDA_PRINCIPAL_SEL : "",
+  );
+  const [tiendaNueva, setTiendaNueva] = useState("");
+  const [tiendaModal, setTiendaModal] = useState(false);
+  const [tiendaModalNombre, setTiendaModalNombre] = useState("");
+  const tienda: TiendaSeleccion | null =
+    tiendaSel === TIENDA_NUEVA_SEL
+      ? { tipo: "nueva", nombre: tiendaNueva }
+      : tiendaSel === TIENDA_PRINCIPAL_SEL
+        ? { tipo: "principal" }
+        : tiendaSel
+          ? { tipo: "existente", id: tiendaSel }
+          : null;
+  const [cliente, setCliente] = useState<ClienteSeleccion | null>(() =>
+    !turno
+      ? null
+      : turno.clienteId
+        ? { tipo: "existente", id: turno.clienteId, nombre: turno.cliente }
+        : { tipo: "nuevo", nombre: turno.cliente },
+  );
   const [marca, setMarca] = useState("Apple");
   const [equipo, setEquipo] = useState("");
   const [imei, setImei] = useState("");
-  const [falla, setFalla] = useState("");
+  const [falla, setFalla] = useState(turno?.nota ?? "");
   const [reparacionSolicitada, setReparacionSolicitada] = useState("");
   const [claveCodigo, setClaveCodigo] = useState("");
   const [descripcionEquipo, setDescripcionEquipo] = useState("");
   const [tecnicoId, setTecnicoId] = useState("");
   const [checklist, setChecklist] = useState<Checklist>(CHECKLIST_VACIO);
   const [pending, startTransition] = useTransition();
+  // Seña al recibir el equipo (si viene de un turno con seña, se traspasa esa).
+  const dolar = useDolar().venta;
+  const cajasSena = cajas.filter((c) => c.activa && c.medioPago !== "canje");
+  const [abonaSena, setAbonaSena] = useState(false);
+  const [senaCajaId, setSenaCajaId] = useState(cajasSena[0]?.id ?? "");
+  const [senaMonto, setSenaMonto] = useState("");
+  const cajaSena = cajasSena.find((c) => c.id === senaCajaId);
+  const montoSena = senaMonto.trim() === "" ? Number.NaN : Number(senaMonto);
+  const senaUsd =
+    abonaSena && cajaSena ? (senaEnCaja(cajaSena.moneda, montoSena, dolar)?.senaUsd ?? null) : null;
+  const sena: SenaCaja | null =
+    !turno && abonaSena && senaUsd !== null ? { cajaId: senaCajaId, monto: montoSena, cotizacion: dolar } : null;
+  const senaValida = !!turno || !abonaSena || senaUsd !== null;
 
   function submit() {
-    if (!cliente || cliente.tipo === "libre") return;
+    if (!cliente || cliente.tipo === "libre" || !tienda) return;
     startTransition(async () => {
       const ticket = await createTicketAction({
         cliente,
+        tienda,
+        sena,
+        turnoId: turno?.id,
         marca,
         equipo,
         imei,
@@ -1686,6 +1934,10 @@ function NuevoTicketDialog({
       setDescripcionEquipo("");
       setTecnicoId("");
       setChecklist(CHECKLIST_VACIO);
+      setTiendaSel(tiendas.length === 0 ? TIENDA_PRINCIPAL_SEL : "");
+      setTiendaNueva("");
+      setAbonaSena(false);
+      setSenaMonto("");
     });
   }
 
@@ -1694,9 +1946,13 @@ function NuevoTicketDialog({
       open={open}
       onClose={onClose}
       size="3xl"
-      title="Nuevo ticket de reparación"
+      title={turno ? "Pasar turno a reparación" : "Nuevo ticket de reparación"}
       formulario
-      description="Se crea en estado «Recibido»."
+      description={
+        turno
+          ? `Turno de ${nombrePropio(turno.cliente)} · se crea en «Recibido» y el turno queda atendido.`
+          : "Se crea en estado «Recibido»."
+      }
       footer={
         <>
           <Button
@@ -1707,7 +1963,7 @@ function NuevoTicketDialog({
           </Button>
           <Button loading={pending}
             onClick={submit}
-            disabled={!equipo || !falla || !cliente || pending}
+            disabled={!equipo || !falla || !cliente || !tienda || !senaValida || pending}
             variant="primary" fullOnMobile
           >
             {pending ? "Creando…" : "Crear ticket"}
@@ -1717,8 +1973,36 @@ function NuevoTicketDialog({
     >
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start lg:gap-6 lg:space-y-0">
         <GrillaCampos>
-          <Field label="Cliente" className="sm:col-span-3">
+          <Field label="Cliente" className="sm:col-span-2">
             <ClientePicker clientes={clientesOpciones} value={cliente} onChange={setCliente} />
+          </Field>
+          <Field label="Tienda">
+            <Select
+              value={tiendaSel}
+              onChange={(e) => {
+                if (e.target.value === TIENDA_NUEVA_SEL) {
+                  setTiendaModalNombre("");
+                  setTiendaModal(true);
+                  return;
+                }
+                setTiendaSel(e.target.value);
+              }}
+            >
+              {tiendas.length > 0 && (
+                <option value="" disabled>
+                  Elegí la tienda
+                </option>
+              )}
+              <option value={TIENDA_PRINCIPAL_SEL}>{nombrePrincipal || "Tienda principal"}</option>
+              {tiendas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre}
+                </option>
+              ))}
+              <option value={TIENDA_NUEVA_SEL}>
+                {tiendaNueva ? `${tiendaNueva} (nueva)` : "+ Nueva tienda…"}
+              </option>
+            </Select>
           </Field>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 sm:col-span-3">
             Datos del equipo
@@ -1779,6 +2063,32 @@ function NuevoTicketDialog({
               placeholder="Golpes, funda, mica, accesorios que trae…"
             />
           </Field>
+          <div className="sm:col-span-3">
+            {turno ? (
+              turno.sena && (
+                <p className="rounded-lg bg-accent-soft px-3 py-2 text-center text-[13px] text-neutral-700">
+                  Seña del turno: <strong className="tabular-nums">
+                    {cajas.find((c) => c.id === turno.sena!.cajaId)?.moneda === "ars"
+                      ? fmtArs(turno.sena.monto)
+                      : fmtUsd(turno.sena.monto)}
+                  </strong>{" "}
+                  · pasa a esta reparación y se descuenta al entregar.
+                </p>
+              )
+            ) : (
+              <SenaTurnoFields
+                abona={abonaSena}
+                onAbona={setAbonaSena}
+                cajas={cajasSena}
+                cajaId={senaCajaId}
+                onCaja={setSenaCajaId}
+                monto={senaMonto}
+                onMonto={setSenaMonto}
+                senaUsd={senaUsd}
+                fija={false}
+              />
+            )}
+          </div>
         </GrillaCampos>
 
         <div>
@@ -1792,6 +2102,40 @@ function NuevoTicketDialog({
           />
         </div>
       </div>
+      <Dialog
+        open={tiendaModal}
+        onClose={() => setTiendaModal(false)}
+        title="Nueva tienda"
+        formulario
+        footer={
+          <>
+            <Button onClick={() => setTiendaModal(false)} variant="outline" fullOnMobile>
+              Cancelar
+            </Button>
+            <Button
+              disabled={!tiendaModalNombre.trim()}
+              onClick={() => {
+                setTiendaNueva(tiendaModalNombre.trim());
+                setTiendaSel(TIENDA_NUEVA_SEL);
+                setTiendaModal(false);
+              }}
+              variant="primary"
+              fullOnMobile
+            >
+              Usar esta tienda
+            </Button>
+          </>
+        }
+      >
+        <Field label="Nombre de la tienda">
+          <Input
+            value={tiendaModalNombre}
+            onChange={(e) => setTiendaModalNombre(e.target.value)}
+            maxLength={TIENDA_NOMBRE_MAX}
+            autoFocus
+          />
+        </Field>
+      </Dialog>
     </Dialog>
   );
 }
@@ -1836,6 +2180,16 @@ function EntregarEquipoDialog({
 }) {
   const [checklist, setChecklist] = useState<Checklist>(
     ticket?.checklistEgreso ?? CHECKLIST_VACIO,
+  );
+  // Cuándo retira: por defecto ahora; se corrige si se carga la entrega después.
+  const [retiroFecha, setRetiroFecha] = useState(() => hoyISO());
+  const [retiroHora, setRetiroHora] = useState(() =>
+    new Date().toLocaleTimeString("es-AR", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }),
   );
 
   // Sin la caja de canje: un ticket no genera compras de canje, ese medio
@@ -1886,7 +2240,7 @@ function EntregarEquipoDialog({
   // Con costo arranca con un pago por completar (igual que "Nueva venta");
   // sin costo (ej. reparación bajo garantía) no se exige ninguno.
   const [pagos, setPagos] = useState<DraftPago[]>(() =>
-    ticket && ticket.presupuestoUsd > 0
+    ticket && aCobrarAlEntregar(ticket.presupuestoUsd, ticket.sena) > 0
       ? [
           {
             _k: rid(),
@@ -1901,7 +2255,8 @@ function EntregarEquipoDialog({
 
   // El total a cobrar es fijo -- es el presupuesto del ticket, no hay
   // ítems que armar como en "Nueva venta".
-  const total = ticket?.presupuestoUsd ?? 0;
+  // Lo que falta: el presupuesto menos la seña (que ya entró a caja).
+  const total = ticket ? aCobrarAlEntregar(ticket.presupuestoUsd, ticket.sena) : 0;
   const restante = calcularRestante(total, pagos);
 
   // No hace falta validar cliente ni ítems -- el ticket ya los tiene.
@@ -1934,6 +2289,8 @@ function EntregarEquipoDialog({
         checklist,
         pagos: pagos.map(({ _k, ...p }) => p),
         dolarVenta,
+        retiroFecha,
+        retiroHora,
       });
       onEntregar(actualizado);
     });
@@ -1989,7 +2346,28 @@ function EntregarEquipoDialog({
 
         {/* Pago */}
         <Card className="p-4">
-          <Eyebrow>Pago · Total {fmtUsd(total)}</Eyebrow>
+          <Eyebrow>Retiro</Eyebrow>
+          <div className="mb-4 grid grid-cols-2 gap-3">
+            <Field label="Fecha de retiro">
+              <InputFecha value={retiroFecha} onChange={setRetiroFecha} max={hoyISO()} />
+            </Field>
+            <Field label="Hora">
+              <Input
+                type="time"
+                value={retiroHora}
+                onChange={(e) => setRetiroHora(e.target.value)}
+              />
+            </Field>
+          </div>
+          <Eyebrow>
+            Pago · {ticket?.sena ? `A cobrar ${fmtUsd(total)}` : `Total ${fmtUsd(total)}`}
+          </Eyebrow>
+          {ticket?.sena && (
+            <p className="-mt-1 mb-3 text-center text-xs text-neutral-500">
+              Presupuesto {fmtUsd(ticket.presupuestoUsd)} − seña {fmtUsd(ticket.sena.montoUsd)} (ya
+              está en caja)
+            </p>
+          )}
 
           <div className="space-y-2">
             {pagos.length === 0 ? (
@@ -2157,3 +2535,31 @@ function EntregarEquipoDialog({
     </Dialog>
   );
 }
+
+/** Alinea una celda al principio: el global centra todo `th`/`td` y le gana a
+ * `text-start` (ver «Reglas globales de tablas» en CLAUDE.md). */
+const AL_PRINCIPIO = { textAlign: "left" } as const;
+/** Montos de la tabla de servicios: a la derecha (mismo motivo que arriba). */
+const AL_FINAL = { textAlign: "right" } as const;
+
+/** Estado del ticket con fondo de su color (cada estado se distingue). */
+function ChipEstadoTicket({ estado }: { estado: TicketStatus }) {
+  const st = ticketStatus[estado];
+  // «Entregado» mantiene el chip gris pero con el punto verde: cerró el circuito.
+  const punto = estado === "entregado" ? "bg-emerald-500" : dotClass[st.tone];
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium",
+        chipTonoClass[st.tone],
+      )}
+    >
+      <span className={cn("h-1.5 w-1.5 rounded-full", punto)} />
+      {st.label}
+    </span>
+  );
+}
+
+/** Valores del Select de Tienda de «Nuevo ticket» (además de los ids). */
+const TIENDA_PRINCIPAL_SEL = "__principal__";
+const TIENDA_NUEVA_SEL = "__nueva__";

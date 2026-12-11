@@ -16,7 +16,33 @@ const num1 = new Intl.NumberFormat("es-AR", {
 export const fmtUsd = (n: number) =>
   `U$ ${num.format(Math.round(n))}`;
 
+const num1Fijo = new Intl.NumberFormat("es-AR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: "always",
+});
+/** Dólares con **un decimal fijo**: "U$ 1.590,5" / "U$ 590,0". Para costos y
+ * precios unitarios del detalle de una venta, donde los centavos del
+ * prorrateo del descuento importan; el resto de la app sigue con `fmtUsd`. */
+export const fmtUsd1 = (n: number) => `U$ ${num1Fijo.format(n)}`;
+
 export const fmtArs = (n: number) => ars.format(n);
+
+const PARTICULAS = new Set(["de", "del", "la", "las", "los", "y", "da", "di"]);
+/** Nombre para mostrar sin gritar: los nombres se guardan en MAYÚSCULA (trigger
+ * `zz_mayusculas`), en tablas se muestran «Maria Paz de la Torre». Solo
+ * presentación: nunca para guardar ni comparar. */
+export function nombrePropio(s: string): string {
+  return s
+    .toLocaleLowerCase("es-AR")
+    .split(/(\s+|-)/)
+    .map((p, i) =>
+      i > 0 && PARTICULAS.has(p)
+        ? p
+        : p.charAt(0).toLocaleUpperCase("es-AR") + p.slice(1),
+    )
+    .join("");
+}
 export const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
 export const fmtNum = (n: number) => num.format(n);
 /** Un decimal máximo, con miles agrupados ("12.345,6"). */

@@ -817,7 +817,7 @@ function CarritoBuscador({
 
 /** Seña del turno: casilla «Abonó seña» + caja (cualquiera activa) + monto
  * en la moneda de esa caja. Mismo armado que la seña de un pedido. */
-function SenaTurnoFields({
+export function SenaTurnoFields({
   abona,
   onAbona,
   cajas,

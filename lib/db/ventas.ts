@@ -2,7 +2,7 @@ import "server-only";
 import { listCategorias } from "@/lib/db/categorias";
 import { errorDiferencia, precioMayoristaDe } from "@/lib/precios";
 import { createServerClient } from "@/lib/auth/supabase";
-import { fechaISOAR, fmtDayMonth } from "@/lib/format";
+import { fechaISOAR, fmtDayMonth, fmtTime } from "@/lib/format";
 import { addMovimiento, deleteCelular, moverStockOtro } from "@/lib/db/inventario";
 import { createMovimientoCC } from "@/lib/db/cuentas-corrientes";
 import { createCompra } from "@/lib/db/compras";
@@ -33,7 +33,7 @@ import {
 import { rangoDe, TIENDA_PRINCIPAL, type FiltrosVentas } from "@/lib/ventas-filtros";
 import { sumarDias, type Rango } from "@/lib/date-presets";
 import { PAGE_SIZE } from "@/lib/pagination";
-import type { CanjeEquipo, CelularStatus, MedioPago, ModalidadVenta, Pago, Venta, VentaItem, VueltoVenta } from "@/lib/types";
+import type { CambioItem, CambioVenta, CanjeEquipo, CelularStatus, MedioPago, ModalidadVenta, Pago, Venta, VentaItem, VueltoVenta } from "@/lib/types";
 
 /** Cantidad de ventas por procedencia (canal) -- usado por
  * `FuenteClientes` en Clientes. */
@@ -62,6 +62,7 @@ type VentaItemRepuestoRow = {
 };
 
 type VentaItemRow = {
+  id?: string;
   detalle: string;
   cantidad: number;
   precio_usd: number;
@@ -78,6 +79,34 @@ type VentaItemRow = {
   celulares?: UnidadRow | null;
   notebooks?: (Omit<UnidadRow, "imei"> & { numero_serie: string | null }) | null;
 };
+
+type CambioRow = {
+  id: string;
+  fecha: string;
+  motivo: string;
+  usuario_nombre: string;
+  cantidad: number;
+  devuelto: CambioItem;
+  nuevo: CambioItem;
+  destino: CambioVenta["destino"];
+  diferencia_tipo: CambioVenta["diferenciaTipo"];
+  diferencia_usd: number | string;
+};
+
+function toCambio(r: CambioRow): CambioVenta {
+  return {
+    id: r.id,
+    fecha: `${fmtDayMonth(r.fecha)} ${fmtTime(r.fecha)}`,
+    motivo: r.motivo,
+    usuario: r.usuario_nombre,
+    cantidad: r.cantidad,
+    devuelto: r.devuelto,
+    nuevo: r.nuevo,
+    destino: r.destino,
+    diferenciaTipo: r.diferencia_tipo,
+    diferenciaUsd: Number(r.diferencia_usd),
+  };
+}
 
 type UnidadRow = { imei: string | null; bateria: number | null; condicion: string | null };
 
@@ -101,15 +130,18 @@ type VentaRow = {
   regalo: boolean;
   pagos: Pago[];
   vuelto?: VueltoVenta | null;
+  cotizacion?: number | string | null;
   margen_pct: number | null;
+  cambios_venta?: CambioRow[] | null;
   tipo: "venta" | "reparacion";
 };
 
 const VENTA_COLS =
-  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, margen_pct, tipo";
+  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, margen_pct, tipo, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
 
 function toVentaItem(row: VentaItemRow): VentaItem {
   return {
+    itemId: row.id,
     detalle: row.detalle,
     cantidad: row.cantidad,
     precioUsd: row.precio_usd,
@@ -157,7 +189,12 @@ function toVenta(
     diferenciaUsd: Number(row.diferencia_usd ?? 0) > 0 ? Number(row.diferencia_usd) : undefined,
     pagos: row.pagos ?? [],
     vuelto: row.vuelto ?? undefined,
+    cotizacion: Number(row.cotizacion) > 0 ? Number(row.cotizacion) : undefined,
     margenPct: row.margen_pct ?? 0,
+    cambios: (row.cambios_venta ?? [])
+      .slice()
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))
+      .map(toCambio),
     tipo: row.tipo,
     tieneMovimientoCaja,
     tieneMovimientoCC,
@@ -717,7 +754,7 @@ async function vueltoDeCaja(
     cajaId: caja.id,
     caja: "ars",
     montoUsd,
-    cotizacion: dolarVenta,
+    // La cotización va una sola vez, en la venta (`ventas.cotizacion`).
     montoArs: Math.round(montoUsd * dolarVenta),
   };
 }
@@ -830,7 +867,8 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
     }
     if (p.caja !== "ars" || !p.cajaId) return p;
     const montoArs = Math.round(montoConRecargo(p.montoUsd, p.recargoPct) * data.dolarVenta);
-    return { ...p, cotizacion: data.dolarVenta, montoArs };
+    // Sin `cotizacion` por pago: se guarda una sola vez en la venta.
+    return { ...p, cotizacion: undefined, montoArs };
   });
   const { data: ventaRow, error } = await supabase
     .from("ventas")
@@ -848,6 +886,9 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
       regalo: esRegalo,
       pagos: data.senaTurno ? [...pagosSinCanje, data.senaTurno] : pagosSinCanje,
       vuelto: vuelto ?? null,
+      // Una sola cotización por venta: la misma con la que se calcularon
+      // los pesos de cada pago/vuelto y los movimientos de caja.
+      cotizacion: data.dolarVenta > 0 ? data.dolarVenta : null,
       margen_pct: margenPct,
       tipo: data.tipo,
     })
@@ -1027,6 +1068,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
           aclaraciones: c.detalles?.trim() || undefined,
           canje: {
             modelo: c.modelo.trim(),
+            almacenamiento: c.almacenamiento?.trim() || undefined,
             color: c.color.trim(),
             condicion: c.condicion,
             bateria: bateriaCanje(c),
@@ -1316,7 +1358,7 @@ export async function listVendedores(): Promise<{ id: string; nombre: string }[]
  * (el de la unidad o el de su variante, `precioMayoristaDe`). */
 export async function preciosDelStock(
   items: Pick<VentaItem, "celularId" | "notebookId" | "otroId">[],
-): Promise<Map<string, { precioUsd: number; mayoristaUsd: number | null }>> {
+): Promise<Map<string, { precioUsd: number; mayoristaUsd: number | null; precioArs?: number | null }>> {
   const supabase = createServerClient();
   const ids = (k: "celularId" | "notebookId" | "otroId") =>
     [...new Set(items.map((i) => i[k]).filter((x): x is string => !!x))];
@@ -1345,11 +1387,11 @@ export async function preciosDelStock(
           .in("id", notebookIds)
       : Promise.resolve({ data: [], error: null }),
     otroIds.length
-      ? supabase.from("otros_items").select("id, precio_usd").in("id", otroIds)
+      ? supabase.from("otros_items").select("id, precio_usd, precio_ars").in("id", otroIds)
       : Promise.resolve({ data: [], error: null }),
   ]);
   for (const r of [cel, nb, otros]) if (r.error) throw r.error;
-  const mapa = new Map<string, { precioUsd: number; mayoristaUsd: number | null }>();
+  const mapa = new Map<string, { precioUsd: number; mayoristaUsd: number | null; precioArs?: number | null }>();
   const unidad = (prefijo: string, rows: UnidadRow[]) => {
     for (const r of rows) {
       mapa.set(prefijo + r.id, {
@@ -1363,8 +1405,12 @@ export async function preciosDelStock(
   };
   unidad("c:", (cel.data ?? []) as unknown as UnidadRow[]);
   unidad("n:", (nb.data ?? []) as unknown as UnidadRow[]);
-  for (const r of (otros.data ?? []) as { id: string; precio_usd: number }[]) {
-    mapa.set("o:" + r.id, { precioUsd: Number(r.precio_usd), mayoristaUsd: null });
+  for (const r of (otros.data ?? []) as { id: string; precio_usd: number; precio_ars: number | string | null }[]) {
+    mapa.set("o:" + r.id, {
+      precioUsd: Number(r.precio_usd),
+      mayoristaUsd: null,
+      precioArs: r.precio_ars != null ? Number(r.precio_ars) : null,
+    });
   }
   return mapa;
 }

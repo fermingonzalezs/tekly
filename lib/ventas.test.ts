@@ -13,6 +13,12 @@ import {
   saldarUltimoPago,
   montoConRecargo,
   montoPagoLabel,
+  montoDoblePago,
+  montoDobleVuelto,
+  montoDobleLabel,
+  montoVueltoLabel,
+  cotizacionDePago,
+  ventaTienePesos,
   margenVenta,
   costoUnitarioItem,
   margenPonderado,
@@ -77,14 +83,60 @@ describe("montoConRecargo", () => {
 });
 
 describe("montoPagoLabel", () => {
-  it("pago a una caja ARS con snapshot: usa el monto en pesos guardado", () => {
-    expect(montoPagoLabel({ medio: "pesos", montoUsd: 100, caja: "ars", montoArs: 161150, cotizacion: 1465 })).toBe("$\u00a0161.150");
+  it("pago a una caja ARS con snapshot: U$ (recargo incluido) y los pesos guardados", () => {
+    expect(
+      montoPagoLabel({ medio: "pesos", montoUsd: 100, recargoPct: 10, caja: "ars", montoArs: 161150, cotizacion: 1465 }),
+    ).toBe("U$ 110 ($\u00a0161.150)");
   });
   it("pago ARS sin snapshot (venta vieja): cae a USD, nunca recalcula", () => {
     expect(montoPagoLabel({ medio: "pesos", montoUsd: 100, caja: "ars" })).toBe("U$ 100");
   });
   it("pago USD: siempre USD", () => {
     expect(montoPagoLabel({ medio: "dolares", montoUsd: 250, caja: "usd" })).toBe("U$ 250");
+  });
+});
+
+describe("montoDoble", () => {
+  it("pago en pesos: U$ arriba y los pesos reales", () => {
+    expect(montoDoblePago({ montoUsd: 50, montoArs: 73250 })).toEqual({ usd: 50, ars: 73250 });
+  });
+  it("pago en dólares con recargo: solo U$, con el recargo", () => {
+    expect(montoDoblePago({ montoUsd: 100, recargoPct: 10 })).toEqual({ usd: 110 });
+  });
+  it("vuelto en pesos", () => {
+    expect(montoDobleVuelto({ montoUsd: 20, montoArs: 29300 })).toEqual({ usd: 20, ars: 29300 });
+    expect(montoVueltoLabel({ medio: "pesos", cajaId: "c", caja: "ars", montoUsd: 20, montoArs: 29300 })).toBe(
+      "U$ 20 ($\u00a029.300)",
+    );
+  });
+  it("texto de una línea", () => {
+    expect(montoDobleLabel({ usd: 50 })).toBe("U$ 50");
+  });
+});
+
+describe("cotizacionDePago", () => {
+  it("usa la de la venta (se guarda una sola vez)", () => {
+    expect(cotizacionDePago({}, 1465)).toBe(1465);
+    expect(cotizacionDePago({ cotizacion: 1400 }, 1465)).toBe(1465);
+  });
+  it("venta vieja sin cotización propia: la del pago", () => {
+    expect(cotizacionDePago({ cotizacion: 1400 }, undefined)).toBe(1400);
+  });
+  it("seña de un turno: conserva la suya (se cobró otro día)", () => {
+    expect(cotizacionDePago({ cotizacion: 1400, senaTurnoId: "t1" }, 1465)).toBe(1400);
+  });
+});
+
+describe("ventaTienePesos", () => {
+  it("detecta pagos o vuelto en pesos", () => {
+    expect(ventaTienePesos({ pagos: [{ medio: "dolares", montoUsd: 1, caja: "usd" }] })).toBe(false);
+    expect(ventaTienePesos({ pagos: [{ medio: "pesos", montoUsd: 1, caja: "ars", montoArs: 1465 }] })).toBe(true);
+    expect(
+      ventaTienePesos({
+        pagos: [{ medio: "dolares", montoUsd: 30, caja: "usd" }],
+        vuelto: { medio: "pesos", cajaId: "c", caja: "ars", montoUsd: 5, montoArs: 7325 },
+      }),
+    ).toBe(true);
   });
 });
 

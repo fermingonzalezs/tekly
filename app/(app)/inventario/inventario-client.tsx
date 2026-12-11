@@ -23,6 +23,7 @@ import {
   Settings2,
   Tag,
   Trash2,
+  Pencil,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
@@ -43,10 +44,13 @@ import {
   celularStatus,
   repuestoEstado,
   dotClass,
+  ALMACENAMIENTOS_CELULAR,
 } from "@/lib/status";
 import { filterPill, thDivider } from "@/lib/ui-styles";
 import { GHOST_STRIPES, chartColor } from "@/lib/chart";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtArs } from "@/lib/format";
+import { useDolar } from "@/lib/dolar";
+import { precioOtroLabel } from "@/lib/precios";
 import {
   coincideBusquedaOtro,
   coincideSerie,
@@ -70,6 +74,11 @@ import {
   valorPorProveedor,
   coincideCondicion,
   opcionesCondicionCelular,
+  diasEnStock,
+  porPrecioDesc,
+  resumenStockOtros,
+  resumenStockUnidades,
+  type ResumenStock,
 } from "@/lib/inventario";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
@@ -106,8 +115,24 @@ import type { NotebookInput } from "@/lib/db/notebooks";
 import { CopiarTexto } from "@/components/copiar-texto";
 import { BotonCarrito } from "@/components/ventas/carrito-venta";
 import { SelectorVariante } from "@/components/inventario/selector-variante";
+import {
+  BandaVariante,
+  BotonVenderEquipo,
+  CampoBateria,
+  ChipEstado,
+  CampoEd,
+  CampoMonto,
+  CampoTexto,
+  Grilla4,
+  PieEdicion,
+  SelectEstado,
+  TituloSeccion,
+  VerEquipo,
+} from "@/components/inventario/detalle-equipo";
 import { VarianteDialog } from "@/components/inventario/variante-dialog";
 import { VariantesTabla } from "@/components/inventario/variantes-tabla";
+import { OtrosAgrupados } from "@/components/inventario/otros-agrupados";
+import { RepuestosAgrupados } from "@/components/inventario/repuestos-agrupados";
 import {
   RenombrarGrupoDialog,
   UnirVariantesDialog,
@@ -331,6 +356,8 @@ export function InventarioClient({
   // se persiste entre visitas.
   const [vistaCelulares, setVistaCelulares] = useState<"agrupado" | "unidades">("agrupado");
   const [vistaNotebooks, setVistaNotebooks] = useState<"agrupado" | "unidades">("agrupado");
+  const [vistaRepuestos, setVistaRepuestos] = useState<"agrupado" | "lista">("agrupado");
+  const [vistaOtros, setVistaOtros] = useState<"agrupado" | "lista">("agrupado");
   const [verVariantesDesactivadas, setVerVariantesDesactivadas] = useState(false);
   const [varianteEditando, setVarianteEditando] = useState<Variante | null>(null);
   const [grupoRenombrando, setGrupoRenombrando] = useState<string | null>(null);
@@ -495,14 +522,17 @@ export function InventarioClient({
   }, [urlParams]);
 
   const needle = q.trim().toLowerCase();
-  const celularesFiltrados = celulares.filter(
-    (e) =>
-      (celularFiltro === "todos" || e.estado === celularFiltro) &&
-      coincideCondicion(e.condicion, condicionFiltro) &&
-      (!needle ||
-        e.modelo.toLowerCase().includes(needle) ||
-        e.color.toLowerCase().includes(needle) ||
-        coincideSerie(e.imei, q)),
+  // Vista Unidades: el más caro primero (`porPrecioDesc`).
+  const celularesFiltrados = porPrecioDesc(
+    celulares.filter(
+      (e) =>
+        (celularFiltro === "todos" || e.estado === celularFiltro) &&
+        coincideCondicion(e.condicion, condicionFiltro) &&
+        (!needle ||
+          e.modelo.toLowerCase().includes(needle) ||
+          e.color.toLowerCase().includes(needle) ||
+          coincideSerie(e.imei, q)),
+    ),
   );
   const notebooksFiltrados = notebooks.filter(
     (n) =>
@@ -623,6 +653,9 @@ export function InventarioClient({
   })).filter((b) => b.value > 0);
   const rep = resumenRepuestos(repuestos);
   const ot = resumenOtros(otrosVista);
+  const stockCel = resumenStockUnidades(celulares);
+  const stockNb = resumenStockUnidades(notebooks);
+  const stockOt = resumenStockOtros(otrosVista);
   const estadoSlices = celularesPorEstado(celulares);
   const agingRows = agingCelulares(celulares, movimientos, hoy);
   const stockMinRows = stockVsMinimo(repuestos);
@@ -783,20 +816,38 @@ export function InventarioClient({
         </Select>
       </>
     ) : tab === "repuestos" ? (
-      <Select
-        value={repuestoFiltro}
-        onChange={(e) =>
-          setRepuestoFiltro(e.target.value as "todos" | "bajo" | "sin")
-        }
-        className={cn("w-full md:w-52", filterPill)}
-        aria-label="Filtrar por stock"
-      >
-        <option value="todos">Todo el stock</option>
-        <option value="bajo">Bajo mínimo</option>
-        <option value="sin">Sin stock</option>
-      </Select>
+      <>
+        <Tabs
+          value={vistaRepuestos}
+          onChange={setVistaRepuestos}
+          options={[
+            { value: "agrupado" as const, label: "Agrupado" },
+            { value: "lista" as const, label: "Lista" },
+          ]}
+        />
+        <Select
+          value={repuestoFiltro}
+          onChange={(e) =>
+            setRepuestoFiltro(e.target.value as "todos" | "bajo" | "sin")
+          }
+          className={cn("w-full md:w-52", filterPill)}
+          aria-label="Filtrar por stock"
+        >
+          <option value="todos">Todo el stock</option>
+          <option value="bajo">Bajo mínimo</option>
+          <option value="sin">Sin stock</option>
+        </Select>
+      </>
     ) : (
       <>
+        <Tabs
+          value={vistaOtros}
+          onChange={setVistaOtros}
+          options={[
+            { value: "agrupado" as const, label: "Agrupado" },
+            { value: "lista" as const, label: "Lista" },
+          ]}
+        />
         {otrosCat === "resto" && catsEnOtros.length > 1 && (
           <Select
             value={catFiltroOtros}
@@ -912,107 +963,30 @@ export function InventarioClient({
         }
         tarjetas={
           tab === "celulares" ? (
-            <>
-              <StatCard
-                align="left"
-                label={nombreTipo(categorias, "celular")}
-                value={eq.total}
-                hint="unidades"
-              />
-              {puedeVerCosto ? (
-                <StatCard
-                  align="left"
-                  label="Valor a costo"
-                  value={fmtUsd(eq.valorCosto)}
-                  hint="inventario histórico"
-                />
-              ) : (
-                <StatCard
-                  align="left"
-                  label="Valor de venta"
-                  value={fmtUsd(eq.valorVenta)}
-                  hint="precio de lista"
-                />
-              )}
-              <StatCard
-                align="left"
-                label="Disponibles"
-                value={eq.disponibles}
-                hint="para vender"
-              />
-              {puedeVerCosto ? (
-                <StatCard
-                  align="left"
-                  label="Capital inmovilizado"
-                  value={fmtUsd(eq.capitalInmovilizado)}
-                  hint="stock sin vender"
-                />
-              ) : (
-                <StatCard
-                  align="left"
-                  label="Reservados"
-                  value={eq.reservados}
-                  hint="turno pendiente"
-                />
-              )}
-            </>
+            <TarjetasStock r={stockCel} puedeVerCosto={puedeVerCosto} />
           ) : tab === "notebooks" ? (
-            <>
-              <StatCard
-                align="left"
-                label={nombreTipo(categorias, "notebook")}
-                value={nb.total}
-                hint="unidades"
-              />
-              {puedeVerCosto ? (
-                <StatCard
-                  align="left"
-                  label="Valor a costo"
-                  value={fmtUsd(nb.valorCosto)}
-                  hint="inventario histórico"
-                />
-              ) : (
-                <StatCard
-                  align="left"
-                  label="Valor de venta"
-                  value={fmtUsd(nb.valorVenta)}
-                  hint="precio de lista"
-                />
-              )}
-              <StatCard
-                align="left"
-                label="Disponibles"
-                value={nb.disponibles}
-                hint="para vender"
-              />
-              <StatCard
-                align="left"
-                label="Reservadas"
-                value={nb.reservadas}
-                hint="turno pendiente"
-              />
-            </>
+            <TarjetasStock r={stockNb} puedeVerCosto={puedeVerCosto} />
           ) : tab === "repuestos" ? (
             <>
               <StatCard
                 align="left"
-                label="Repuestos"
-                value={rep.total}
-                hint="SKUs"
+                label="Unidades"
+                value={rep.unidades}
+                hint={`${rep.total} repuestos`}
               />
               {puedeVerCosto ? (
                 <StatCard
                   align="left"
-                  label="Valor"
+                  label="Costo"
                   value={fmtUsd(rep.valor)}
-                  hint="a costo"
+                  hint="sin precio de venta"
                 />
               ) : (
                 <StatCard
                   align="left"
-                  label="Unidades"
-                  value={rep.unidades}
-                  hint="en stock"
+                  label="Repuestos"
+                  value={rep.total}
+                  hint="distintos"
                 />
               )}
               <StatCard
@@ -1029,41 +1003,7 @@ export function InventarioClient({
               />
             </>
           ) : (
-            <>
-              <StatCard
-                align="left"
-                label="Ítems"
-                value={ot.total}
-                hint="productos"
-              />
-              <StatCard
-                align="left"
-                label="Unidades"
-                value={ot.unidades}
-                hint="en stock"
-              />
-              {puedeVerCosto ? (
-                <StatCard
-                  align="left"
-                  label="Valor"
-                  value={fmtUsd(ot.valor)}
-                  hint="a costo"
-                />
-              ) : (
-                <StatCard
-                  align="left"
-                  label="Valor de venta"
-                  value={fmtUsd(ot.valorVenta)}
-                  hint="precio de lista"
-                />
-              )}
-              <StatCard
-                align="left"
-                label="Serializados"
-                value={ot.serializados}
-                hint="con IMEI/serial"
-              />
-            </>
+            <TarjetasStock r={stockOt} puedeVerCosto={puedeVerCosto} />
           )
         }
         filtros={
@@ -1129,6 +1069,7 @@ export function InventarioClient({
                     verDesactivadas={verVariantesDesactivadas}
                     esAdmin={esAdmin}
                     puedeVerCosto={puedeVerCosto}
+                    hoy={hoy}
                     onAbrirUnidad={(id) => setOpenCelularId(id)}
                     onAgregarUnidad={(v) => {
                       router.push(`/compras?accion=nueva-compra&variante=${v.id}`);
@@ -1230,7 +1171,10 @@ export function InventarioClient({
                             }
                           />
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th
+                          className={cn("px-5 py-3", thDivider)}
+                          style={{ textAlign: "left" }}
+                        >
                           Celular
                         </th>
                         <th className={cn("px-5 py-3 text-center", thDivider)}>
@@ -1268,6 +1212,12 @@ export function InventarioClient({
                         <th className={cn("px-5 py-3 text-center", thDivider)}>
                           Estado
                         </th>
+                        <th
+                          className={cn("whitespace-nowrap px-5 py-3 text-center", thDivider)}
+                          title="Días desde que entró al stock"
+                        >
+                          Días
+                        </th>
                         <th className="w-px px-3 py-3 text-center">
                           <span className="sr-only">
                             Copiar texto para publicar
@@ -1292,7 +1242,11 @@ export function InventarioClient({
                               onChange={() => toggleSel(e.id)}
                             />
                           </td>
-                          <td className="max-w-[160px] truncate px-5 py-2 font-medium">
+                          <td
+                            className="max-w-[200px] truncate px-5 py-2 font-medium"
+                            style={{ textAlign: "left" }}
+                            title={e.modelo}
+                          >
                             {e.modelo}
                           </td>
                           <td className="max-w-[110px] truncate px-5 py-2 text-center text-neutral-500">
@@ -1338,6 +1292,9 @@ export function InventarioClient({
                               {celularStatus[e.estado].label}
                             </span>
                           </td>
+                          <td className="whitespace-nowrap px-5 py-2 text-center tabular-nums text-neutral-600">
+                            {diasEnStock(e, hoy) ?? "—"}
+                          </td>
                           <td className="w-px whitespace-nowrap px-3 py-2 text-center">
                             <div className="inline-flex items-center gap-1">
                               {vendible(e.estado) && (
@@ -1351,7 +1308,7 @@ export function InventarioClient({
                       {celularesFiltrados.length === 0 && (
                         <tr>
                           <td
-                            colSpan={puedeVerCosto ? 12 : 10}
+                            colSpan={puedeVerCosto ? 13 : 11}
                             className="px-5 py-10 text-center text-sm text-neutral-400"
                           >
                             Sin celulares para esta búsqueda.
@@ -1390,6 +1347,7 @@ export function InventarioClient({
               verDesactivadas={verVariantesDesactivadas}
               esAdmin={esAdmin}
               puedeVerCosto={puedeVerCosto}
+              hoy={hoy}
               onAbrirUnidad={(id) => setOpenNotebookId(id)}
               onAgregarUnidad={(v) => {
                 router.push(`/compras?accion=nueva-compra&variante=${v.id}`);
@@ -1640,7 +1598,16 @@ export function InventarioClient({
         )}
 
         {/* ── Repuestos ─────────────────────────── */}
-        {tab === "repuestos" &&
+        {tab === "repuestos" && vistaRepuestos === "agrupado" && (
+          <RepuestosAgrupados
+            repuestos={repuestosFiltrados}
+            hayFiltro={needle !== "" || repuestoFiltro !== "todos"}
+            puedeVerCosto={puedeVerCosto}
+            onAbrir={setOpenRepuestoId}
+            onIngreso={(r) => reponer(r.id)}
+          />
+        )}
+        {tab === "repuestos" && vistaRepuestos === "lista" &&
           (() => {
             const reponerList = repuestos
               .filter((r) => r.stock <= r.stockMin)
@@ -1948,7 +1915,24 @@ export function InventarioClient({
           })()}
 
         {/* ── Otros ─────────────────────────────── */}
-        {tab === "otros" &&
+        {tab === "otros" && vistaOtros === "agrupado" && (
+          <OtrosAgrupados
+            otros={otrosFiltrados}
+            categorias={categorias}
+            agrupar={otrosCat === "resto"}
+            hayFiltro={
+              needle !== "" || otroFiltro !== "todos" || !!catFiltroOtros
+            }
+            puedeVerCosto={puedeVerCosto}
+            onAbrir={setOpenOtroId}
+            onIngreso={(o) =>
+              router.push(
+                `/compras?accion=nueva-compra&categoria=${encodeURIComponent(o.categoriaId)}`,
+              )
+            }
+          />
+        )}
+        {tab === "otros" && vistaOtros === "lista" &&
           (() => {
             return (
               <>
@@ -2007,7 +1991,7 @@ export function InventarioClient({
                               </span>
                             )}
                             <span className="font-semibold text-neutral-900">
-                              {fmtUsd(o.precioUsd)}
+                              {precioOtroLabel(o)}
                             </span>
                             {o.serializado ? (
                               <span className="inline-flex items-center gap-1 font-semibold text-neutral-700">
@@ -2169,7 +2153,7 @@ export function InventarioClient({
                                 </td>
                               )}
                               <td className="px-5 py-2 text-center font-semibold tabular-nums">
-                                {fmtUsd(o.precioUsd)}
+                                {precioOtroLabel(o)}
                               </td>
                               <td className="px-5 py-2 text-center font-semibold tabular-nums">
                                 {o.serializado ? (
@@ -2268,6 +2252,7 @@ export function InventarioClient({
       <CelularFormDialog
         key={openCelularId ?? "celular-none"}
         celular={openCelular}
+        hoy={hoy}
         variantes={variantes}
         unidades={celulares}
         open={!!openCelular}
@@ -2392,6 +2377,7 @@ export function InventarioClient({
       <NotebookFormDialog
         key={openNotebookId ?? "notebook-none"}
         notebook={openNotebook}
+        hoy={hoy}
         variantes={variantes}
         unidades={notebooks}
         onVarianteCreada={(v) => setVariantes((p) => [...p, v])}
@@ -2918,6 +2904,7 @@ export function CelularFormDialog({
   modoCompra = false,
   inicial,
   textos,
+  hoy,
 }: {
   celular: Celular | null;
   variantes: Variante[];
@@ -2941,8 +2928,14 @@ export function CelularFormDialog({
   inicial?: Partial<Celular>;
   /** Pisa título, descripción y botón del alta (con `modoCompra`). */
   textos?: { titulo: string; descripcion: string; boton: string };
+  /** «Hoy» del server, para los días en stock del modo Ver. */
+  hoy?: string;
 }) {
   const edit = !!celular;
+  // Equipo ya cargado: abre en modo Ver (solo lectura) y «Editar» muestra las
+  // casillas. El alta (celular null) sigue siendo el formulario de siempre.
+  const [modo, setModo] = useState<"ver" | "editar">("ver");
+  const [cambiandoVariante, setCambiandoVariante] = useState(false);
   const [f, setF] = useState<Celular>(
     celular ?? {
       id: "",
@@ -3024,6 +3017,206 @@ export function CelularFormDialog({
     });
   }
 
+  const confirmarBorrado = onDelete && (
+    <ConfirmDialog
+      open={confirmDelete}
+      onClose={() => setConfirmDelete(false)}
+      onConfirm={() => {
+        setConfirmDelete(false);
+        onDelete();
+      }}
+      title="¿Eliminar celular?"
+      confirmLabel="Eliminar celular"
+    >
+      Se eliminará «{celular?.modelo}» del inventario. Esta acción no se
+      puede deshacer.
+    </ConfirmDialog>
+  );
+
+  if (edit) {
+    const c = celular!;
+    const nuevo = esCelularNuevo(variante?.condicion || f.condicion);
+    const varC = variantes.find((v) => v.id === c.varianteId) ?? null;
+    const dias = diasEnStock(c, hoy);
+    const borrar = onDelete && (
+      <IconButton
+        icon={Trash2}
+        aria-label="Eliminar celular"
+        title="Eliminar celular"
+        variant="danger-ghost"
+        className="sm:mr-auto"
+        onClick={() => setConfirmDelete(true)}
+      />
+    );
+    return (
+      <Fragment>
+        <Dialog
+          open={open}
+          onClose={onClose}
+          size={modo === "ver" ? "lg" : "xl"}
+          title={modo === "ver" ? "Celular" : "Editar celular"}
+          footer={
+            modo === "ver" ? (
+              <>
+                {borrar}
+                <CopiarTexto texto={copyCelular(c)} conTexto fullOnMobile />
+                {vendible(c.estado) && (
+                  <BotonVenderEquipo
+                    tipo="celular"
+                    id={c.id}
+                    nombre={[c.modelo, c.almacenamiento, c.color].filter(Boolean).join(" ")}
+                    precioUsd={c.precioUsd}
+                  />
+                )}
+                <Button variant="primary" icon={Pencil} fullOnMobile onClick={() => setModo("editar")}>
+                  Editar
+                </Button>
+              </>
+            ) : (
+              <>
+                {borrar}
+                <Button
+                  variant="outline"
+                  fullOnMobile
+                  onClick={() => {
+                    setF(c);
+                    setCambiandoVariante(false);
+                    setModo("ver");
+                  }}
+                >
+                  Cancelar
+                </Button>
+                <Button loading={pending} disabled={!valid || pending} onClick={guardar} variant="primary" fullOnMobile>
+                  {pending ? "Guardando…" : "Guardar"}
+                </Button>
+              </>
+            )
+          }
+        >
+          {modo === "ver" ? (
+            <VerEquipo
+              sku={varC?.sku ?? [c.modelo, c.almacenamiento].filter(Boolean).join(" ")}
+              estado={c.estado}
+              ventaUsd={c.precioUsd}
+              mayoristaUsd={c.precioMayoristaUsd ?? varC?.precioMayoristaUsd ?? null}
+              costoUsd={puedeVerCosto ? c.costoUsd : null}
+              datos={[
+                { label: "Color", valor: c.color && c.color !== "—" ? c.color : "—" },
+                { label: "Batería", valor: esCelularNuevo(c.condicion) ? "—" : `${c.bateria} %` },
+                { label: "IMEI", valor: c.imei || "—", mono: true },
+                { label: "Condición", valor: c.condicion || "—" },
+                { label: "Almacenamiento", valor: c.almacenamiento || "—" },
+                { label: "En stock", valor: dias == null ? "—" : `${dias} ${dias === 1 ? "día" : "días"}` },
+              ]}
+              movimientos={movimientos}
+            />
+          ) : (
+            <div className="text-start">
+              {cambiandoVariante || !variante ? (
+                <SelectorVariante
+                  variantes={variantes}
+                  unidades={unidades}
+                  value={f.varianteId || null}
+                  onChange={(v) => {
+                    elegirVariante(v);
+                    if (v) setCambiandoVariante(false);
+                  }}
+                  onVarianteCreada={onVarianteCreada}
+                />
+              ) : (
+                <BandaVariante
+                  sku={variante.sku}
+                  datos={[
+                    ["Modelo", variante.modelo],
+                    ["Almac.", variante.almacenamiento],
+                    ["Cond.", variante.condicion],
+                    ["Color", variante.color],
+                  ]}
+                  onCambiar={() => setCambiandoVariante(true)}
+                />
+              )}
+              <TituloSeccion>Detalles</TituloSeccion>
+              <Grilla4>
+                <CampoEd label="Color">
+                  <CampoTexto
+                    value={variante?.color || f.color}
+                    disabled={!!variante?.color}
+                    onChange={(e) => set("color", e.target.value)}
+                  />
+                </CampoEd>
+                <CampoEd label="IMEI / serial" className="sm:col-span-2">
+                  <CampoTexto
+                    className="font-mono"
+                    value={f.imei === "—" ? "" : f.imei}
+                    onChange={(e) => set("imei", e.target.value)}
+                    placeholder="Obligatorio"
+                    aria-required="true"
+                  />
+                </CampoEd>
+                <CampoEd label="Batería">
+                  <CampoBateria
+                    value={nuevo ? null : f.bateria}
+                    disabled={nuevo}
+                    placeholder={nuevo ? "No aplica" : undefined}
+                    onChange={(v) => set("bateria", v ?? 0)}
+                  />
+                </CampoEd>
+              </Grilla4>
+              <TituloSeccion>Costos y precios</TituloSeccion>
+              <Grilla4>
+                {puedeVerCosto && (
+                  <CampoEd label="Costo">
+                    <CampoMonto ariaLabel="Costo" value={f.costoUsd || null} onChange={(v) => set("costoUsd", v ?? 0)} />
+                  </CampoEd>
+                )}
+                <CampoEd label="Venta">
+                  <CampoMonto
+                    ariaLabel="Precio de venta"
+                    disabled={!!variante && !f.precioPropio}
+                    value={precioEfectivo || null}
+                    onChange={(v) => set("precioUsd", v ?? 0)}
+                  />
+                </CampoEd>
+                <CampoEd label="Mayorista">
+                  <CampoMonto
+                    ariaLabel="Precio mayorista"
+                    value={f.precioMayoristaUsd ?? null}
+                    placeholder={
+                      variante?.precioMayoristaUsd != null
+                        ? fmtUsd(variante.precioMayoristaUsd)
+                        : "Opcional"
+                    }
+                    title="Precio para ventas mayoristas. Vacío = el de la variante."
+                    onChange={(v) => set("precioMayoristaUsd", v)}
+                  />
+                </CampoEd>
+                <CampoEd label="Estado">
+                  <SelectEstado value={f.estado} onChange={(v) => set("estado", v)} opciones={ESTADOS} />
+                </CampoEd>
+              </Grilla4>
+              <PieEdicion
+                precioPropio={f.precioPropio}
+                onPrecioPropio={
+                  variante
+                    ? (propio) =>
+                        setF((p) => ({
+                          ...p,
+                          precioPropio: propio,
+                          precioUsd: propio ? p.precioUsd || variante.precioUsd : variante.precioUsd,
+                        }))
+                    : undefined
+                }
+                ventaUsd={precioEfectivo}
+                costoUsd={puedeVerCosto ? f.costoUsd : null}
+              />
+            </div>
+          )}
+        </Dialog>
+        {confirmarBorrado}
+      </Fragment>
+    );
+  }
+
   return (
     <Fragment>
       <Dialog
@@ -3031,7 +3224,7 @@ export function CelularFormDialog({
         onClose={onClose}
         size="3xl"
         formulario={!edit}
-        title={edit ? `Celular · ${celular!.modelo}` : textos?.titulo ?? (modoCompra ? "Agregar celular a la compra" : "Agregar celular")}
+        title={textos?.titulo ?? (modoCompra ? "Agregar celular a la compra" : "Agregar celular")}
         description={
           edit
             ? puedeVerCosto
@@ -3111,8 +3304,9 @@ export function CelularFormDialog({
                 >
                   {Array.from(
                     new Set(
-                      ["64GB", "128GB", "256GB", "512GB", "1TB"].concat(
+                      ([...ALMACENAMIENTOS_CELULAR] as string[]).concat(
                         variante?.almacenamiento ? [variante.almacenamiento] : [],
+                        f.almacenamiento ? [f.almacenamiento] : [],
                       ),
                     ),
                   ).map((a) => (
@@ -3268,21 +3462,6 @@ export function CelularFormDialog({
           ]}
         />
       )}
-      {onDelete && (
-        <ConfirmDialog
-          open={confirmDelete}
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={() => {
-            setConfirmDelete(false);
-            onDelete();
-          }}
-          title="¿Eliminar celular?"
-          confirmLabel="Eliminar celular"
-        >
-          Se eliminará «{celular?.modelo}» del inventario. Esta acción no se
-          puede deshacer.
-        </ConfirmDialog>
-      )}
     </Fragment>
   );
 }
@@ -3303,6 +3482,7 @@ export function NotebookFormDialog({
   onDelete,
   puedeVerCosto,
   modoCompra = false,
+  hoy,
 }: {
   notebook: Notebook | null;
   /** Todas las variantes (el selector se queda con las de notebooks). */
@@ -3320,8 +3500,13 @@ export function NotebookFormDialog({
    * `onSubmit` solo agrega el ítem (no guarda) y el dialog se cierra, sin el
    * paso de «Confirmar ingreso al stock». */
   modoCompra?: boolean;
+  /** «Hoy» del server, para los días en stock del modo Ver. */
+  hoy?: string;
 }) {
   const edit = !!notebook;
+  // Notebook ya cargada: modo Ver y «Editar» (igual que CelularFormDialog).
+  const [modo, setModo] = useState<"ver" | "editar">("ver");
+  const [cambiandoVariante, setCambiandoVariante] = useState(false);
   const [f, setF] = useState<Notebook>(
     notebook ?? {
       id: "",
@@ -3435,6 +3620,249 @@ export function NotebookFormDialog({
     });
   }
 
+  if (edit) {
+    const n = notebook!;
+    const varN = variantes.find((v) => v.id === n.varianteId) ?? null;
+    const dias = diasEnStock(n, hoy);
+    const usadaN = n.condicion === "usado";
+    const borrar = onDelete && (
+      <IconButton
+        icon={Trash2}
+        aria-label="Eliminar notebook"
+        title="Eliminar notebook"
+        variant="danger-ghost"
+        className="sm:mr-auto"
+        onClick={() => setConfirmDelete(true)}
+      />
+    );
+    const datos = [
+      { label: "N.º de serie", valor: n.numeroSerie, mono: true },
+      { label: "Color", valor: n.color },
+      { label: "CPU", valor: n.cpu },
+      { label: "Placa de video", valor: n.gpu },
+      { label: "Memoria", valor: n.memoria },
+      { label: "Almacenamiento", valor: n.almacenamiento },
+      { label: "Pantalla", valor: n.pantalla },
+      { label: "Resolución", valor: n.resolucion },
+      { label: "Batería", valor: usadaN && n.bateria != null ? `${n.bateria} %` : "" },
+      { label: "Ciclos", valor: usadaN && n.ciclosBateria != null ? String(n.ciclosBateria) : "" },
+      { label: "Idioma", valor: n.idioma },
+      { label: "Garantía", valor: n.garantia },
+      { label: "Condición", valor: condicionLabel(n) },
+      { label: "En stock", valor: dias == null ? "" : `${dias} ${dias === 1 ? "día" : "días"}` },
+    ].filter((d) => d.valor && d.valor.trim() !== "");
+    return (
+      <Fragment>
+        <Dialog
+          open={open}
+          onClose={onClose}
+          size={modo === "ver" ? "lg" : "xl"}
+          title={modo === "ver" ? "Notebook" : "Editar notebook"}
+          footer={
+            modo === "ver" ? (
+              <>
+                {borrar}
+                <CopiarTexto texto={copyNotebook(n)} conTexto fullOnMobile />
+                {vendible(n.estado) && (
+                  <BotonVenderEquipo
+                    tipo="notebook"
+                    id={n.id}
+                    nombre={[n.modelo, n.cpu, n.memoria].filter(Boolean).join(" ")}
+                    precioUsd={n.precioUsd}
+                  />
+                )}
+                <Button variant="primary" icon={Pencil} fullOnMobile onClick={() => setModo("editar")}>
+                  Editar
+                </Button>
+              </>
+            ) : (
+              <>
+                {borrar}
+                <Button
+                  variant="outline"
+                  fullOnMobile
+                  onClick={() => {
+                    setF(n);
+                    setError("");
+                    setCambiandoVariante(false);
+                    setModo("ver");
+                  }}
+                >
+                  Cancelar
+                </Button>
+                <Button loading={pending} disabled={!valid || pending} onClick={submit} variant="primary" fullOnMobile>
+                  {pending ? "Guardando…" : "Guardar"}
+                </Button>
+              </>
+            )
+          }
+        >
+          {modo === "ver" ? (
+            <VerEquipo
+              sku={varN?.sku ?? n.modelo}
+              estado={n.estado}
+              ventaUsd={n.precioUsd}
+              mayoristaUsd={n.precioMayoristaUsd ?? varN?.precioMayoristaUsd ?? null}
+              costoUsd={puedeVerCosto ? n.costoUsd : null}
+              datos={datos}
+              notas={n.notas}
+              movimientos={movimientos}
+            />
+          ) : (
+            <div className="text-start">
+              {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
+              {cambiandoVariante || !variante ? (
+                <SelectorVariante
+                  categoria="notebook"
+                  variantes={variantes}
+                  unidades={unidades}
+                  value={variante?.id ?? null}
+                  onChange={(v) => {
+                    elegirVariante(v);
+                    if (v) setCambiandoVariante(false);
+                  }}
+                  onVarianteCreada={onVarianteCreada}
+                />
+              ) : (
+                <BandaVariante
+                  sku={variante.sku}
+                  datos={[
+                    ["Mem.", variante.memoria],
+                    ["Almac.", variante.almacenamiento],
+                    ["Pantalla", variante.pantalla],
+                    ["Cond.", condicionVarianteLabel(variante.condicion)],
+                  ]}
+                  onCambiar={() => setCambiandoVariante(true)}
+                />
+              )}
+              <TituloSeccion>Detalles</TituloSeccion>
+              <Grilla4>
+                <CampoEd label="N.º de serie" className="sm:col-span-2">
+                  <CampoTexto
+                    className="font-mono"
+                    value={f.numeroSerie}
+                    onChange={(e) => set("numeroSerie", e.target.value)}
+                    placeholder="Obligatorio"
+                    aria-required="true"
+                  />
+                </CampoEd>
+                <CampoEd label="Color">
+                  <CampoTexto value={f.color} onChange={(e) => set("color", e.target.value)} />
+                </CampoEd>
+                <CampoEd label="Idioma">
+                  <CampoTexto value={f.idioma} onChange={(e) => set("idioma", e.target.value)} />
+                </CampoEd>
+                <CampoEd label="CPU">
+                  <CampoTexto value={f.cpu} onChange={(e) => set("cpu", e.target.value)} />
+                </CampoEd>
+                <CampoEd label="Placa de video">
+                  <CampoTexto value={f.gpu} onChange={(e) => set("gpu", e.target.value)} />
+                </CampoEd>
+                <CampoEd label="Resolución">
+                  <CampoTexto value={f.resolucion} onChange={(e) => set("resolucion", e.target.value)} placeholder="2560 × 1664" />
+                </CampoEd>
+                <CampoEd label="Garantía">
+                  <CampoTexto value={f.garantia} onChange={(e) => set("garantia", e.target.value)} placeholder="6 meses" />
+                </CampoEd>
+                {!variante?.pantalla && (
+                  <CampoEd label="Pantalla">
+                    <CampoTexto value={f.pantalla} onChange={(e) => set("pantalla", e.target.value)} placeholder="13.6''" />
+                  </CampoEd>
+                )}
+                {usado && (
+                  <CampoEd label="Batería">
+                    <CampoBateria value={f.bateria} onChange={(v) => set("bateria", v)} />
+                  </CampoEd>
+                )}
+                {usado && (
+                  <CampoEd label="Ciclos">
+                    <CampoTexto
+                      inputMode="numeric"
+                      value={f.ciclosBateria ?? ""}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, "");
+                        set("ciclosBateria", d === "" ? null : Number(d));
+                      }}
+                    />
+                  </CampoEd>
+                )}
+                <CampoEd label="Notas" className="col-span-2 sm:col-span-4">
+                  <textarea
+                    value={f.notas}
+                    onChange={(e) => set("notas", e.target.value)}
+                    className="h-14 w-full resize-none !rounded-xl border !border-neutral-300 !bg-white/70 px-3 py-2 text-[13px] outline-none focus:!border-accent"
+                  />
+                </CampoEd>
+              </Grilla4>
+              <TituloSeccion>Costos y precios</TituloSeccion>
+              <Grilla4>
+                {puedeVerCosto && (
+                  <CampoEd label="Costo">
+                    <CampoMonto ariaLabel="Costo" value={f.costoUsd || null} onChange={(v) => set("costoUsd", v ?? 0)} />
+                  </CampoEd>
+                )}
+                <CampoEd label="Venta">
+                  <CampoMonto
+                    ariaLabel="Precio de venta"
+                    disabled={!!variante && !f.precioPropio}
+                    value={precioEfectivo || null}
+                    onChange={(v) => set("precioUsd", v ?? 0)}
+                  />
+                </CampoEd>
+                <CampoEd label="Mayorista">
+                  <CampoMonto
+                    ariaLabel="Precio mayorista"
+                    value={f.precioMayoristaUsd ?? null}
+                    placeholder={
+                      variante?.precioMayoristaUsd != null
+                        ? fmtUsd(variante.precioMayoristaUsd)
+                        : "Opcional"
+                    }
+                    title="Precio para ventas mayoristas. Vacío = el de la variante."
+                    onChange={(v) => set("precioMayoristaUsd", v)}
+                  />
+                </CampoEd>
+                <CampoEd label="Estado">
+                  <SelectEstado value={f.estado} onChange={(v) => set("estado", v)} opciones={ESTADOS} />
+                </CampoEd>
+              </Grilla4>
+              <PieEdicion
+                precioPropio={f.precioPropio}
+                onPrecioPropio={
+                  variante
+                    ? (propio) =>
+                        setF((p) => ({
+                          ...p,
+                          precioPropio: propio,
+                          precioUsd: propio ? p.precioUsd || variante.precioUsd : variante.precioUsd,
+                        }))
+                    : undefined
+                }
+                ventaUsd={precioEfectivo}
+                costoUsd={puedeVerCosto ? f.costoUsd : null}
+              />
+            </div>
+          )}
+        </Dialog>
+        {onDelete && (
+          <ConfirmDialog
+            open={confirmDelete}
+            onClose={() => setConfirmDelete(false)}
+            onConfirm={() => {
+              setConfirmDelete(false);
+              onDelete();
+            }}
+            title="¿Eliminar notebook?"
+            confirmLabel="Eliminar notebook"
+          >
+            Se eliminará «{n.modelo}» del inventario. Esta acción no se puede
+            deshacer.
+          </ConfirmDialog>
+        )}
+      </Fragment>
+    );
+  }
+
   return (
     <Fragment>
       <Dialog
@@ -3442,7 +3870,7 @@ export function NotebookFormDialog({
         onClose={onClose}
         size="3xl"
         formulario={!edit}
-        title={edit ? `Notebook · ${notebook!.modelo}` : modoCompra ? "Agregar notebook a la compra" : "Agregar notebook"}
+        title={modoCompra ? "Agregar notebook a la compra" : "Agregar notebook"}
         description={
           edit
             ? puedeVerCosto
@@ -3726,21 +4154,6 @@ export function NotebookFormDialog({
           ]}
         />
       )}
-      {onDelete && (
-        <ConfirmDialog
-          open={confirmDelete}
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={() => {
-            setConfirmDelete(false);
-            onDelete();
-          }}
-          title="¿Eliminar notebook?"
-          confirmLabel="Eliminar notebook"
-        >
-          Se eliminará «{notebook?.modelo}» del inventario. Esta acción no se
-          puede deshacer.
-        </ConfirmDialog>
-      )}
     </Fragment>
   );
 }
@@ -3931,6 +4344,8 @@ function OtroFormDialog({
    * oculta -- para eso ya está "Agregar / ingresar producto". */
   puedeVerCosto: boolean;
 }) {
+  // Producto ya cargado: abre en modo Ver; «Editar» pasa al formulario.
+  const [modo, setModo] = useState<"ver" | "editar">("ver");
   const [nombre, setNombre] = useState(item?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(item?.descripcion ?? "");
   const [garantia, setGarantia] = useState(item?.garantia ?? "");
@@ -3948,6 +4363,13 @@ function OtroFormDialog({
     (item && !item.serializado ? item.condicion : undefined) ?? "NUEVO",
   );
   const [precioUsd, setPrecioUsd] = useState(item?.precioUsd ?? 0);
+  // Categoría con precios en pesos: se edita el precio fijo en $ (el server
+  // guarda además su U$ de hoy como referencia).
+  const precioEnPesos = categorias.find((c) => c.id === categoria)?.monedaPrecio === "ars";
+  const dolarHoy = useDolar().venta;
+  const [precioArs, setPrecioArs] = useState(
+    item?.precioArs ?? (item ? Math.round(item.precioUsd * dolarHoy) : 0),
+  );
   const [serializado, setSerializado] = useState(item?.serializado ?? false);
   const [cantidad, setCantidad] = useState(
     item && !item.serializado ? item.cantidad : 1,
@@ -4033,11 +4455,100 @@ function OtroFormDialog({
 
   const valid =
     !!nombre.trim() &&
-    precioUsd > 0 &&
+    (precioEnPesos ? precioArs > 0 : precioUsd > 0) &&
     (serializado
       ? unidadesLimpias.length > 0 &&
         unidadesLimpias.every((u) => u.costoUsd > 0)
       : cantidad > 0 && costoUsd > 0);
+
+  if (item && modo === "ver") {
+    const cat = nombreCategoria(categorias, item.categoriaId);
+    const enStock = item.serializado ? item.unidades.filter((u) => u.estado !== "vendido") : [];
+    const stock = item.serializado ? enStock.length : item.cantidad;
+    const costoU = item.serializado
+      ? enStock.length
+        ? enStock.reduce((a, u) => a + u.costoUsd, 0) / enStock.length
+        : 0
+      : item.costoUsd;
+    const conBateria = item.serializado && item.unidades.some((u) => u.bateria != null);
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        size="lg"
+        title="Producto"
+        footer={
+          <>
+            <Button variant="outline" fullOnMobile onClick={onClose}>
+              Cerrar
+            </Button>
+            <Button variant="primary" icon={Pencil} fullOnMobile onClick={() => setModo("editar")}>
+              Editar
+            </Button>
+          </>
+        }
+      >
+        <VerEquipo
+          sku={item.nombre}
+          subtitulo={`${cat} · ${item.serializado ? "serializado" : "por cantidad"}`}
+          chip={
+            <span className="whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium tabular-nums text-neutral-700">
+              {stock} {stock === 1 ? "ud" : "uds"}
+            </span>
+          }
+          ventaUsd={item.precioUsd}
+          ventaHint={item.precioArs != null ? `${fmtArs(item.precioArs)} fijo · por unidad` : "por unidad"}
+          costoUsd={puedeVerCosto ? costoU : null}
+          costoHint={item.serializado ? "promedio" : "por unidad"}
+          tituloDatos="Datos del producto"
+          datos={[
+            { label: "Categoría", valor: cat },
+            ...(item.serializado ? [] : [{ label: "Condición", valor: item.condicion || "—" }]),
+            { label: "Garantía", valor: item.garantia?.trim() || "La del negocio" },
+            { label: "Stock", valor: `${stock} ${stock === 1 ? "ud" : "uds"}` },
+            ...(puedeVerCosto ? [{ label: "Costo", valor: fmtUsd(costoU * stock) }] : []),
+            { label: "Venta", valor: fmtUsd(item.precioUsd * stock) },
+          ]}
+          notas={item.descripcion}
+          movimientos={movimientos}
+        >
+          {item.serializado && item.unidades.length > 0 && (
+            <>
+              <TituloSeccion>Unidades</TituloSeccion>
+              <div className="overflow-x-auto rounded-xl border border-neutral-200">
+                <table className="w-full text-[12.5px]">
+                  <thead>
+                    <tr className="text-[10px]">
+                      <th className="px-2 py-1.5">Serie</th>
+                      <th className="px-2 py-1.5">Cond.</th>
+                      {conBateria && <th className="px-2 py-1.5">Bat.</th>}
+                      <th className="px-2 py-1.5">Color</th>
+                      {puedeVerCosto && <th className="px-2 py-1.5">Costo</th>}
+                      <th className="px-2 py-1.5">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {item.unidades.map((u) => (
+                      <tr key={u.serial} title={u.notas || undefined}>
+                        <td className="px-2 py-1.5 font-mono text-xs">{u.serial}</td>
+                        <td className="px-2 py-1.5">{u.condicion || "—"}</td>
+                        {conBateria && <td className="px-2 py-1.5 tabular-nums">{u.bateria != null ? `${u.bateria} %` : "—"}</td>}
+                        <td className="px-2 py-1.5">{u.color || "—"}</td>
+                        {puedeVerCosto && <td className="px-2 py-1.5 tabular-nums">{fmtUsd(u.costoUsd)}</td>}
+                        <td className="px-2 py-1.5">
+                          <ChipEstado estado={u.estado ?? "disponible"} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </VerEquipo>
+      </Dialog>
+    );
+  }
 
   return (
     <Fragment>
@@ -4076,6 +4587,7 @@ function OtroFormDialog({
                     categoriaId: categoria,
                     condicion: serializado ? undefined : condicion,
                     precioUsd,
+                    precioArs: precioEnPesos ? precioArs : undefined,
                     ...(serializado
                       ? { serializado: true, unidades: unidadesLimpias }
                       : { serializado: false, cantidad, costoUsd }),
@@ -4171,14 +4683,25 @@ function OtroFormDialog({
                   )}
                 </Field>
               )}
-              <Field label="Venta (U$)">
-                <Input
-                  type="number"
-                  min={0}
-                  value={precioUsd || ""}
-                  onChange={(e) => setPrecioUsd(Number(e.target.value) || 0)}
-                />
-              </Field>
+              {precioEnPesos ? (
+                <Field label="Venta ($)">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={precioArs || ""}
+                    onChange={(e) => setPrecioArs(Math.round(Number(e.target.value)) || 0)}
+                  />
+                </Field>
+              ) : (
+                <Field label="Venta (U$)">
+                  <Input
+                    type="number"
+                    min={0}
+                    value={precioUsd || ""}
+                    onChange={(e) => setPrecioUsd(Number(e.target.value) || 0)}
+                  />
+                </Field>
+              )}
               <Field label="Cantidad">
                 {serializado ? (
                   <div className="flex h-9 items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 text-sm text-neutral-500">
@@ -4477,6 +5000,9 @@ export function IngresoDialog({
   const [precio, setPrecio] = useState(0);
   const [precioVenta, setPrecioVenta] = useState(0);
   const [garantiaNuevo, setGarantiaNuevo] = useState("");
+  // Categoría con precios en pesos: el precio de venta se carga en $ (fijo).
+  const precioVentaEnPesos =
+    categoriasActivas.find((c) => c.id === cat)?.monedaPrecio === "ars";
   const [pending, startTransition] = useTransition();
   const [confirmIngreso, setConfirmIngreso] = useState(false);
   const [ingresoOk, setIngresoOk] = useState(false);
@@ -4726,7 +5252,7 @@ export function IngresoDialog({
                   {/* Lo decide la categoría (Configuración → Categorías). */}
                   <ModoDeCategoria serializado={serializadoNuevo} />
                 </Field>
-                <Field label="Precio de venta (U$)">
+                <Field label={precioVentaEnPesos ? "Precio de venta ($)" : "Precio de venta (U$)"}>
                   <Input
                     type="number"
                     min={0}
@@ -4974,7 +5500,10 @@ export function IngresoDialog({
         ...(modo === "nuevo" && categoria
           ? [
               { label: "Categoría", value: categoriaElegida?.nombre ?? "—" },
-              { label: "Precio de venta", value: fmtUsd(precioVenta) },
+              {
+                label: "Precio de venta",
+                value: precioVentaEnPesos ? fmtArs(precioVenta) : fmtUsd(precioVenta),
+              },
             ]
           : []),
         { label: "Unidades", value: unidadesTotal },
@@ -4983,5 +5512,44 @@ export function IngresoDialog({
     />
     )}
     </Fragment>
+  );
+}
+
+/** Las 4 tarjetas de Celulares / Notebooks / Otros: Unidades · Costo ·
+ * Venta · Ganancia, sobre lo que está en stock (`ResumenStock`). Sin permiso
+ * de costo (vendedor): Unidades · Venta · Disponibles · Reservados. */
+function TarjetasStock({ r, puedeVerCosto }: { r: ResumenStock; puedeVerCosto: boolean }) {
+  return (
+    <>
+      <StatCard
+        align="left"
+        label="Unidades"
+        value={r.unidades}
+        hint={r.reservados ? `${r.disponibles} disponibles · ${r.reservados} reservadas` : "en stock"}
+      />
+      {puedeVerCosto && (
+        <StatCard
+          align="left"
+          label="Costo"
+          value={fmtUsd(r.costo)}
+          hint={r.sinCosto ? `${r.sinCosto} sin costo cargado` : "del stock"}
+        />
+      )}
+      <StatCard align="left" label="Venta" value={fmtUsd(r.venta)} hint="precio de lista" />
+      {puedeVerCosto ? (
+        <StatCard
+          align="left"
+          label="Ganancia"
+          value={fmtUsd(r.ganancia)}
+          hint={r.margenPct === null ? "si se vende todo" : `margen ${r.margenPct.toFixed(1)} %`}
+          valueClassName={r.ganancia < 0 ? "text-red-500" : undefined}
+        />
+      ) : (
+        <>
+          <StatCard align="left" label="Disponibles" value={r.disponibles} hint="para vender" />
+          <StatCard align="left" label="Reservados" value={r.reservados} hint="turno pendiente" />
+        </>
+      )}
+    </>
   );
 }

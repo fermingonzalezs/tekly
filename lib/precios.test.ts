@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   diferenciaDeVenta,
+  precioOtroUsd,
   errorDiferencia,
   errorPrecioItem,
   precioMayoristaDe,
@@ -61,5 +62,16 @@ describe("diferencia de la venta", () => {
   });
   it("pagos de más: error", () => {
     expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 1100, aceptadaUsd: 0 })).toMatch(/superan/);
+  });
+});
+
+describe("precioOtroUsd", () => {
+  it("convierte el precio fijo en pesos con la cotización", () => {
+    expect(precioOtroUsd({ precioUsd: 4, precioArs: 5000 }, 1465)).toBe(3.41);
+  });
+  it("sin precio en pesos (o sin cotización) usa el de dólares", () => {
+    expect(precioOtroUsd({ precioUsd: 4 }, 1465)).toBe(4);
+    expect(precioOtroUsd({ precioUsd: 4, precioArs: null }, 1465)).toBe(4);
+    expect(precioOtroUsd({ precioUsd: 4, precioArs: 5000 }, 0)).toBe(4);
   });
 });

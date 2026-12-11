@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleCheck, Copy, Link2, Pencil, Receipt, RotateCcw, ShoppingCart, Smartphone, Trash2, UserX, X } from "lucide-react";
+import { Check, CircleCheck, Copy, Link2, Pencil, Receipt, RotateCcw, ShoppingCart, Smartphone, Trash2, UserX, Wrench, X } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { puedePasarAVenta } from "@/lib/turno-venta";
 import { Card } from "@/components/ui/card";
@@ -100,7 +100,15 @@ export function TurnoDetalle({
   // ticket de Reparaciones, no de una venta).
   const router = useRouter();
   const [abriendoVenta, startAbrirVenta] = useTransition();
-  const pasarAVenta = !!turno && turno.tipo !== "retira" && puedePasarAVenta(turno);
+  // «Deja reparación» no es una venta: se pasa a un ticket de Reparaciones.
+  const pasarAVenta =
+    !!turno && turno.tipo !== "retira" && turno.tipo !== "deja" && puedePasarAVenta(turno);
+  const pasarAReparacion =
+    !!turno &&
+    turno.tipo === "deja" &&
+    !turno.ticketId &&
+    turno.estado !== "cancelado" &&
+    turno.estado !== "no_vino";
 
   // «Copiar texto» vive en el menú (que se cierra al elegir): el aviso de
   // copiado se muestra un instante al lado del botón.
@@ -167,11 +175,38 @@ export function TurnoDetalle({
               <Button
                 icon={Check}
                 onClick={() => onEstado(turno, "atendido")}
-                variant={pasarAVenta ? "tonal" : "primary"}
+                variant={pasarAVenta || pasarAReparacion ? "tonal" : "primary"}
                 fullOnMobile
               >
                 Atendido
               </Button>
+            )}
+            {pasarAReparacion && (
+              <Button
+                icon={Wrench}
+                variant="primary"
+                fullOnMobile
+                loading={abriendoVenta}
+                onClick={() =>
+                  startAbrirVenta(() =>
+                    router.push(
+                      `/reparaciones?accion=nuevo-ticket&turno=${encodeURIComponent(turno.id)}`,
+                    ),
+                  )
+                }
+              >
+                {abriendoVenta ? "Abriendo la reparación…" : "Pasar a reparación"}
+              </Button>
+            )}
+            {turno.tipo === "deja" && turno.ticketId && (
+              <ButtonLink
+                href={`/reparaciones?q=${encodeURIComponent(`#${turno.ticketId}`)}`}
+                icon={Wrench}
+                variant="tonal"
+                fullOnMobile
+              >
+                Ver ticket #{turno.ticketId}
+              </ButtonLink>
             )}
             {turno.ventaId ? (
               <ButtonLink

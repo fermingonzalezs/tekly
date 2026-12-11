@@ -1,4 +1,5 @@
 import { diasEntre, hoyISO } from "@/lib/date-presets";
+import { fechaISOAR } from "@/lib/format";
 import { otroCantidad, otroValorStock } from "@/lib/otros";
 import { celularStatus } from "@/lib/status";
 import { categoriasOtros } from "@/lib/categorias";
@@ -365,4 +366,84 @@ export function opcionesCondicionCelular(
     ...fijas.filter((c) => c.toUpperCase() !== "NUEVO").map((c) => ({ value: c, label: `Usado ${c}` })),
     ...extras.map((c) => ({ value: c, label: c })),
   ];
+}
+
+/** Días que una unidad lleva en el stock: desde su ingreso (día en hora
+ * argentina) hasta `hoy`. `null` si ya se vendió (dejó de estar en stock) o
+ * si no hay fecha de ingreso. */
+export function diasEnStock(
+  unidad: { ingresoEl?: string; estado: string },
+  hoy: string = hoyISO(),
+): number | null {
+  if (!unidad.ingresoEl || unidad.estado === "vendido") return null;
+  return Math.max(0, diasEntre(fechaISOAR(unidad.ingresoEl), hoy));
+}
+
+/** Unidades ordenadas por precio de venta, la más cara primero (a igual
+ * precio, se conserva el orden recibido). No muta el array. */
+export function porPrecioDesc<T extends { precioUsd: number }>(unidades: T[]): T[] {
+  return [...unidades].sort((a, b) => b.precioUsd - a.precioUsd);
+}
+
+// ─────────────────────── Tarjetas de Inventario ───────────────────────
+
+/** Las 4 tarjetas de cada pestaña de Inventario: Unidades · Costo · Venta ·
+ * Ganancia, siempre sobre **lo que está en stock** (sin vendidos ni
+ * extraviados, mismo criterio que `valorInventario`). */
+export type ResumenStock = {
+  unidades: number;
+  disponibles: number;
+  reservados: number;
+  costo: number;
+  venta: number;
+  /** `venta - costo`. */
+  ganancia: number;
+  /** `ganancia / venta` en %; `null` sin venta. */
+  margenPct: number | null;
+  /** Unidades sin costo cargado: la ganancia de esas es todo precio. */
+  sinCosto: number;
+};
+
+type LineaStock = { estado: string; cantidad: number; costoUsd: number; precioUsd: number };
+
+function resumirLineas(lineas: LineaStock[]): ResumenStock {
+  const vivas = lineas.filter((l) => l.estado !== "vendido" && l.estado !== "extraviado");
+  const sum = (f: (l: LineaStock) => number) => vivas.reduce((a, l) => a + f(l), 0);
+  const costo = sum((l) => l.cantidad * l.costoUsd);
+  const venta = sum((l) => l.cantidad * l.precioUsd);
+  const ganancia = venta - costo;
+  return {
+    unidades: sum((l) => l.cantidad),
+    disponibles: sum((l) => (l.estado === "disponible" ? l.cantidad : 0)),
+    reservados: sum((l) => (l.estado === "reservado" ? l.cantidad : 0)),
+    costo,
+    venta,
+    ganancia,
+    margenPct: venta > 0 ? (ganancia / venta) * 100 : null,
+    sinCosto: sum((l) => (l.costoUsd <= 0 ? l.cantidad : 0)),
+  };
+}
+
+/** Celulares o notebooks (una unidad por fila). */
+export function resumenStockUnidades(
+  xs: { estado: CelularStatus; costoUsd: number; precioUsd: number }[],
+): ResumenStock {
+  return resumirLineas(xs.map((x) => ({ ...x, cantidad: 1 })));
+}
+
+/** Otros: los serializados cuentan cada unidad no vendida (su costo, el
+ * precio del producto); los de cantidad, la cantidad (todo disponible). */
+export function resumenStockOtros(otros: OtroItem[]): ResumenStock {
+  return resumirLineas(
+    otros.flatMap((o) =>
+      o.serializado
+        ? o.unidades.map((u) => ({
+            estado: u.estado ?? "disponible",
+            cantidad: 1,
+            costoUsd: u.costoUsd,
+            precioUsd: o.precioUsd,
+          }))
+        : [{ estado: "disponible", cantidad: Math.max(0, o.cantidad), costoUsd: o.costoUsd, precioUsd: o.precioUsd }],
+    ),
+  );
 }

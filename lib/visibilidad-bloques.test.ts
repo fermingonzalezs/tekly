@@ -21,13 +21,13 @@ function fakeStorage(initial: Record<string, string> = {}): StorageLike & {
 }
 
 describe("parseVisibilidad", () => {
-  it("sin dato devuelve ambos visibles", () => {
-    expect(parseVisibilidad(null)).toEqual({ graficos: true, tarjetas: true });
+  it("sin dato oculta los gráficos y muestra las tarjetas", () => {
+    expect(parseVisibilidad(null)).toEqual({ graficos: false, tarjetas: true });
   });
 
   it("JSON roto cae al default", () => {
     expect(parseVisibilidad("{no es json")).toEqual({
-      graficos: true,
+      graficos: false,
       tarjetas: true,
     });
   });
@@ -41,16 +41,30 @@ describe("parseVisibilidad", () => {
 
   it("ignora valores no booleanos por bloque", () => {
     expect(parseVisibilidad('{"graficos":"no","tarjetas":false}')).toEqual({
-      graficos: true,
+      graficos: false,
       tarjetas: false,
     });
   });
 });
 
 describe("leerVisibilidad / guardarVisibilidad", () => {
+  it("sin nada guardado: gráficos ocultos; lo guardado se respeta", () => {
+    const store = fakeStorage({
+      [visibilidadKey("ventas")]: '{"graficos":true,"tarjetas":false}',
+    });
+    expect(leerVisibilidad("compras", store)).toEqual({
+      graficos: false,
+      tarjetas: true,
+    });
+    expect(leerVisibilidad("ventas", store)).toEqual({
+      graficos: true,
+      tarjetas: false,
+    });
+  });
+
   it("sin storage devuelve el default", () => {
     expect(leerVisibilidad("ventas", null)).toEqual({
-      graficos: true,
+      graficos: false,
       tarjetas: true,
     });
   });
@@ -71,7 +85,7 @@ describe("leerVisibilidad / guardarVisibilidad", () => {
     const store = fakeStorage();
     guardarVisibilidad("ventas", { graficos: false, tarjetas: false }, store);
     expect(leerVisibilidad("compras", store)).toEqual({
-      graficos: true,
+      graficos: false,
       tarjetas: true,
     });
   });
@@ -84,7 +98,7 @@ describe("leerVisibilidad / guardarVisibilidad", () => {
       setItem: () => {},
     };
     expect(leerVisibilidad("ventas", store)).toEqual({
-      graficos: true,
+      graficos: false,
       tarjetas: true,
     });
   });

@@ -146,7 +146,9 @@ describe("crearVentaDemo", () => {
       HOY,
     );
     // 500 * 1.1 * 1500 = 825.000
-    expect(venta.pagos[0].cotizacion).toBe(1500);
+    // La cotización va una sola vez, en la venta.
+    expect(venta.cotizacion).toBe(1500);
+    expect(venta.pagos[0].cotizacion).toBeUndefined();
     expect(venta.pagos[0].montoArs).toBe(825000);
   });
 

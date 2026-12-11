@@ -1,4 +1,5 @@
 import "server-only";
+import { getDolarServer } from "@/lib/dolar-server";
 import { createServerClient } from "@/lib/auth/supabase";
 import {
   cambioVendePor,
@@ -20,9 +21,10 @@ type CategoriaRow = {
   vende_por: "unidad" | "cantidad";
   pide_bateria: boolean;
   garantia: string;
+  moneda_precio: "usd" | "ars";
 };
 
-const COLS = "id, tipo, clave, nombre, orden, en_pestana, activa, vende_por, pide_bateria, garantia";
+const COLS = "id, tipo, clave, nombre, orden, en_pestana, activa, vende_por, pide_bateria, garantia, moneda_precio";
 
 function toCategoria(r: CategoriaRow): CategoriaInventario {
   return {
@@ -36,6 +38,7 @@ function toCategoria(r: CategoriaRow): CategoriaInventario {
     vendePor: r.vende_por,
     pideBateria: r.pide_bateria,
     garantia: r.garantia,
+    monedaPrecio: r.moneda_precio,
   };
 }
 
@@ -54,6 +57,8 @@ export type DatosCategoria = {
   vendePor: "unidad" | "cantidad";
   pideBateria: boolean;
   garantia: string;
+  /** Moneda de los precios de venta (Otros). Sin dato = la actual / `usd`. */
+  monedaPrecio?: "usd" | "ars";
 };
 
 /** Alta de una categoría de Otros (las de Celulares/Notebooks ya existen).
@@ -75,6 +80,7 @@ export async function createCategoria(datos: DatosCategoria): Promise<CategoriaI
       vende_por: datos.vendePor,
       pide_bateria: datos.pideBateria,
       garantia: datos.garantia.trim(),
+      moneda_precio: datos.monedaPrecio ?? "usd",
     })
     .select(COLS)
     .single();
@@ -107,6 +113,7 @@ export async function updateCategoria(id: string, datos: DatosCategoria): Promis
           vende_por: datos.vendePor,
           pide_bateria: datos.pideBateria,
           garantia: datos.garantia.trim(),
+          moneda_precio: datos.monedaPrecio ?? actual.monedaPrecio ?? "usd",
         }
       : { nombre: datos.nombre.trim() };
   const supabase = createServerClient();
@@ -117,7 +124,38 @@ export async function updateCategoria(id: string, datos: DatosCategoria): Promis
     .select(COLS)
     .single();
   if (error) throw new Error(error.message);
+  const moneda = datos.monedaPrecio ?? actual.monedaPrecio ?? "usd";
+  if (actual.tipo === "otro" && moneda !== (actual.monedaPrecio ?? "usd")) {
+    await convertirPreciosCategoria(id, moneda);
+  }
   return toCategoria(data as CategoriaRow);
+}
+
+/** Al cambiar la moneda de una categoría, sus productos conservan su precio:
+ * a pesos → `precio_ars` = precio en U$ × cotización de hoy (redondeado al
+ * peso); a dólares → se borra `precio_ars` (queda el `precio_usd`, que ya
+ * era el convertido). */
+async function convertirPreciosCategoria(id: string, moneda: "usd" | "ars") {
+  const supabase = createServerClient();
+  if (moneda === "usd") {
+    const { error } = await supabase.from("otros_items").update({ precio_ars: null }).eq("categoria_id", id);
+    if (error) throw error;
+    return;
+  }
+  const dolar = (await getDolarServer()).venta;
+  const { data, error } = await supabase
+    .from("otros_items")
+    .select("id, precio_usd")
+    .eq("categoria_id", id)
+    .is("precio_ars", null);
+  if (error) throw error;
+  for (const r of data ?? []) {
+    const { error: e } = await supabase
+      .from("otros_items")
+      .update({ precio_ars: Math.round(Number(r.precio_usd) * dolar) })
+      .eq("id", r.id);
+    if (e) throw e;
+  }
 }
 
 /** Cuántos productos activos de la categoría bloquean / se convierten si

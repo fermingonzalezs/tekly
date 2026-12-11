@@ -90,7 +90,6 @@ export function crearVentaDemo(
     if (base.caja === "ars" && base.cajaId) {
       return {
         ...base,
-        cotizacion: input.dolarVenta,
         montoArs: Math.round(
           montoConRecargo(base.montoUsd, base.recargoPct) * input.dolarVenta,
         ),
@@ -163,6 +162,8 @@ export function crearVentaDemo(
     ajusteUsd: conDif ? conDif.ajusteUsd || undefined : undefined,
     regalo: input.regalo || undefined,
     pagos,
+    // Una sola cotización por venta, como `createVenta`.
+    cotizacion: input.dolarVenta > 0 ? input.dolarVenta : undefined,
     diferenciaUsd: conDif?.diferenciaUsd || undefined,
     margenPct: margenVenta(itemsFinales).margenPct ?? 0,
     tipo: input.tipo,

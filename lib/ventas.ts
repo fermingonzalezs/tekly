@@ -115,7 +115,45 @@ export function montosPorMedio(
 /** Texto del monto del vuelto ya guardado (mismo criterio que
  * `montoPagoLabel`: el snapshot en pesos, nunca recalculado). */
 export function montoVueltoLabel(v: NonNullable<Venta["vuelto"]>): string {
-  return v.montoArs !== undefined ? fmtArs(v.montoArs) : fmtUsd(v.montoUsd);
+  return montoDobleLabel(montoDobleVuelto(v));
+}
+
+/** Un monto ya cobrado/devuelto: siempre en U$ y, si entró/salió por una
+ * caja en pesos, también los pesos reales (snapshot, nunca recalculado). En
+ * pantalla va U$ arriba y «($ …)» abajo, más chico (`MontoDoble`). */
+export type MontoDoble = { usd: number; ars?: number };
+
+/** U$ que representa un pago (recargo incluido, igual que `montoArs`) y los
+ * pesos que se cobraron de verdad, si fue a una caja ARS. */
+export function montoDoblePago(p: Pick<Pago, "montoUsd" | "recargoPct" | "montoArs">): MontoDoble {
+  const usd = montoConRecargo(p.montoUsd, p.recargoPct);
+  return p.montoArs !== undefined ? { usd, ars: p.montoArs } : { usd };
+}
+
+export function montoDobleVuelto(v: Pick<NonNullable<Venta["vuelto"]>, "montoUsd" | "montoArs">): MontoDoble {
+  return v.montoArs !== undefined ? { usd: v.montoUsd, ars: v.montoArs } : { usd: v.montoUsd };
+}
+
+/** «U$ 50 ($ 72.500)» -- versión de una línea (recibos, `title`). */
+export function montoDobleLabel(m: MontoDoble): string {
+  return m.ars !== undefined ? `${fmtUsd(m.usd)} (${fmtArs(m.ars)})` : fmtUsd(m.usd);
+}
+
+/** Cotización con la que se cobró un pago. Se guarda **una vez por venta**
+ * (`ventas.cotizacion`); un pago solo trae la suya si es de antes de esa
+ * columna o la seña de un turno (se cobró otro día, a otro dólar). */
+export function cotizacionDePago(
+  p: Pick<Pago, "cotizacion" | "senaTurnoId">,
+  cotizacionVenta: number | undefined,
+): number | undefined {
+  if (p.senaTurnoId && p.cotizacion) return p.cotizacion;
+  return cotizacionVenta ?? p.cotizacion;
+}
+
+/** La venta tiene algún monto en pesos (pago o vuelto) → vale mostrar su
+ * cotización. */
+export function ventaTienePesos(v: Pick<Venta, "pagos" | "vuelto">): boolean {
+  return v.pagos.some((p) => p.montoArs !== undefined) || v.vuelto?.montoArs !== undefined;
 }
 
 /** Ajusta el último pago para que la suma cierre exacto con el total
@@ -148,11 +186,12 @@ export function montoConRecargo(montoUsd: number, recargoPct: number | undefined
   return Math.round(montoUsd * (1 + recargoPct / 100) * 100) / 100;
 }
 
-/** Texto del monto de un pago ya guardado. ARS: usa el snapshot
- * (`montoArs`, que ya incluye el recargo); si una venta vieja no lo tiene,
- * cae a USD -- nunca recalcula con la cotización de hoy. */
+/** Texto del monto de un pago ya guardado: U$ y, si fue en pesos, el
+ * snapshot (`montoArs`, recargo incluido) entre paréntesis -- «U$ 50
+ * ($ 72.500)». Una venta vieja sin snapshot queda en U$; nunca se recalcula
+ * con la cotización de hoy. */
 export function montoPagoLabel(p: Pago): string {
-  return p.montoArs !== undefined ? fmtArs(p.montoArs) : fmtUsd(p.montoUsd);
+  return montoDobleLabel(montoDoblePago(p));
 }
 
 /** Margen de una venta: solo sobre los ítems con `costoUsd` cargado

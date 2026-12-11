@@ -3,6 +3,7 @@
 // Supabase: lo usan el modal de venta, `createVentaAction` y los tests.
 
 import type { ModalidadVenta } from "@/lib/types";
+import { fmtArs, fmtUsd } from "@/lib/format";
 
 type ConMayorista = { precioMayoristaUsd?: number | null };
 
@@ -80,4 +81,22 @@ export function errorDiferencia(params: {
     return "Los pagos no cubren el total. Revisá los montos y confirmá la diferencia de nuevo.";
   }
   return null;
+}
+
+/** Precio de venta en U$ de un producto de «Otros»: si tiene precio fijo en
+ * pesos (categoría en ARS), se convierte con la cotización `dolar` (2
+ * decimales); si no, su `precioUsd`. Lo usan Nueva venta (cotización en
+ * vivo) y el server (la misma cotización que manda la venta). */
+export function precioOtroUsd(
+  o: { precioUsd: number; precioArs?: number | null },
+  dolar: number,
+): number {
+  if (o.precioArs != null && dolar > 0) return Math.round((o.precioArs / dolar) * 100) / 100;
+  return o.precioUsd;
+}
+
+/** Precio de venta de un producto de «Otros» para mostrar: en pesos si es de
+ * una categoría en ARS («$ 5.000»), si no en U$. */
+export function precioOtroLabel(o: { precioUsd: number; precioArs?: number | null }): string {
+  return o.precioArs != null ? fmtArs(o.precioArs) : fmtUsd(o.precioUsd);
 }

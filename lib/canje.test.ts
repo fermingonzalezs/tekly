@@ -4,7 +4,8 @@ import { saldarUltimoPago } from "./ventas";
 import type { CanjeEquipo } from "./types";
 
 const base: CanjeEquipo = {
-  modelo: "iPhone 13 128GB",
+  modelo: "iPhone 13",
+  almacenamiento: "128GB",
   imei: "356000000000001",
   color: "Negro",
   condicion: "A",
@@ -19,9 +20,13 @@ describe("erroresCanje", () => {
   it("sin equipo cargado", () => {
     expect(erroresCanje(undefined, 300)).toHaveLength(1);
   });
-  it("modelo, IMEI, color y condición son obligatorios", () => {
-    const e = erroresCanje({ ...base, modelo: " ", imei: "", color: "", condicion: "" }, 300);
-    expect(e).toHaveLength(4);
+  it("modelo, almacenamiento, IMEI, color y condición son obligatorios", () => {
+    const e = erroresCanje(
+      { ...base, modelo: " ", almacenamiento: "", imei: "", color: "", condicion: "" },
+      300,
+    );
+    expect(e).toHaveLength(5);
+    expect(e).toContain("Falta el almacenamiento (GB) del equipo.");
   });
   it("la batería es obligatoria y entre 0 y 100 salvo NUEVO", () => {
     expect(erroresCanje({ ...base, bateria: undefined }, 300)).toHaveLength(1);

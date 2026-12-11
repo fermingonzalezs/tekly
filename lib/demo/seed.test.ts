@@ -86,11 +86,12 @@ describe("crearSeedDemo", () => {
     }
   });
 
-  it("los pagos a caja ARS llevan snapshot de cotización", () => {
+  it("la venta guarda una sola cotización y los pagos ARS sus pesos", () => {
     for (const venta of state.ventas) {
+      expect(venta.cotizacion).toBeGreaterThan(0);
       for (const pago of venta.pagos) {
         if (pago.caja === "ars" && pago.cajaId) {
-          expect(pago.cotizacion).toBeGreaterThan(0);
+          expect(pago.cotizacion).toBeUndefined();
           expect(pago.montoArs).toBeGreaterThan(0);
         }
       }

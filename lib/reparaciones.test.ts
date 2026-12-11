@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { precioUsdDesde, rentabilidadTicket, usdAArs } from "./reparaciones";
+import {
+  aCobrarAlEntregar,
+  fechaRetiroISO,
+  pagoDeSena,
+  precioUsdDesde,
+  rentabilidadTicket,
+  senaDeTicket,
+  usdAArs,
+  type MovTicketRow,
+} from "./reparaciones";
 import type { TicketServicio } from "./types";
 
 const actual = (id: string) => ({ pantalla: 50, bateria: 20 } as Record<string, number>)[id];
@@ -57,5 +66,47 @@ describe("precioUsdDesde / usdAArs", () => {
   it("rechaza montos o cotizaciones inválidos", () => {
     expect(precioUsdDesde(-1, "usd", 1465)).toBeNaN();
     expect(precioUsdDesde(1000, "ars", 0)).toBeNaN();
+  });
+});
+
+describe("fechaRetiroISO", () => {
+  const ahora = new Date("2026-12-10T21:00:00Z"); // 18:00 AR
+  it("convierte fecha y hora argentinas a UTC", () => {
+    expect(fechaRetiroISO("2026-12-10", "15:30", ahora)).toBe("2026-12-10T18:30:00.000Z");
+  });
+  it("rechaza formatos inválidos y fechas futuras", () => {
+    expect(fechaRetiroISO("10/12/2026", "15:30", ahora)).toBeNull();
+    expect(fechaRetiroISO("2026-12-10", "", ahora)).toBeNull();
+    expect(fechaRetiroISO("2026-12-11", "10:00", ahora)).toBeNull();
+  });
+});
+
+describe("seña de un ticket", () => {
+  const base: MovTicketRow = {
+    id: "m1",
+    caja_id: "c1",
+    monto: 50000,
+    cotizacion: 1250,
+    conciliacion_id: null,
+    etiqueta: "sena",
+    medio_pago: "transferencia",
+    cajas: { moneda: "ars" },
+  };
+  it("toma solo el movimiento con etiqueta seña y lo pasa a U$ con su cotización", () => {
+    const s = senaDeTicket([{ ...base, id: "m0", etiqueta: null }, base]);
+    expect(s?.movimientoId).toBe("m1");
+    expect(s?.montoUsd).toBe(40);
+    expect(senaDeTicket([{ ...base, etiqueta: null }])).toBeUndefined();
+  });
+  it("en dólares vale lo que entró; en pesos sin cotización, 0", () => {
+    expect(senaDeTicket([{ ...base, monto: 30, cajas: { moneda: "usd" } }])?.montoUsd).toBe(30);
+    expect(senaDeTicket([{ ...base, cotizacion: null }])?.montoUsd).toBe(0);
+  });
+  it("como pago no pierde los pesos y se descuenta al entregar", () => {
+    const s = senaDeTicket([base])!;
+    expect(pagoDeSena(s)).toMatchObject({ sena: true, montoUsd: 40, montoArs: 50000, caja: "ars" });
+    expect(aCobrarAlEntregar(120, s)).toBe(80);
+    expect(aCobrarAlEntregar(30, s)).toBe(0);
+    expect(aCobrarAlEntregar(120, undefined)).toBe(120);
   });
 });

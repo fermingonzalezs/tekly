@@ -44,6 +44,7 @@ type NotebookRow = {
   variante_id: string | null;
   precio_propio: boolean;
   precio_mayorista_usd?: number | string | null;
+  created_at?: string | null;
 };
 
 function toNotebook(row: NotebookRow): Notebook {
@@ -74,6 +75,7 @@ function toNotebook(row: NotebookRow): Notebook {
       row.precio_mayorista_usd === null || row.precio_mayorista_usd === undefined
         ? null
         : Number(row.precio_mayorista_usd),
+    ingresoEl: row.created_at ?? undefined,
   };
 }
 
@@ -116,7 +118,7 @@ function conDatosDeVariante(data: NotebookInput, variante: Variante): NotebookIn
 }
 
 const NOTEBOOK_COLS =
-  "id, modelo, cpu, memoria, almacenamiento, pantalla, resolucion, gpu, color, idioma, numero_serie, garantia, notas, costo_usd, precio_usd, estado, condicion, bateria, ciclos_bateria, variante_id, precio_propio, precio_mayorista_usd";
+  "id, modelo, cpu, memoria, almacenamiento, pantalla, resolucion, gpu, color, idioma, numero_serie, garantia, notas, costo_usd, precio_usd, estado, condicion, bateria, ciclos_bateria, variante_id, precio_propio, precio_mayorista_usd, created_at";
 
 export async function listNotebooks(): Promise<Notebook[]> {
   const supabase = createServerClient();

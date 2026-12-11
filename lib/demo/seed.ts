@@ -465,7 +465,6 @@ export function crearSeedDemo(hoy: Date): DemoState {
       caja: "ars",
       cajaId,
       recargoPct,
-      cotizacion: DOLAR_DEMO,
       montoArs: Math.round(montoConRecargo(montoUsd, recargoPct) * DOLAR_DEMO),
     });
 
@@ -504,6 +503,7 @@ export function crearSeedDemo(hoy: Date): DemoState {
       items,
       totalUsd,
       pagos,
+      cotizacion: DOLAR_DEMO,
       margenPct: margenVenta(items).margenPct ?? 0,
       tipo: i % 6 === 0 ? "reparacion" : "venta",
       tieneMovimientoCaja: pagos.some(

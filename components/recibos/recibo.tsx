@@ -514,7 +514,7 @@ export function ReciboLineas({
      * cuando el pago fue en otra moneda (ej. "Forma de pago" con un medio
      * en pesos: `montoUsd` sigue siendo el valor en dólares que se
      * concilia, pero acá hay que mostrar lo que el cliente entregó). */
-    montoLabel?: string;
+    montoLabel?: React.ReactNode;
   }[];
   total?: number;
   /** Fuerza el formato de columnas (Producto/Serial/Cantidad/Precio) aunque

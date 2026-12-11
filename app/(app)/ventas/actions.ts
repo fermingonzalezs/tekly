@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireEscritura, requireRoleEscritura } from "@/lib/auth";
 import { resolveCliente } from "@/lib/db/clientes";
+import { registrarCambio, type RegistrarCambioInput } from "@/lib/db/cambios";
 import {
   createVenta,
   deleteVenta,
@@ -10,7 +11,7 @@ import {
   preciosDelStock,
   type DeleteVentaOpts,
 } from "@/lib/db/ventas";
-import { errorPrecioItem, preciosPermitidos } from "@/lib/precios";
+import { errorPrecioItem, precioOtroUsd, preciosPermitidos } from "@/lib/precios";
 import { tieneRol } from "@/lib/roles";
 import { errorAjuste, resolverVendedor } from "@/lib/ventas";
 import { resolveTiendaId } from "@/lib/db/tiendas";
@@ -89,7 +90,13 @@ export async function createVentaAction(input: {
       const error = errorPrecioItem({
         detalle: item.detalle,
         pedido: item.precioUsd,
-        permitidos: preciosPermitidos(ref.precioUsd, ref.mayoristaUsd, input.modalidad),
+        // Precio fijo en pesos (categoría en ARS): el de lista es el
+        // convertido con la cotización de esta venta.
+        permitidos: preciosPermitidos(
+          precioOtroUsd(ref, input.dolarVenta),
+          ref.mayoristaUsd,
+          input.modalidad,
+        ),
         esAdmin,
       });
       if (error) throw new Error(error);
@@ -173,4 +180,15 @@ export async function deleteVentaAction(id: string, opts: DeleteVentaOpts) {
   revalidatePath("/compras");
   revalidatePath("/dashboard");
   return aviso;
+}
+
+/** «Registrar cambio» de un producto fallado (ver `lib/db/cambios.ts`). */
+export async function registrarCambioAction(input: RegistrarCambioInput) {
+  await requireEscritura();
+  const venta = await registrarCambio(input);
+  revalidatePath("/ventas");
+  revalidatePath("/inventario");
+  revalidatePath("/cajas");
+  revalidatePath("/dashboard");
+  return venta;
 }

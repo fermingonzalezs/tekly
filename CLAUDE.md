@@ -941,7 +941,16 @@ Aplica a **toda tabla, presente y futura** (menos los recibos/PDF):
   chevron** (Grupo / Variante de la vista Agrupada de Inventario): header y
   celdas van **al principio** (`COLUMNA_ARBOL` + `style={AL_PRINCIPIO}` en el
   `th`, porque el global le gana a `text-start`; `variantes-tabla.tsx`), para
-  que los chevrons y los nombres queden en línea.
+  que los chevrons y los nombres queden en línea. **Excepción (10/12): Detalle de Ventas
+  e Ítem de Ítems vendidos** (y la tabla de ítems del modal `VentaDetalle`):
+  las celdas van al principio (`AL_PRINCIPIO`
+  en `ventas-client.tsx`), el header de Detalle centrado como los demás. Un
+  renglón por ítem, `text-xs`, con un ícono gris por categoría (`IconoItem`:
+  celular/notebook/servicio/otro/libre/regalo), IMEI entre paréntesis y «…»
+  si no entra; al pasar el mouse por Detalle, `DetalleFlotante` (portal +
+  `fixed`, estilo tooltip oscuro) muestra los ítems enteros. Ojo: `text-right`/`text-start`
+  en un `th` **sí** pisa el centrado (así quedaron corridos Margen/Total):
+  no ponérselos.
 - Números en columnas → `tabular-nums`. Texto de las celdas: peso normal (dejar
   `font-semibold` solo para el dato que tiene que destacar, ej. Total).
 - Fuera de tablas, alinear a la izquierda con `text-start`.
@@ -1088,7 +1097,8 @@ arriba de los gráficos.
 
 Gráficos y tarjetas son **dos bloques independientes**: cada uno se oculta con
 su propio botón (persistido por sección en `localStorage`, `tekly:ui:<id>`) y
-la tabla sube al desmontarse. Los gráficos respetan los filtros de la sección;
+la tabla sube al desmontarse. Por defecto los gráficos arrancan ocultos y las
+tarjetas visibles (`VISIBILIDAD_DEFAULT`). Los gráficos respetan los filtros de la sección;
 los de una sección server-paginada (Ventas) se calculan en el server sobre el
 período completo (`resumenVentas`/`graficosVentas`), nunca con la página
 visible.
@@ -1150,7 +1160,7 @@ falla si aparece uno.
 | `SeccionTabla` | `components/ui/seccion-tabla.tsx` | Layout estándar de una sección con tabla (ver "Layout estándar de sección con tabla"): fija el orden tabs → visibilidad → gráficos → tarjetas → filtros → tabla. `{ id, tabs?, graficos?, tarjetas?, columnasTarjetas? (4\|5\|8), filtros?, children }` |
 | `GraficoCard` | `components/ui/grafico-card.tsx` | Contenedor de un gráfico de sección: `Card` con alto fijo `h-72` desde `sm`, encabezado `ChartTitle align="left" divider` y cuerpo `flex-1`. **Todo gráfico de una sección con tabla va adentro** — ninguno define su propia altura. `{ title, sub?, action?, children }` |
 | `BarraFiltros` | `components/ui/barra-filtros.tsx` | Panel con borde de filtros estándar: con `tabs`, fila 1 = tabs + acción (`ml-auto`) y fila 2 (divisoria, fondo gris suave) = buscador → selects; sin `tabs`, una fila. Chips debajo del panel, colapso mobile "Filtros · N". `{ tabs?, busqueda?, filtros?, chips?, accion?, contadorFiltros? }` |
-| `useVisibilidadBloques` | `components/ui/use-visibilidad-bloques.ts` | Hook `{ graficos, tarjetas, toggle }` que persiste la visibilidad de los bloques en `localStorage` (`tekly:ui:<id>`). Lógica pura testeable en `lib/visibilidad-bloques.ts`; visible en SSR/primer render para no romper la hidratación |
+| `useVisibilidadBloques` | `components/ui/use-visibilidad-bloques.ts` | Hook `{ graficos, tarjetas, toggle }` que persiste la visibilidad de los bloques en `localStorage` (`tekly:ui:<id>`). Lógica pura testeable en `lib/visibilidad-bloques.ts`; por defecto (también en SSR/primer render, para no romper la hidratación) gráficos ocultos y tarjetas visibles |
 | Gráficos genéricos | `components/seccion/graficos.tsx` | `GraficoBarrasVerticales`, `GraficoRanking` (con `suffix`), `GraficoDona` y `GraficoBarrasAgrupadas` — cada uno ya envuelto en `GraficoCard` y con empty state. Reusar antes de crear un gráfico nuevo |
 | `Field` / `Input` / `Select` / `Textarea` / `Label` | `components/ui/field.tsx` | inputs con estilo consistente; `Field` = `Label` + control |
 | `ClientePicker` | `components/ui/cliente-picker.tsx` | `{ clientes: ClienteOpcion[], value: ClienteSeleccion \| null, onChange, allowLibre?, placeholder?, className? }` — desplegable con buscador para elegir cliente. **Usar SIEMPRE este en vez de un `<Select>`/`Input` a mano** en cualquier form que necesite un cliente (Ventas, Reparaciones, Cuentas corrientes, Turnos son los 4 casos hoy). `ClienteSeleccion` (`lib/types.ts`) = `{tipo:"existente",id,nombre} \| {tipo:"nuevo",nombre,telefono?,email?,fechaNacimiento?} \| {tipo:"libre",nombre}` (+ `instagram?`). «Crear cliente nuevo» abre un **`Dialog` encima** del formulario que usa el picker, con `CamposCliente` (`components/clientes/campos-cliente.tsx`) — el mismo set de campos que «Nuevo cliente» de la sección Clientes (nombre, teléfono, email, Instagram, nacimiento); validación pura `validarBorradorCliente`/`datosDeBorrador` en `lib/clientes.ts`, con test. `clientes.instagram` usa `normalizarInstagram` (CHECK espejo en la base). «Editar datos» reabre el borrador. La creación queda **diferida**: elegir "Crear cliente nuevo" solo arma el borrador, recién se persiste (`resolveCliente` en `lib/db/clientes.ts`) cuando la action del formulario confirma — cancelar el diálogo no deja un cliente fantasma. `allowLibre` agrega "usar sin registrar" (`tipo:"libre"`, sin fila en `clientes`) — solo Turnos lo usa (`Turno.clienteId` es nullable a propósito, para turnos de gente que aún no es cliente registrado); las acciones que sí requieren un cliente real (`createVentaAction`/`createTicketAction`/`createMovimientoCCAction`) tipan su input como `Exclude<ClienteSeleccion, {tipo:"libre"}>` y llaman `resolveCliente`. Comparte `useOutsideClick` (`components/ui/use-outside-click.ts`) con el buscador de ítems de Nueva venta (`ItemBuscador`, en `ventas-client.tsx`, que sigue siendo su propio combobox porque busca sobre equipos/repuestos/otros/servicios, no clientes; el plan 007 le agregó flechas/Enter/Esc y devolver el foco al buscador tras agregar). |
@@ -1382,7 +1392,20 @@ sección existente. Para una sección nueva:
   `lib/categorias.ts` (con test); `CategoriasProvider`/`useCategorias` en el
   layout `(app)` (demo: `CATEGORIAS_DEFAULT`); `nombreTipo`, `rubroLabels`
   para los nombres en toda la app (rubro `otro` = «Otros productos»).
-  Configuración → «Categorías». Pestañas de Inventario `cat-<id>`; la
+  Configuración → «Categorías». **Precios en pesos (10/12,
+  `20261210160000_categorias_moneda_precio.sql`)**:
+  `categorias_inventario.moneda_precio` (`usd`|`ars`, «Precios en» en el
+  diálogo de la categoría). En una categoría `ars` el precio de venta de cada
+  producto se carga en pesos y queda **fijo** (`otros_items.precio_ars`;
+  `precio_usd` = su U$ del día al guardar, solo referencia para
+  valuaciones/Difusión). Nueva venta lo convierte con la cotización de la
+  venta (`precioOtroUsd`, `lib/precios.ts`, con test; si se cambia la
+  cotización a mano el ítem se re-precia) y el server valida contra el mismo
+  cálculo con el `dolarVenta` que manda la venta. Inventario lo muestra en $
+  (`precioOtroLabel`). Cambiar la moneda de una categoría convierte el precio
+  de sus productos con la cotización de hoy (`convertirPreciosCategoria`). El
+  `precioVenta` de `crearOtro` (Ingreso / Compras) viene en la moneda de la
+  categoría. Pestañas de Inventario `cat-<id>`; la
   columna vieja `otros_items.categoria` queda con un trigger de
   compatibilidad (`otros_items_categoria_compat`) hasta borrarla.
   **Serializada sí/no (03/12, `20261203100000_categorias_serializadas.sql`)**:
@@ -1410,7 +1433,17 @@ sección existente. Para una sección nueva:
   en Unidades y Agrupada; Otros solo en pestañas de categorías serializadas
   (en «Otros», si la filtrada o alguna de las que agrupa lo es) con
   `SeriesOtro` (`seriesEnStock`: unidades no vendidas, la buscada primero +
-  «+N»). **Engranaje «Editar categoría»** (solo admin, `Settings2` dentro de
+  «+N»). **Tarjetas (10/12)**: Celulares, Notebooks y Otros (y sus pestañas) muestran
+  **Unidades · Costo · Venta · Ganancia** sobre lo que está en stock (sin
+  vendidos ni extraviados: `resumenStockUnidades`/`resumenStockOtros`,
+  `lib/inventario.ts`, con test); el vendedor ve Unidades · Venta ·
+  Disponibles · Reservados. Repuestos no tiene precio de venta: Unidades ·
+  Costo · Bajo mínimo · Sin stock. **Celulares · Unidades (10/12)**: ordenada por precio, el más caro
+  primero (`porPrecioDesc`), columna Celular al principio y columna **Días**
+  en stock (`diasEnStock`, `lib/inventario.ts`, con test: desde
+  `celulares.created_at` → `Celular.ingresoEl`, en hora argentina; «—» si
+  está vendido). Un reingreso reactiva la fila vieja, así que cuenta desde el
+  primer ingreso. **Engranaje «Editar categoría»** (solo admin, `Settings2` dentro de
   la píldora del tab activo vía `Tabs.accionActiva` — botón hermano
   posicionado, no anidado; `reservaAccion` dice qué tabs pueden llevarlo; el
   lugar se abre solo en el activo, los inactivos no dejan hueco): abre el mismo `CategoriaDialog` exportado de
@@ -1426,9 +1459,20 @@ sección existente. Para una sección nueva:
   stock/cantidad + guardar) e **Ingreso** (dialog que suma unidades a un ítem
   existente con cantidad + precio compra, o crea uno nuevo). Celulares y
   Notebooks tienen «Agregar celular»/«Agregar notebook». **Click en una fila**
-  abre `CelularFormDialog`/`NotebookFormDialog` (ver + editar todos los campos,
-  incl. `estado`); el mismo dialog con `celular={null}`/`notebook={null}` es el
-  de alta. Los botones de acción van en una toolbar sobre la tabla (`ml-auto`),
+  abre `CelularFormDialog`/`NotebookFormDialog` en **modo Ver** (10/12, solo
+  lectura, `lg`: SKU arriba en negro + chip de estado, tarjetas Venta/Costo/
+  Ganancia, datos en 2 columnas, notas, últimos 3 movimientos; pie: 🗑 ·
+  Copiar texto · Vender (carrito) · Editar) y «Editar» pasa al **modo
+  Editar** (`xl`, sin `formulario`): banda de la variante (SKU chico + datos
+  en una línea + lápiz que abre el `SelectorVariante`), secciones «Detalles» y
+  «Costos y precios» de 4 casillas compactas (36 px, 13 px), batería con el
+  «%» fijo, montos «U$ 1.150» y estado con el chip de la tabla (menú en
+  portal). Piezas en `components/inventario/detalle-equipo.tsx`; maqueta en
+  `plans/031-detalle-equipo-maqueta.html`. Otros (`OtroFormDialog`) también
+  abre en Ver (stock «N uds», Costo/Venta, tabla de unidades) y «Editar» va al
+  formulario de siempre. El mismo dialog con `celular={null}`/
+  `notebook={null}` es el de alta (formulario de siempre, también desde
+  Compras). Los botones de acción van en una toolbar sobre la tabla (`ml-auto`),
   no en el header.
   `Repuesto.proveedor` es texto libre en la UI pero FK a `proveedores` en la
   base — `lib/db/inventario.ts` resuelve "buscar o crear por nombre". Cada
@@ -1447,7 +1491,13 @@ sección existente. Para una sección nueva:
   preferencia de color, `skuSugerido` (condición en el SKU solo `NUEVO`/`USADO`,
   `condicionSku`; la clave sí lleva el grado), stock/rango de precio, `cruzoMinimo`;
   con test). Inventario → Celulares abre en vista **Agrupada** (grupo ›
-  variante › unidad, `components/inventario/variantes-tabla.tsx`, toggle
+  variante › unidad, `components/inventario/variantes-tabla.tsx`, plan 031:
+  **una sola tabla** con un solo encabezado —Grupo / variante / unidad ·
+  Stock · Precio · Costo · Margen · Días— y los tres niveles como filas de
+  la misma tabla, distinguidos por sangría y fondo; los datos de variante y
+  unidad van en chips clave/valor (`DatoChip`), con la lógica pura en
+  `lib/inventario-agrupado.ts`, y la tabla genérica es
+  `components/inventario/tabla-agrupada.tsx`; toggle
   «Agrupado / Unidades», siempre abre en Agrupado — no se persiste; los grupos arrancan
   **plegados**, y abiertos si hay búsqueda/filtro; «Disponibles» del grupo
   y de cada variante se tiñen: rojo sin stock, ámbar si alguna variante
@@ -1485,11 +1535,67 @@ sección existente. Para una sección nueva:
   Configuración). `SelectorVariante`/`VarianteDialog`/`VariantesTabla`
   reciben `categoria`; Notebooks también abre **Agrupada** (toggle propio, no persistido), la importación pide la variante
   por fila y Nueva venta avisa `low_stock` también por notebooks.
+  **Otros y Repuestos · Agrupado (plan 031 fase 2)**: cada pestaña tiene su
+  toggle «Agrupado / Lista» (default Agrupado, no persistido; «Lista» es la
+  tabla de siempre, con su Recuento y sus acciones intactas). **Otros**: en la
+  pestaña «Otros» el grupo es la categoría; en una pestaña de una sola
+  categoría (iPad, AirPods, `cat-<id>`) los productos van arriba de todo (sin
+  nivel de grupo). 2º nivel = producto; 3º = sus unidades no vendidas si es
+  serializado. Por cantidad muestran stock/costo/margen propios; el
+  serializado deja Costo/Margen en la unidad. **Repuestos**: grupo =
+  `Repuesto.modelo`, sin precio de venta (Precio «—»), stock contra
+  `stockMin` y acción «Ingreso». «Ingreso» de Otros/Repuestos va a
+  `/compras?accion=nueva-compra` (toda entrada de stock pasa por una compra,
+  plan 025). Componentes: `components/inventario/otros-agrupados.tsx` y
+  `repuestos-agrupados.tsx`.
   `variante_id` de celulares **y** notebooks sigue nullable hasta aplicar
   `20261124200000_variantes_not_null.sql` (después del deploy).
 - **Reparaciones** (`app/(app)/reparaciones/`, migrado): 2 tabs — **Tickets**
   (pipeline + tabla) y **Servicios** (`components/servicios-catalogo.tsx`,
-  catálogo editable). **No hay sección `/servicios`**, vive acá. No hay
+  catálogo editable; cada servicio tiene `descripcion` opcional, columna
+  `servicios.descripcion`, que se ve bajo el nombre, alineado al principio).
+  **No hay sección `/servicios`**, vive acá. Tabla de tickets (10/12):
+  cliente con `nombrePropio` (`lib/format.ts`: se guarda en MAYÚSCULA, se
+  muestra «Maria Paz de la Torre»), Equipo + falla al principio y en 13/12 px,
+  y el estado con **fondo de su color** (`chipTonoClass` de `lib/status.ts`,
+  excepción al chip gris: cada estado se distingue; «Recibido» pasó a violeta
+  para no confundirse con «Entregado», que mantiene el chip gris con el
+  **punto verde**, `ChipEstadoTicket`). Cada ticket tiene **tienda**
+  (`tickets.tienda_id`, `20261210140000_tickets_tienda.sql`, mismo circuito
+  que Ventas: `TiendaSeleccion` + `resolveTiendaId`, `null` = la principal);
+  en «Nuevo ticket» hay que elegirla si la org tiene tiendas extra (si no, va
+  la principal) y la tabla la muestra con `TiendaTag`
+  (`components/ui/tienda-tag.tsx`, compartido con Ventas) bajo el cliente.
+  Detalle del ticket: Servicios asociados en una fila por ítem (13 px,
+  truncado, ícono de `IconoCategoria`, **sin acciones**: ni editar precio ni
+  quitar desde la tabla; total y su «≈ $» en una sola fila), Rentabilidad en una
+  tira compacta (Presupuesto/Costo/Ganancia/Margen) y bloque **«Cobro y
+  entrega»** (`CobroEntrega`: ingresó, retiró = `tickets.entregado_at`,
+  cobrado/falta cobrar y cada pago con medio, caja, moneda, recargo y
+  `montoPagoLabel`). «Entregar equipo» pide **fecha y hora de retiro**
+  (default ahora; `fechaRetiroISO` en `lib/reparaciones.ts`, con test,
+  rechaza futuro/inválido y el server la revalida). Los documentos (Ticket
+  de ingreso, Presupuesto U$/$, Ticket de egreso) y el checklist de egreso
+  van en un menú **«Documentos ▾»** (`MenuAcciones`) en el footer, al lado de
+  Cerrar — no en una fila de botones en el cuerpo.
+  **Seña de reparación (10/12)**: ingreso en `movimientos_caja` con
+  `ticket_id` y etiqueta `sena` (sin columna nueva; `Ticket.sena`, embebido
+  `movs:movimientos_caja(...)` y `senaDeTicket` en `lib/reparaciones.ts`, con
+  test). Se carga en «Nuevo ticket» («Abonó seña», mismo `SenaTurnoFields` de
+  Agenda) o con «Registrar seña» en «Cobro y entrega» (sin entregar y sin
+  seña, `registrarSenaTicketAction`). Al entregar se cobra
+  `aCobrarAlEntregar` (presupuesto − seña) y el server guarda la seña como
+  primer `Pago` (`pagoDeSena`, `sena: true`) **sin** otro movimiento; los
+  pagos que mande el cliente con `sena` se descartan. Borrar el ticket borra
+  la seña sin conciliar. **«Pasar a reparación»** (turno `deja` de Agenda,
+  `TurnoDetalle`): `/reparaciones?accion=nuevo-ticket&turno=<id>` abre
+  «Nuevo ticket» con cliente, tienda y falla (= observaciones del turno); al
+  crear, `vincularTurnoATicket` deja el turno atendido con `ticket_id` y le
+  **traspasa la seña** (mismo movimiento: `ticket_id` = ticket, `turno_id` =
+  null). Un turno `deja` ya no ofrece «Pasar a venta»; con ticket muestra
+  «Ver ticket #N». `entregado_at` lo ponen `entregarTicket` y
+  `setTicketEstado("entregado")`; los viejos se completaron con su primer
+  cobro (`20261210130000_tickets_entregado_at.sql`). No hay
   tabla de "técnicos": el selector de "Nuevo ticket" ofrece cualquier
   `profiles` activo de la organización, no solo `rol = 'tecnico'` — en
   equipos chicos el admin o un vendedor también arman tickets
@@ -1547,7 +1653,8 @@ sección existente. Para una sección nueva:
   stock). `presupuesto_usd` se recalcula solo, suma de `precioUsd *
   cantidad` de todos los ítems. **Precios en pesos (07/12)**: todo se
   guarda en U$; `CampoPrecioMoneda` (`components/reparaciones/precio-moneda.tsx`)
-  deja tipear en U$ o $ («Agregar» y el lápiz) y convierte con
+  deja tipear en U$ o $ («Agregar», el lápiz y el precio del
+  catálogo de Servicios, que además muestra «≈ $» en la tabla) y convierte con
   `precioUsdDesde` (`lib/reparaciones.ts`, 4 decimales para que vuelva a dar
   los mismos pesos, con test). El detalle muestra «≈ $» (`EquivalenteArs`,
   solo con cotización real de la API) y «Presupuesto ▾» imprime en dólares o
@@ -1596,8 +1703,8 @@ sección existente. Para una sección nueva:
   **Alineación**: todo centrado (ver "Reglas globales de tablas"), montos
   con `tabular-nums`, acciones al final en columna angosta.
   La lista es una tabla (`VentaCardMobile` debajo de `md`) con Venta
-  (`V-1042` + fecha), Cliente, Detalle, Pago (**un solo chip**: el medio de
-  mayor `montoUsd` + "+N", `title` con el detalle vía `montoPagoLabel`),
+  (`V-1042` + fecha), Cliente, Detalle, Pago (**un chip por pago, uno abajo del
+  otro**, de mayor a menor monto, `title` con el monto vía `montoPagoLabel`),
   Margen (solo `puedeVerCosto`) y Total; los headers Venta/Total/Margen son
   ordenables. Se sacó la columna Costo de la lista (queda en el detalle).
   El detalle (`VentaDetalle`) tiene footer de **3 botones** (Eliminar
@@ -1659,7 +1766,8 @@ sección existente. Para una sección nueva:
   delete set null`; `Venta.tieneMovimientoCaja`/`tieneMovimientoCC` habilitan
   los checkboxes al borrar). Un ítem `servicio` puede cargar **repuestos
   usados** (`venta_item_repuestos`, descuenta stock). **Canje**: sin caja,
-  abre `CanjeModal` (modelo, IMEI y color obligatorios; condición de
+  abre `CanjeModal` (modelo, **almacenamiento** (`ALMACENAMIENTOS_CELULAR`,
+  `compras.canje_almacenamiento`, 10/12), IMEI y color obligatorios; condición de
   `CONDICIONES_CELULAR`, batería salvo NUEVO, detalles, testeo opcional con
   `ChecklistEditor`, precio de compra = `montoUsd` del pago, de solo lectura
   y salteado por `saldarUltimoPago`); validación `erroresCanje`
@@ -1667,10 +1775,18 @@ sección existente. Para una sección nueva:
   **solo** la `Compra` `origen: "canje"` y guarda `compraId`: el equipo
   entra al stock después, desde Compras («Pasar al stock»). Canjes viejos
   crearon el celular `en_revision` y tienen `Pago.celularId`.
-  **Montos de pagos en pesos**: `Pago.cotizacion`/`Pago.montoArs`
-  (snapshot persistido en el `jsonb` de `pagos` por `createVenta`) — el
+  **Montos de pagos en pesos** (10/12,
+  `20261210100000_ventas_cotizacion.sql`): la cotización se guarda **una
+  sola vez por venta** (`ventas.cotizacion` → `Venta.cotizacion`); cada pago
+  / vuelto en pesos guarda solo `montoArs` (snapshot en el `jsonb`) — el
   `montoArs` ES el `monto` del movimiento de caja generado (recargo
-  incluido). La UI muestra pagos ya guardados con `montoPagoLabel`
+  incluido). `Pago.cotizacion` queda para ventas viejas y la seña de un
+  turno (se cobró otro día); leerla con `cotizacionDePago`. **Regla de
+  visualización**: todo monto cobrado/devuelto en pesos va con
+  `MontoDoble` (`components/ui/monto-doble.tsx`): **U$ arriba y «($ …)»
+  abajo, más chico** (`montoDoblePago`/`montoDobleVuelto`, `lib/ventas.ts`;
+  en una línea, `montoPagoLabel` → «U$ 50 ($ 72.500)»). El detalle muestra
+  «Cotización de la venta» una vez, debajo de Pagos. La UI muestra pagos ya guardados con `montoPagoLabel`
   (`lib/ventas.ts`): ARS con snapshot → `fmtArs(montoArs)`; venta vieja
   sin snapshot → USD + aclaración "Monto en pesos no registrado" en el
   detalle; **nunca** se recalcula con el blue de hoy (mismo
@@ -1727,10 +1843,9 @@ sección existente. Para una sección nueva:
   (`tekly:carrito-venta:v1`, store `useSyncExternalStore` en
   `components/ventas/carrito-venta.tsx`; lógica pura en `lib/carrito-venta.ts`,
   con test) y se abre desde el botón 🛒 del `FabDock` (píldora flotante abajo
-  a la derecha; se aparta **sola** hacia la derecha, dejando a la vista tres cuartos de los botones pegado al costado (en reposo, 12 px del borde), mientras se
-  scrollea hacia abajo o cuando quedaría encima de algo clickeable de la
-  página — `elementsFromPoint` sobre su lugar —; el mouse sobre esa parte la
-  trae de vuelta, sin botón de ocultar), junto a la lupa
+  a la derecha, a 4 px del borde; **en reposo queda medio escondida**: corrida
+  a la derecha con el 45 % fuera de la pantalla, y se muestra entera al pasar
+  el mouse, al enfocarla con Tab o con el carrito abierto), junto a la lupa
   (`PanelCarrito`, con contador). «Pasar a la venta» →
   `/ventas?accion=nueva-venta&carrito=1`: `VentasClient` filtra lo que sigue
   disponible (`filtrarDisponibles`, avisa lo que quedó afuera) y lo pasa como
@@ -1818,6 +1933,28 @@ sección existente. Para una sección nueva:
   (`components/ui/venta-confirmada.tsx`): check verde grande + «Venta
   confirmada» + «V-1042 · cliente · U$850» a pantalla completa; se cierra
   sola (~2 s), con click o Esc.
+  **Cambio por producto fallado (10/12,
+  `20261210150000_cambios_venta.sql`)**: «Registrar cambio» en el footer del
+  detalle (no en la demo, solo si algún ítem salió del stock: `itemCambiable`).
+  Se elige el ítem que vuelve, la falla (obligatoria), el reemplazo con el
+  mismo `ItemBuscador` de Nueva venta y la diferencia (ninguna / cobrar /
+  devolver, por caja). El diálogo aclara el **destino** (`destinoDevuelto`,
+  `DESTINO_TEXTO`): un **serializado** (celular, notebook, unidad de Otros)
+  vuelve al stock como **`fallado`** (estado nuevo de `celulares`/`notebooks`
+  y de `OtroUnidad`, no se vende); uno **por cantidad** no vuelve: movimiento
+  de `baja` «descartada por cambio» y su costo se suma al de la línea
+  (pérdida, `costoTrasCambio`). `registrarCambio` (`lib/db/cambios.ts`) lee el
+  reemplazo del stock (nunca del cliente), lo saca (vendido / `moverStockOtro`
+  con movimiento), **re-apunta la línea de `venta_items`** al reemplazo (parte
+  la línea si se cambia una parte de una cantidad), recalcula `margen_pct` y
+  guarda el cambio en `cambios_venta` (snapshots `devuelto`/`nuevo`, usuario,
+  motivo, diferencia). El **total y los pagos de la venta no cambian**: la
+  diferencia es un movimiento de caja con `venta_id`, `cambio_id` y etiqueta
+  `cambio` (chip «Cambio» en Cajas). El detalle muestra el bloque «Cambios»
+  (`Venta.cambios`, embed en `VENTA_COLS`; `VentaItem.itemId` = id de la
+  línea). Lógica pura en `lib/cambios.ts` (con test). Pendiente: recibo de
+  cambio y garantía contada desde la fecha del cambio (hoy la garantía
+  imprime el ítem nuevo con la fecha de la venta).
   «Eliminar venta» (admin-only) abre un `ConfirmDialog` con hasta 5
   checkboxes independientes, cada uno visible solo si aplica: devolver los
   celulares/notebooks vendidos a `disponible`, devolver los repuestos usados al stock,
@@ -1937,7 +2074,8 @@ sección existente. Para una sección nueva:
   celular con `compra_id` = la compra: lo crea **«Pasar al stock»**
   (`pasarCanjeAlStock` en `lib/db/compras.ts`; la variante se elige recién
   ahí con `CelularFormDialog` precargado vía sus props `inicial`/`textos`;
-  costo = `total_usd` de la compra, nunca el del form; suma una fila a
+  costo = `total_usd` de la compra, nunca el del form; precarga los GB del
+  canje y sugiere la variante que coincide con `buscarVariante`; suma una fila a
   `compra_items` → aparece en Ingresos y «Eliminar compra» lo puede sacar
   del stock). Filtro «Canjes sin ingresar al stock» en la lista. El detalle
   de una compra `canje` muestra ese bloque ("Información del equipo":
@@ -2307,6 +2445,13 @@ nombre de actor** -- eso fue un bug real que quedó de la época mock.
   `fechaISOAR`/`partesAR` (`lib/format.ts`, con test) o `hoyISO()`.
   `instrumentation.ts` fija `process.env.TZ` del server en Argentina para la
   aritmética con `Date` local (dashboard, analíticas); vitest corre igual.
+- **Íconos de categoría: uno por categoría, de un solo color, sin emojis**
+  (10/12). Celular = `Smartphone`, notebook = `Laptop`, servicio = `Wrench`,
+  otro = `Package`, libre = `Tag`, regalo = `Gift`, en `text-neutral-400`.
+  Fuente única: `IconoCategoria` / `ICONO_CATEGORIA`
+  (`components/ui/icono-categoria.tsx`), usado en Ventas (ítems) y
+  Reparaciones (equipo del ticket). Una tabla nueva que muestre ítems o
+  equipos usa ese componente, no un emoji ni un mapa propio.
 - No usar `<input type="date">` a mano: muestra el formato del idioma del
   navegador (MM/DD/AAAA en inglés). Las fechas van siempre en **DD/MM/AAAA**
   con `InputFecha` (`components/ui/input-fecha.tsx`, valor en ISO).

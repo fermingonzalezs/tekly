@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Maqueta · Detalle de equipo</title>
+<style>
+  :root { --accent:#4f49bd; --head:#352f86; --soft:#edecf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; padding:24px; background:#eeeef3; font:14px/1.45 system-ui, sans-serif; color:#171717; }
+  .top { display:flex; gap:8px; justify-content:center; margin-bottom:20px; }
+  .pill { height:36px; padding:0 16px; border:1px solid rgba(0,0,0,.1); border-radius:999px; background:#fff; cursor:pointer; font:inherit; }
+  .pill[aria-pressed=true] { background:var(--soft); border-color:var(--accent); color:var(--accent); font-weight:600; }
+  .modal { margin:0 auto; background:rgba(255,255,255,.92); border:1px solid rgba(79,73,189,.7); border-radius:20px; overflow:hidden; box-shadow:0 20px 50px rgba(30,27,75,.18); }
+  .modal.ver { max-width:520px; }
+  .modal.editar { max-width:880px; }
+  .mh { background:var(--head); color:#fff; padding:14px 20px; display:flex; align-items:center; gap:10px; }
+  .mh h2 { margin:0; font-size:15px; font-weight:600; flex:1; }
+  .x { background:none; border:0; color:#fff; font-size:18px; cursor:pointer; opacity:.8; }
+  .mb { padding:20px; }
+  .mf { display:flex; gap:8px; padding:14px 20px; border-top:1px solid #ececf3; background:rgba(250,250,252,.9); }
+  .btn { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 16px; border-radius:999px; font:600 14px system-ui; cursor:pointer; border:1px solid rgba(0,0,0,.1); background:#fff; color:#262626; }
+  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); box-shadow:0 2px 6px rgba(79,73,189,.3); }
+  .btn.tonal { background:var(--soft); color:var(--accent); border-color:transparent; }
+  .btn.danger { color:#dc2626; border-color:#fecaca; }
+  .btn.ghost { border-color:transparent; background:none; color:#737373; }
+  .sp { flex:1; }
+  .eyebrow { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#737373; border-bottom:1px solid #e5e5e5; padding-bottom:6px; margin:18px 0 8px; }
+  /* ── Ver ── */
+  .hero { display:flex; align-items:flex-start; gap:12px; }
+  .hero .t { flex:1; min-width:0; }
+  .modelo { font-size:20px; font-weight:500; letter-spacing:-.01em; }
+  .sku { font:400 12px ui-monospace, monospace; color:var(--accent); }
+  .estado { display:inline-flex; align-items:center; gap:6px; background:#f5f5f5; border-radius:6px; padding:3px 9px; font-size:12px; font-weight:500; }
+  .dot { width:6px; height:6px; border-radius:50%; background:#10b981; }
+  .precios { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:16px; }
+  .kpi { background:#fff; border:1px solid #ececf3; border-radius:12px; padding:10px 12px; }
+  .kpi .l { font-size:10px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#737373; }
+  .kpi .v { font:600 20px "Space Grotesk", system-ui; font-variant-numeric:tabular-nums; }
+  .kpi .h { font-size:11px; color:#737373; }
+  .datos { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; }
+  .dato { display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid #f2f2f5; font-size:13px; }
+  .dato span:first-child { color:#737373; }
+  .dato span:last-child { font-weight:500; text-align:right; }
+  .mono { font-family:ui-monospace, monospace; }
+  .notas { background:var(--soft); border-radius:10px; padding:8px 12px; font-size:13px; color:#404040; }
+  .mov { font-size:12.5px; }
+  .mov div { display:flex; gap:10px; padding:6px 0; border-bottom:1px solid #f2f2f5; }
+  .mov .f { color:#737373; white-space:nowrap; width:92px; }
+  .mov .d { flex:1; }
+  .mov .u { color:var(--accent); white-space:nowrap; }
+  .link { color:var(--accent); font-size:12px; cursor:pointer; margin-top:6px; display:inline-block; }
+  /* ── Editar ── */
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; text-align:center; }
+  .full { grid-column:1/-1; }
+  label.f { display:flex; flex-direction:column; gap:5px; }
+  label.f > span { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#737373; }
+  .in { height:42px; border:1px solid #d4d4d4; border-radius:14px; background:rgba(255,255,255,.7); padding:0 12px; font:14px system-ui; text-align:left; }
+  .in[disabled] { background:#f5f5f5; color:#a3a3a3; }
+  .var { display:flex; align-items:center; gap:10px; border:1px solid #d4d4d4; border-radius:14px; padding:10px 12px; background:rgba(255,255,255,.7); }
+  .var .sku { flex:1; }
+  .ayuda { font-size:11px; color:#737373; margin-top:6px; text-align:center; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:13px; }
+  .nota-mock { max-width:880px; margin:16px auto 0; color:#737373; font-size:12px; }
+  .ic { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; margin-right:-8px; background:rgba(79,73,189,.1); }
+  .btn.primary .ic { background:rgba(255,255,255,.2); }
+  .icon-only { width:36px; padding:0; justify-content:center; }
+  .x { display:grid; place-items:center; }
+  .modal.editar { max-width:680px; }
+  .ed { padding:16px 20px; }
+  .ed .var { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:8px 10px; border-radius:12px; background:var(--soft); border:0; }
+  .ed .var .sku { flex:none; margin-right:4px; }
+  .kv { display:inline-flex; align-items:baseline; gap:4px; background:#fff; border-radius:6px; padding:2px 7px; font-size:12px; }
+  .kv i { font-style:normal; font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:#737373; }
+  .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px 12px; margin-top:14px; }
+  .c2 { grid-column:span 2; } .c4 { grid-column:1/-1; }
+  .ed label.f { gap:4px; }
+  .ed label.f > span { font-size:10px; text-align:left; padding-left:6px; }
+  .sec { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#737373; border-bottom:1px solid #e5e5e5; padding-bottom:6px; margin:16px 0 0; }
+  .sec + .grid4 { margin-top:10px; }
+  .ed .in { height:36px; border-radius:12px; width:100%; font-size:13px; }
+  .ed .in.mono { font-size:12.5px; }
+  .ed select.in { font-size:13px; }
+  .ed .ta { font-size:13px; height:56px; padding:8px 12px; resize:none; }
+  .pie { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px; font-size:12.5px; }
+  .pie .check { margin:0; font-size:12.5px; }
+  .gan { color:#525252; white-space:nowrap; } .gan b { color:#059669; font-weight:600; }
+  .suf { position:relative; display:block; }
+  .suf .in { padding-right:30px; }
+  .suf b { position:absolute; right:12px; top:50%; transform:translateY(-50%); font-weight:400; font-size:13px; color:#737373; pointer-events:none; }
+  .ed .f { display:flex; flex-direction:column; gap:4px; }
+  .ed .lab { font-size:10px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:#737373; text-align:left; padding-left:6px; }
+  .sel { position:relative; }
+  .selbtn { display:flex; align-items:center; justify-content:space-between; cursor:pointer; padding:0 12px 0 8px; }
+  .selbtn .chev { color:#737373; display:grid; margin-left:8px; }
+  .chipE { display:inline-flex; align-items:center; gap:6px; background:#f5f5f5; border-radius:6px; padding:2px 8px; font-size:12px; font-weight:500; color:#404040; }
+  .menu { position:absolute; z-index:5; left:0; right:0; top:calc(100% + 4px); margin:0; padding:4px; list-style:none; background:#fff; border:1px solid #e5e5e5; border-radius:12px; box-shadow:0 8px 24px rgba(0,0,0,.1); }
+  .menu li { padding:5px 6px; border-radius:8px; cursor:pointer; }
+  .menu li:hover { background:var(--soft); }
+  .modal.editar { overflow:visible; }
+  .modal.editar .mh { border-radius:19px 19px 0 0; }
+  .modal.editar .mf { border-radius:0 0 19px 19px; }
+  .top { flex-wrap:wrap; }
+  .top .sepv { width:1px; background:#d4d4d8; margin:0 6px; }
+  .uni { width:100%; border-collapse:collapse; font-size:12.5px; }
+  .uni th { background:var(--head); color:#fff; font-size:10px; letter-spacing:.06em; text-transform:uppercase; padding:7px 8px; font-weight:600; }
+  .uni td { padding:6px 8px; border-top:1px solid #f0f0f4; text-align:center; }
+  .uni tr:nth-child(even) td { background:#f6f6fb; }
+  .uni .in { height:30px; font-size:12.5px; border-radius:9px; padding:0 8px; width:100%; }
+  .tablewrap { border:1px solid #ececf3; border-radius:12px; overflow:hidden; }
+  .addrow { margin-top:8px; }
+  .uni td:first-child { min-width:150px; }
+  .uni td:nth-child(2) { min-width:90px; }
+  .uni td:last-child { min-width:150px; }
+</style>
+</head>
+<body>
+<div class="top" id="top"></div>
+<div id="modal"></div>
+<p class="nota-mock" id="nota"></p>
+
+<script>
+const SVG = d => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  trash: SVG('<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+  copy: SVG('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  cart: SVG('<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>'),
+  pen: SVG('<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>'),
+  x: SVG('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  chev: SVG('<path d="m6 9 6 6 6-6"/>'),
+  plus: SVG('<path d="M5 12h14"/><path d="M12 5v14"/>'),
+};
+const ESTADOS = { "Disponible":"#10b981", "Reservado":"#3b82f6", "En revisión":"#f59e0b", "Extraviado":"#ef4444", "Vendido":"#a3a3a3" };
+const chip = e => `<span class="chipE"><span class="dot" style="background:${ESTADOS[e]}"></span>${e}</span>`;
+const kpis = (v,c,g) => `<div class="precios">
+  <div class="kpi"><div class="l">Venta</div><div class="v">${v[0]}</div><div class="h">${v[1]}</div></div>
+  <div class="kpi"><div class="l">Costo</div><div class="v">${c[0]}</div><div class="h">${c[1]}</div></div>
+  <div class="kpi"><div class="l">Ganancia</div><div class="v">${g[0]}</div><div class="h">${g[1]}</div></div></div>`;
+const datos = xs => `<div class="datos">${xs.map(([k,v,m])=>`<div class="dato"><span>${k}</span><span class="${m?"mono":""}">${v}</span></div>`).join("")}</div>`;
+const movs = xs => `<div class="mov">${xs.map(([f,d,u])=>`<div><span class="f">${f}</span><span class="d">${d}</span><span class="u">${u}</span></div>`).join("")}</div><span class="link">Ver todos los movimientos</span>`;
+const campo = (lab, val, cls="", extra="") => `<label class="f ${cls}"><span>${lab}</span><input class="in ${extra}" value="${String(val).replace(/"/g,"&quot;")}" /></label>`;
+const bateria = v => `<label class="f"><span>Batería</span><span class="suf"><input class="in bat" inputmode="numeric" maxlength="3" value="${v}" /><b>%</b></span></label>`;
+const selEstado = (e, opciones = ["Disponible","Reservado","En revisión","Extraviado"]) => `<div class="f"><span class="lab">Estado</span>
+  <div class="sel"><button type="button" class="in selbtn">${chip(e)}<span class="chev">${I.chev}</span></button>
+  <ul class="menu" hidden>${opciones.map(o=>`<li data-t="${o}">${chip(o)}</li>`).join("")}</ul></div></div>`;
+const selSimple = (lab, val, cls="") => `<label class="f ${cls}"><span>${lab}</span><select class="in"><option>${val}</option></select></label>`;
+const variante = (sku, kv) => `<div class="var" style="flex-wrap:nowrap"><span class="sku" style="${sku.length>28?"font-size:10.5px;":""}white-space:nowrap">${sku}</span>${kv.map(([k,v])=>`<span class="kv"><i>${k}</i>${v}</span>`).join("")}
+  <button class="btn ghost icon-only" style="height:28px;width:28px;margin-left:auto;color:var(--accent)" title="Cambiar variante" aria-label="Cambiar variante">${I.pen}</button></div>`;
+const pie = (gan) => `<div class="pie"><label class="check"><input type="checkbox" checked /> Precio propio</label><span class="gan">Ganancia <b>${gan[0]}</b> · margen ${gan[1]}</span></div>`;
+const pieSolo = (gan) => `<div class="pie"><span></span><span class="gan">Ganancia <b>${gan[0]}</b> · margen ${gan[1]}</span></div>`;
+
+const CATS = {
+  celular: {
+    label: "Celular",
+    ver: () => `
+      <div class="hero"><div class="t"><div class="modelo">IPHONE-15-PRO-256GB-USADO</div></div>${chip("Disponible")}</div>
+      ${kpis(["U$ 1.150","mayorista U$ 1.090"],["U$ 980","compra C-112"],["U$ 170","margen 14,8 %"])}
+      <div class="eyebrow">Datos del equipo</div>
+      ${datos([["Color","TITANIO NATURAL"],["Batería","79 %"],["IMEI","350000000000011",1],["Condición","B"],["Almacenamiento","256GB"],["En stock","42 días"]])}
+      <div class="eyebrow">Notas</div><div class="notas">Marca leve en el marco inferior.</div>
+      <div class="eyebrow">Últimos movimientos</div>
+      ${movs([["29/10 · 14:12","Ingreso por compra C-112","Ana Pérez"],["02/11 · 10:40","Estado: En revisión → Disponible","Ana Pérez"],["20/11 · 18:05","Precio: U$ 1.200 → U$ 1.150","Fermín"]])}`,
+    editar: () => `
+      ${variante("IPHONE-15-PRO-256GB-USADO",[["Modelo","IPHONE 15 PRO"],["Almac.","256GB"],["Cond.","B"]])}
+      <div class="sec">Detalles</div>
+      <div class="grid4">${campo("Color","TITANIO NATURAL")}${campo("IMEI / serial","350000000000011","c2","mono")}${bateria(79)}
+        <label class="f c4"><span>Notas</span><textarea class="in ta">Marca leve en el marco inferior.</textarea></label></div>
+      <div class="sec">Costos y precios</div>
+      <div class="grid4">${campo("Costo","U$ 980")}${campo("Venta","U$ 1.150")}${campo("Mayorista","U$ 1.090")}${selEstado("Disponible")}</div>
+      ${pie(["U$ 170","14,8 %"])}`,
+    vender: true,
+    nota: "Celular: la variante define modelo, almacenamiento y condición.",
+  },
+  notebook: {
+    label: "Notebook",
+    ver: () => `
+      <div class="hero"><div class="t"><div class="modelo" style="font-size:16px">MACBOOK-AIR-M2-16GB-512GB-13-6-USADO</div></div>${chip("Disponible")}</div>
+      ${kpis(["U$ 1.150","mayorista U$ 1.080"],["U$ 900","compra C-118"],["U$ 250","margen 21,7 %"])}
+      <div class="eyebrow">Datos del equipo</div>
+      ${datos([["N.º de serie","C02XK1ABCD",1],["Color","MEDIANOCHE"],["CPU","M2 8 núcleos"],["GPU","8 núcleos"],["Memoria","16GB"],["Almacenamiento","512GB"],["Pantalla",'13,6"'],["Resolución","2560 × 1664"],["Batería","94 %"],["Ciclos","112"],["Idioma","Español (ISO)"],["Garantía","3 meses"],["Condición","A"],["En stock","33 días"]])}
+      <div class="eyebrow">Notas</div><div class="notas">Con caja y cargador original.</div>
+      <div class="eyebrow">Últimos movimientos</div>
+      ${movs([["07/11 · 11:02","Ingreso por compra C-118","Ana Pérez"],["08/11 · 16:30","Estado: En revisión → Disponible","Fermín"]])}`,
+    editar: () => `
+      ${variante("MACBOOK-AIR-M2-16GB-512GB-13-6-USADO",[["Mem.","16GB"],["Almac.","512GB"],["Pantalla",'13,6"'],["Cond.","A"]])}
+      <div class="sec">Detalles</div>
+      <div class="grid4">${campo("N.º de serie","C02XK1ABCD","c2","mono")}${campo("Color","MEDIANOCHE")}${campo("Idioma","Español (ISO)")}
+        ${campo("CPU","M2 8 núcleos")}${campo("GPU","8 núcleos")}${campo("Resolución","2560 × 1664")}${campo("Garantía","3 meses")}
+        ${bateria(94)}${campo("Ciclos","112")}
+        <label class="f c2"><span>Notas</span><textarea class="in ta" style="height:36px">Con caja y cargador original.</textarea></label></div>
+      <div class="sec">Costos y precios</div>
+      <div class="grid4">${campo("Costo","U$ 900")}${campo("Venta","U$ 1.150")}${campo("Mayorista","U$ 1.080")}${selEstado("Disponible")}</div>
+      ${pie(["U$ 250","21,7 %"])}`,
+    vender: true,
+    nota: "Notebook: igual que celular; la variante suma memoria y pantalla, y Detalles tiene más casillas (serie, CPU, GPU, resolución, idioma, garantía, ciclos).",
+  },
+  serializado: {
+    label: "Otro serializado (iPad)",
+    ver: () => `
+      <div class="hero"><div class="t"><div class="modelo">IPAD AIR M2 11" 128GB WIFI</div><div style="font-size:12px;color:#737373">iPad · serializado</div></div><span class="chipE">2 en stock</span></div>
+      ${kpis(["U$ 690","por unidad"],["U$ 515","promedio"],["U$ 175","margen 25,4 %"])}
+      <div class="eyebrow">Datos del producto</div>
+      ${datos([["Categoría","iPad"],["Garantía","6 meses"]])}
+      <div class="eyebrow">Unidades</div>
+      <div class="tablewrap"><table class="uni"><thead><tr><th>Serie</th><th>Cond.</th><th>Bat.</th><th>Color</th><th>Costo</th><th>Estado</th></tr></thead><tbody>
+        <tr><td class="mono">DMPXK11ABC</td><td>NUEVO</td><td>—</td><td>GRIS</td><td>U$ 560</td><td>${chip("Disponible")}</td></tr>
+        <tr><td class="mono">DMPXK22DEF</td><td>A</td><td>92 %</td><td>AZUL</td><td>U$ 470</td><td>${chip("Reservado")}</td></tr>
+      </tbody></table></div>
+      <div class="eyebrow">Últimos movimientos</div>
+      ${movs([["15/11 · 12:00","Ingreso por compra C-120 (2 u.)","Ana Pérez"]])}`,
+    editar: () => `
+      <div class="sec" style="margin-top:0">Detalles</div>
+      <div class="grid4">${campo("Nombre",'IPAD AIR M2 11" 128GB WIFI',"c2")}${selSimple("Categoría","iPad")}${campo("Garantía","6 meses")}</div>
+      <div class="sec">Precio</div>
+      <div class="grid4">${campo("Venta","U$ 690")}${campo("Mayorista","U$ 650")}</div>
+      <div class="sec">Unidades</div>
+      <div class="tablewrap" style="margin-top:10px"><table class="uni"><thead><tr><th>Serie</th><th>Cond.</th><th>Bat.</th><th>Color</th><th>Costo</th><th>Estado</th></tr></thead><tbody>
+        <tr><td><input class="in mono" value="DMPXK11ABC"/></td><td><select class="in"><option>NUEVO</option></select></td><td><span class="suf"><input class="in bat" value=""/><b>%</b></span></td><td><input class="in" value="GRIS"/></td><td><input class="in" value="U$ 560"/></td><td>${selEstado("Disponible").replace('<span class="lab">Estado</span>','')}</td></tr>
+        <tr><td><input class="in mono" value="DMPXK22DEF"/></td><td><select class="in"><option>A</option></select></td><td><span class="suf"><input class="in bat" value="92"/><b>%</b></span></td><td><input class="in" value="AZUL"/></td><td><input class="in" value="U$ 470"/></td><td>${selEstado("Reservado").replace('<span class="lab">Estado</span>','')}</td></tr>
+      </tbody></table></div>
+      ${pieSolo(["U$ 175","25,4 %"])}`,
+    vender: true,
+    nota: "Otro serializado (iPad, AirPods…): el modal es del producto. Ver muestra sus unidades en una tabla; en Editar cada unidad es una fila editable (serie, condición, batería, color, costo, estado). Las unidades nuevas entran por Compras.",
+  },
+  cantidad: {
+    label: "Otro por cantidad",
+    ver: () => `
+      <div class="hero"><div class="t"><div class="modelo">CARGADOR USB-C 20W APPLE</div><div style="font-size:12px;color:#737373">Accesorios · por cantidad</div></div><span class="chipE">14 uds</span></div>
+      ${kpis(["U$ 25","por unidad"],["U$ 12","por unidad"],["U$ 13","margen 52,0 %"])}
+      <div class="eyebrow">Datos del producto</div>
+      ${datos([["Categoría","Accesorios"],["Condición","NUEVO"],["Garantía","3 meses"],["Stock","14 uds"],["Costo","U$ 168"],["Venta","U$ 350"]])}
+      <div class="eyebrow">Últimos movimientos</div>
+      ${movs([["01/12 · 09:20","Ingreso por compra C-125 (+10)","Ana Pérez"],["05/12 · 17:44","Venta V-1043 (−1)","Lucas"]])}`,
+    editar: () => `
+      <div class="sec" style="margin-top:0">Detalles</div>
+      <div class="grid4">${campo("Nombre","CARGADOR USB-C 20W APPLE","c2")}${selSimple("Categoría","Accesorios")}${selSimple("Condición","NUEVO")}${campo("Garantía","3 meses")}
+        <label class="f c3" style="grid-column:span 3"><span>Descripción</span><input class="in" value="Original, en caja sellada." /></label></div>
+      <div class="sec">Costos, precios y stock</div>
+      <div class="grid4">${campo("Costo","U$ 12")}${campo("Venta","U$ 25")}${campo("Mayorista","U$ 22")}${campo("Cantidad","14")}</div>
+      ${pieSolo(["U$ 13","52,0 %"])}`,
+    vender: true,
+    nota: "Otro por cantidad (accesorios): no hay unidades; Ver muestra el stock y el valor, Editar suma Cantidad (los ingresos siguen por Compras).",
+  },
+};
+
+let cat = "celular", modo = "ver";
+function render(){
+  const c = CATS[cat];
+  document.getElementById("top").innerHTML =
+    Object.entries(CATS).map(([k,v])=>`<button class="pill" data-cat="${k}" aria-pressed="${k===cat}">${v.label}</button>`).join("") +
+    `<span class="sepv"></span>` +
+    `<button class="pill" data-modo="ver" aria-pressed="${modo==="ver"}">Ver</button><button class="pill" data-modo="editar" aria-pressed="${modo==="editar"}">Editar</button>`;
+  const titulo = modo==="ver" ? c.label.replace(/ \(.*/,"") : "Editar " + c.label.replace(/ \(.*/,"").toLowerCase();
+  const pieVer = `<button class="btn ghost icon-only" title="Eliminar" aria-label="Eliminar">${I.trash}</button><span class="sp"></span>
+    <button class="btn">Copiar texto <span class="ic">${I.copy}</span></button>
+    ${c.vender?`<button class="btn tonal">Vender <span class="ic">${I.cart}</span></button>`:""}
+    <button class="btn primary" data-modo="editar">Editar <span class="ic">${I.pen}</span></button>`;
+  const pieEd = `<button class="btn ghost icon-only" title="Eliminar" aria-label="Eliminar" style="color:#dc2626">${I.trash}</button><span class="sp"></span>
+    <button class="btn" data-modo="ver">Cancelar</button><button class="btn primary">Guardar</button>`;
+  document.getElementById("modal").innerHTML = `<div class="modal ${modo}" style="${cat==="serializado" ? (modo==="ver" ? "max-width:600px" : "max-width:820px") : ""}">
+    <div class="mh"><h2>${titulo}</h2><button class="x" aria-label="Cerrar">${I.x}</button></div>
+    <div class="mb ${modo==="editar"?"ed":""}">${c[modo]()}</div>
+    <div class="mf">${modo==="ver"?pieVer:pieEd}</div></div>`;
+  document.getElementById("nota").textContent = c.nota;
+}
+document.body.addEventListener("click", e=>{
+  const b = e.target.closest("[data-cat],[data-modo]");
+  if (b){ if (b.dataset.cat) cat=b.dataset.cat; if (b.dataset.modo) modo=b.dataset.modo; render(); return; }
+  const sb = e.target.closest(".selbtn");
+  document.querySelectorAll(".menu").forEach(m=>{ if(!sb || m!==sb.nextElementSibling) m.hidden=true; });
+  if (sb){ const m=sb.nextElementSibling; m.hidden=!m.hidden; return; }
+  const li = e.target.closest(".menu li");
+  if (li){ const btn=li.closest(".sel").querySelector(".selbtn"); btn.firstElementChild.outerHTML = chip(li.dataset.t); li.parentElement.hidden=true; }
+});
+document.body.addEventListener("input", e=>{
+  if (!e.target.classList.contains("bat")) return;
+  let v = e.target.value.replace(/\D/g,"").slice(0,3); if (+v>100) v="100"; e.target.value=v;
+});
+render();
+</script>
+</body>
+</html>

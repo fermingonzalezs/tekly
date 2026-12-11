@@ -15,7 +15,9 @@ export type CelularStatus =
   | "disponible"
   | "reservado"
   | "vendido"
-  | "extraviado";
+  | "extraviado"
+  /** Volvió por un cambio (producto fallado): no se puede vender. */
+  | "fallado";
 
 /** Ítem del checklist de estado físico/funcional de un ticket de
  * reparación -- ver `CHECKLIST_ITEMS`/`checklistItemLabel` en
@@ -110,6 +112,10 @@ export type CategoriaInventario = {
   pideBateria: boolean;
   /** Solo `otro`: texto de garantía del recibo ("" = la del negocio). */
   garantia: string;
+  /** Solo `otro`: moneda en la que se fijan los precios de venta. `ars` =
+   * precio fijo en pesos (`OtroItem.precioArs`), convertido a U$ con la
+   * cotización de cada venta. Sin dato = `usd`. */
+  monedaPrecio?: "usd" | "ars";
 };
 
 export type Usuario = {
@@ -162,6 +168,8 @@ export type ClienteSeleccion =
 export type Servicio = {
   id: string;
   nombre: string;
+  /** Descripción opcional (se ve debajo del nombre en el catálogo). */
+  descripcion?: string;
   precioUsd: number;
   garantiaDias: number;
   activo: boolean;
@@ -233,6 +241,17 @@ export type Ticket = {
   estado: TicketStatus;
   ingreso: string;
   fechaISO: string;
+  /** Tienda / página que se encarga (mismo criterio que `Venta.tiendaId`).
+   * `undefined` = la tienda principal. */
+  tiendaId?: string;
+  tienda?: string;
+  /** Seña de la reparación: ingreso en caja con `ticket_id` y etiqueta
+   * «Seña» (cargada en el alta, desde el detalle o traída del turno). Al
+   * entregar se descuenta de lo que hay que cobrar. */
+  sena?: TicketSena;
+  /** Cuándo se entregó/retiró («10/12 18:05», hora AR; `tickets.entregado_at`).
+   * `undefined` si no se entregó o no quedó registrado. */
+  entregado?: string;
   presupuestoUsd: number;
   servicios: TicketServicio[];
   nota?: string;
@@ -282,6 +301,13 @@ export type PedidoSena = {
   cotizacion: number | null;
   /** Ya archivado bajo una conciliación: no se puede cambiar ni borrar. */
   conciliado: boolean;
+};
+
+/** Seña de un ticket: la de un pedido/turno + su valor en U$ y la caja. */
+export type TicketSena = PedidoSena & {
+  montoUsd: number;
+  moneda: "usd" | "ars";
+  medio: MedioPago;
 };
 
 export type Turno = {
@@ -361,6 +387,9 @@ export type Celular = {
   precioPropio: boolean;
   /** Precio mayorista propio de la unidad; `null` = el de su variante. */
   precioMayoristaUsd?: number | null;
+  /** Cuándo entró al stock (`created_at`, timestamp): base de «Días en
+   * stock» (`diasEnStock`, `lib/inventario.ts`). */
+  ingresoEl?: string;
 };
 
 /** Qué tipo de unidad agrupa una variante. */
@@ -433,6 +462,9 @@ export type Notebook = {
   precioPropio: boolean;
   /** Precio mayorista propio de la unidad; `null` = el de su variante. */
   precioMayoristaUsd?: number | null;
+  /** Cuándo entró al stock (`created_at`, timestamp): base de «Días en
+   * stock» (`diasEnStock`, `lib/inventario.ts`), igual que `Celular.ingresoEl`. */
+  ingresoEl?: string;
 };
 
 /** Historial de stock de un ítem de inventario (equipo, repuesto u otro) —
@@ -462,7 +494,7 @@ export type MovimientoItem = Movimiento & {
 /** Estado de una unidad puntual de un "Otro" serializado -- misma semántica
  * que `CelularStatus` para celulares: una unidad reservada/vendida no vuelve a
  * ofrecerse. `undefined` = "disponible" (unidades de antes de este campo). */
-export type OtroUnidadEstado = "disponible" | "reservado" | "vendido";
+export type OtroUnidadEstado = "disponible" | "reservado" | "vendido" | "fallado";
 
 /** Unidad individual de un producto serializado de "Otros" — cada una con
  * su propio serial, color y costo (pueden entrar en distintas tandas). */
@@ -484,6 +516,9 @@ export type OtroUnidad = {
 export type OtroItem = {
   id: string;
   nombre: string;
+  /** Precio de venta fijo en pesos (categorías con `monedaPrecio: "ars"`).
+   * Manda sobre `precioUsd`, que queda como referencia convertida al guardar. */
+  precioArs?: number;
   descripcion?: string;
   /** `CategoriaInventario.id` (tipo `otro`). */
   categoriaId: string;
@@ -587,6 +622,37 @@ export type Proveedor = {
   repuestos: number;
 };
 
+/** Foto de un ítem en un cambio (lo que vuelve y lo que se lleva). */
+export type CambioItem = {
+  detalle: string;
+  categoria: "celular" | "notebook" | "otro";
+  serial?: string;
+  celularId?: string;
+  notebookId?: string;
+  otroId?: string;
+  otroSerial?: string;
+  /** Precio unitario en U$ (el efectivo de la venta para el devuelto, el de
+   * lista para el nuevo). */
+  precioUsd: number;
+  costoUsd?: number;
+};
+
+/** Cambio de un producto fallado dentro de una venta (`cambios_venta`). */
+export type CambioVenta = {
+  id: string;
+  fecha: string;
+  motivo: string;
+  usuario: string;
+  cantidad: number;
+  devuelto: CambioItem;
+  nuevo: CambioItem;
+  /** `fallado`: volvió al stock como fallado (serializado); `descartado`:
+   * por cantidad, no vuelve. */
+  destino: "fallado" | "descartado";
+  diferenciaTipo: "ninguna" | "cobra" | "devuelve";
+  diferenciaUsd: number;
+};
+
 export type VentaItem = {
   detalle: string;
   cantidad: number;
@@ -600,6 +666,9 @@ export type VentaItem = {
    * suma al total y conserva su costo. */
   regalo?: boolean;
   costoUsd?: number;
+  /** `venta_items.id` (solo lectura: lo arma `lib/db/ventas.ts`). Lo usa
+   * «Registrar cambio» para saber qué línea se cambia. */
+  itemId?: string;
   /** Si el ítem sale del inventario de celulares. */
   celularId?: string;
   /** Si el ítem sale del inventario de notebooks. */
@@ -645,8 +714,9 @@ export type Pago = {
    * `montoUsd * (1 + recargoPct/100)`, `montoUsd` sigue siendo la parte
    * del total de la venta que cubre este pago. */
   recargoPct?: number;
-  /** Cotización usada al cobrar (solo pagos a una caja ARS). Snapshot, no se
-   * recalcula: es la que se usó para el movimiento de caja. */
+  /** Cotización propia del pago: solo ventas viejas (antes de
+   * `ventas.cotizacion`) y la seña de un turno (se cobró otro día). En las
+   * nuevas la cotización es una sola, la de la venta (`cotizacionDePago`). */
   cotizacion?: number;
   /** Pesos realmente cobrados (incluye `recargoPct`) = el `monto` del
    * movimiento de caja generado. Solo pagos a una caja ARS. */
@@ -693,6 +763,8 @@ export type CanjeEquipo = {
   /** Modelo tal cual (ej. «iPhone 13 Pro 128GB»): sin variante, el equipo no
    * entra al stock al vender (ver `lib/canje.ts`). */
   modelo: string;
+  /** Almacenamiento («128GB»). Obligatorio en canjes nuevos. */
+  almacenamiento?: string;
   imei: string;
   color: string;
   /** Escala de `CONDICIONES_CELULAR` (NUEVO, A+, A, B+, B, C). */
@@ -711,6 +783,9 @@ export type CanjeEquipo = {
 export type ModalidadVenta = "mayorista" | "minorista";
 
 export type Venta = {
+  /** Cambios por producto fallado (más viejo primero). Solo lo trae el
+   * detalle (`getVenta`/listado), vacío si no hubo. */
+  cambios?: CambioVenta[];
   id: string;
   fecha: string;
   fechaISO: string;
@@ -742,6 +817,10 @@ export type Venta = {
   diferenciaUsd?: number;
   /** Vuelto entregado al cliente (`ventas.vuelto`, `null` = sin vuelto). */
   vuelto?: VueltoVenta;
+  /** Cotización del dólar al hacer la venta (`ventas.cotizacion`): se guarda
+   * **una sola vez** y es la de todos los pagos/vuelto en pesos (ver
+   * `cotizacionDePago`). `undefined` en ventas viejas sin pagos en pesos. */
+  cotizacion?: number;
   margenPct: number;
   tipo: "venta" | "reparacion";
   /** Si algún pago generó un movimiento de caja / cuenta corriente --
@@ -839,7 +918,7 @@ export type MovimientoCaja = {
   etiqueta?: EtiquetaMovimiento;
 };
 
-export type EtiquetaMovimiento = "sena" | "vuelto";
+export type EtiquetaMovimiento = "sena" | "vuelto" | "cambio";
 
 /** Una línea de conciliación: lo que el sistema esperaba tener en una caja
  * (neto de movimientos desde la última conciliación) vs. lo contado a mano. */
@@ -936,6 +1015,7 @@ export type Compra = {
   canjeColor?: string;
   canjeCondicion?: string;
   canjeBateria?: number;
+  canjeAlmacenamiento?: string;
   canjeTesteado?: boolean;
   /** Solo `origen === "canje"`: `Celular.id` del equipo una vez que pasó al
    * inventario (celular con `compra_id` = esta compra; en canjes viejos,

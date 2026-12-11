@@ -36,7 +36,7 @@ export function CampoPrecioMoneda({
           className="w-20 shrink-0"
         >
           <option value="usd">U$</option>
-          <option value="ars">$</option>
+          <option value="ars">ARS</option>
         </Select>
         <Input
           type="number"
@@ -60,12 +60,23 @@ export function CampoPrecioMoneda({
 /** «≈ $ 85.000» de un monto en U$, a la cotización en vivo. Solo con la
  * cotización real de la API: el server no la tiene (evita el error de
  * hidratación) y el valor de respaldo es inventado. */
-export function EquivalenteArs({ usd, className }: { usd: number; className?: string }) {
+export function EquivalenteArs({
+  usd,
+  className,
+  parentesis,
+}: {
+  usd: number;
+  className?: string;
+  /** «(≈ $ 72.500)» en vez de «≈ $ 72.500». */
+  parentesis?: boolean;
+}) {
   const dolar = useDolar();
   if (dolar.fuente !== "api" || usd <= 0) return null;
   return (
     <span className={className ?? "block text-[11px] font-normal text-neutral-500"}>
-      ≈ {fmtArs(usdAArs(usd, dolar.venta))}
+      {parentesis
+        ? `(≈ ${fmtArs(usdAArs(usd, dolar.venta))})`
+        : <>≈ {fmtArs(usdAArs(usd, dolar.venta))}</>}
     </span>
   );
 }

@@ -6,13 +6,20 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, GrillaCampos, Input } from "@/components/ui/field";
+import { Field, GrillaCampos, Input, Textarea } from "@/components/ui/field";
 import { fmtUsd } from "@/lib/format";
+import { useDolar } from "@/lib/dolar";
+import { precioUsdDesde, type MonedaPrecio } from "@/lib/reparaciones";
+import { CampoPrecioMoneda, EquivalenteArs } from "@/components/reparaciones/precio-moneda";
 import type { Servicio } from "@/lib/types";
+
+/** El global centra todo `th`/`td`; esto lo alinea al principio. */
+const AL_PRINCIPIO = { textAlign: "left" } as const;
 
 const blank: Servicio = {
   id: "",
   nombre: "",
+  descripcion: "",
   precioUsd: 0,
   garantiaDias: 90,
   activo: true,
@@ -57,11 +64,15 @@ export function ServiciosCatalogo({
         {list.map((s) => (
           <Card key={s.id} className="p-3">
             <div className="flex items-start justify-between gap-2">
-              <p className="min-w-0 truncate text-sm font-medium text-neutral-900">
-                {s.nombre}
-              </p>
-              <p className="shrink-0 text-sm font-semibold tabular-nums">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-neutral-900">{s.nombre}</p>
+                {s.descripcion && (
+                  <p className="mt-0.5 line-clamp-2 text-xs text-neutral-500">{s.descripcion}</p>
+                )}
+              </div>
+              <p className="shrink-0 text-right text-sm font-semibold tabular-nums">
                 {fmtUsd(s.precioUsd)}
+                <EquivalenteArs usd={s.precioUsd} />
               </p>
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2 text-xs text-neutral-500">
@@ -86,7 +97,7 @@ export function ServiciosCatalogo({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-              <th className="px-5 py-3">Servicio</th>
+              <th className="px-5 py-3" style={AL_PRINCIPIO}>Servicio</th>
               <th className="px-5 py-3">Precio</th>
               <th className="px-5 py-3">Garantía</th>
               <th className="px-5 py-3">Estado</th>
@@ -99,8 +110,18 @@ export function ServiciosCatalogo({
                 key={s.id}
                 className="border-t border-neutral-100 first:border-t-0"
               >
-                <td className="px-5 py-3 font-medium">{s.nombre}</td>
-                <td className="px-5 py-3 font-semibold">{fmtUsd(s.precioUsd)}</td>
+                <td className="max-w-[420px] px-5 py-3" style={AL_PRINCIPIO}>
+                  <span className="block text-[13px] font-medium text-neutral-900">{s.nombre}</span>
+                  {s.descripcion && (
+                    <span className="mt-0.5 block line-clamp-2 text-xs text-neutral-500" title={s.descripcion}>
+                      {s.descripcion}
+                    </span>
+                  )}
+                </td>
+                <td className="px-5 py-3 font-semibold tabular-nums">
+                  {fmtUsd(s.precioUsd)}
+                  <EquivalenteArs usd={s.precioUsd} />
+                </td>
                 <td className="px-5 py-3 text-neutral-500 text-center">
                   <span className="inline-flex items-center gap-1">
                     <ShieldCheck className="h-3.5 w-3.5 text-neutral-400" />
@@ -151,6 +172,13 @@ function ServicioDialog({
   pending: boolean;
 }) {
   const [draft, setDraft] = useState<Servicio>(servicio ?? blank);
+  // El precio se puede tipear en U$ o en $; se guarda siempre en U$
+  // (`precioUsdDesde`, a la cotización del momento), igual que los ítems del ticket.
+  const [moneda, setMoneda] = useState<MonedaPrecio>("usd");
+  const [monto, setMonto] = useState(servicio?.precioUsd ? String(servicio.precioUsd) : "");
+  const cotizacion = useDolar().venta;
+  const precioUsd = monto === "" ? NaN : precioUsdDesde(Number(monto), moneda, cotizacion);
+  const precioValido = Number.isFinite(precioUsd) && precioUsd > 0;
 
   return (
     <Dialog
@@ -166,8 +194,8 @@ function ServicioDialog({
           <Button loading={pending}
             size="sm"
             className="w-full sm:w-auto"
-            disabled={!draft.nombre.trim() || draft.precioUsd <= 0 || pending}
-            onClick={() => onSave(draft)}
+            disabled={!draft.nombre.trim() || !precioValido || pending}
+            onClick={() => onSave({ ...draft, precioUsd })}
           >
             {pending ? "Guardando…" : "Guardar"}
           </Button>
@@ -182,17 +210,24 @@ function ServicioDialog({
             placeholder="Cambio de pantalla"
           />
         </Field>
-        <Field label="Precio (U$)">
-          <Input
-            type="number"
-            min={0}
-            value={draft.precioUsd || ""}
-            onChange={(e) =>
-              setDraft({ ...draft, precioUsd: Number(e.target.value) || 0 })
-            }
+        <Field label="Descripción" className="sm:col-span-3">
+          <Textarea
+            rows={2}
+            value={draft.descripcion ?? ""}
+            onChange={(e) => setDraft({ ...draft, descripcion: e.target.value })}
+            placeholder="Opcional"
           />
         </Field>
-        <Field label="Garantía (días)" className="sm:col-span-2">
+        <CampoPrecioMoneda
+          label="Precio"
+          className="sm:col-span-2"
+          monto={monto}
+          moneda={moneda}
+          onMonto={setMonto}
+          onMoneda={setMoneda}
+          cotizacion={cotizacion}
+        />
+        <Field label="Garantía (días)">
           <Input
             type="number"
             min={0}

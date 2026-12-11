@@ -1,5 +1,6 @@
 "use client";
 
+import { buscarVariante } from "@/lib/variantes";
 import { useTipoItemLabel } from "@/components/categorias-provider";
 import { Button, IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -118,6 +119,8 @@ function canjeSinIngresar(c: Compra) {
 function equipoDeCanje(c: Compra) {
   return {
     modelo: c.canjeModelo || c.items[0]?.detalle || "—",
+    /** Canjes anteriores al 10/12 no lo tienen (puede estar en el modelo). */
+    almacenamiento: c.canjeAlmacenamiento || "",
     color: c.canjeColor || c.checklist?.color || "",
     condicion: c.canjeCondicion || "",
     bateria: c.canjeBateria,
@@ -643,6 +646,7 @@ export function ComprasClient({
               <ReciboCampos
                 filas={[
                   ["Modelo", eq.modelo],
+                  ...(eq.almacenamiento ? [["Almacenamiento", eq.almacenamiento] as [string, string]] : []),
                   ["Serial / IMEI", open.imei || "—"],
                   ["Color", eq.color || "—"],
                   ["Estado", eq.condicion || "—"],
@@ -674,6 +678,20 @@ export function ComprasClient({
           celular={null}
           variantes={stock.variantes}
           unidades={stock.celulares}
+          // Sugiere la variante que coincide con lo cargado en el canje
+          // (modelo, GB, condición y color); se puede cambiar.
+          varianteInicialId={(() => {
+            const eq = equipoDeCanje(pasando);
+            if (!eq.almacenamiento || !eq.condicion) return null;
+            return (
+              buscarVariante(stock.variantes, {
+                modelo: eq.modelo,
+                almacenamiento: eq.almacenamiento,
+                condicion: eq.condicion,
+                color: eq.color,
+              })?.id ?? null
+            );
+          })()}
           open
           onClose={() => setPasando(null)}
           puedeVerCosto
@@ -682,6 +700,7 @@ export function ComprasClient({
             const eq = equipoDeCanje(pasando);
             return {
               modelo: eq.modelo,
+              ...(eq.almacenamiento ? { almacenamiento: eq.almacenamiento } : {}),
               color: eq.color,
               imei: pasando.imei ?? "",
               condicion: eq.condicion || "A",
@@ -885,6 +904,7 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
               const eq = equipoDeCanje(compra);
               return [
                 { label: "Modelo", value: eq.modelo },
+                { label: "Almacenamiento", value: eq.almacenamiento || "—" },
                 { label: "IMEI / serial", value: compra.imei || "—" },
                 { label: "Color", value: eq.color || "—" },
                 { label: "Estado", value: eq.condicion || "—" },

@@ -1,4 +1,5 @@
 import "server-only";
+import { getDolarServer } from "@/lib/dolar-server";
 import { bateriaCelular } from "@/lib/status";
 import { movimientoStockOtro } from "@/lib/otros";
 import { createServerClient } from "@/lib/auth/supabase";
@@ -40,6 +41,7 @@ type CelularRow = {
   variante_id: string;
   precio_propio: boolean;
   precio_mayorista_usd?: number | string | null;
+  created_at?: string | null;
 };
 
 function toCelular(row: CelularRow): Celular {
@@ -60,11 +62,12 @@ function toCelular(row: CelularRow): Celular {
       row.precio_mayorista_usd === null || row.precio_mayorista_usd === undefined
         ? null
         : Number(row.precio_mayorista_usd),
+    ingresoEl: row.created_at ?? undefined,
   };
 }
 
 const CELULAR_COLS =
-  "id, modelo, almacenamiento, color, imei, bateria, condicion, costo_usd, precio_usd, estado, variante_id, precio_propio, precio_mayorista_usd";
+  "id, modelo, almacenamiento, color, imei, bateria, condicion, costo_usd, precio_usd, estado, variante_id, precio_propio, precio_mayorista_usd, created_at";
 
 export async function listCelulares(): Promise<Celular[]> {
   const supabase = createServerClient();
@@ -604,6 +607,7 @@ type OtroRow = {
   condicion: string | null;
   garantia: string | null;
   precio_usd: number;
+  precio_ars: number | string | null;
   serializado: boolean;
   cantidad: number | null;
   costo_usd: number | null;
@@ -611,7 +615,7 @@ type OtroRow = {
 };
 
 const OTRO_COLS =
-  "id, nombre, descripcion, categoria_id, condicion, garantia, precio_usd, serializado, cantidad, costo_usd, unidades";
+  "id, nombre, descripcion, categoria_id, condicion, garantia, precio_usd, precio_ars, serializado, cantidad, costo_usd, unidades";
 
 function toOtro(row: OtroRow): OtroItem {
   const base = {
@@ -622,10 +626,18 @@ function toOtro(row: OtroRow): OtroItem {
     condicion: row.condicion ?? undefined,
     garantia: row.garantia || undefined,
     precioUsd: row.precio_usd,
+    precioArs: row.precio_ars != null ? Number(row.precio_ars) : undefined,
   };
   return row.serializado
     ? { ...base, serializado: true, unidades: row.unidades ?? [] }
     : { ...base, serializado: false, cantidad: row.cantidad ?? 0, costoUsd: row.costo_usd ?? 0 };
+}
+
+export async function getOtroItem(id: string): Promise<OtroItem> {
+  const supabase = createServerClient();
+  const { data, error } = await supabase.from("otros_items").select(OTRO_COLS).eq("id", id).single();
+  if (error) throw error;
+  return toOtro(data as unknown as OtroRow);
 }
 
 export async function listOtros(): Promise<OtroItem[]> {
@@ -648,11 +660,11 @@ async function validarCategoriaOtro(
   /** Serializado del producto, si hay que validarlo contra la categoría
    * (alta, o cambio de categoría / modo). Ver `esSerializada`. */
   serializado?: boolean,
-): Promise<void> {
+): Promise<"usd" | "ars"> {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("categorias_inventario")
-    .select("id, tipo, activa, vende_por")
+    .select("id, tipo, activa, vende_por, moneda_precio")
     .eq("id", categoriaId)
     .maybeSingle();
   if (error) throw error;
@@ -665,6 +677,20 @@ async function validarCategoriaOtro(
         : "Esa categoría se maneja por cantidad, sin número de serie.",
     );
   }
+  return data.moneda_precio === "ars" ? "ars" : "usd";
+}
+
+/** Columnas de precio de un producto de Otros según la moneda de su
+ * categoría: en pesos guarda el precio fijo (`precio_ars`, al peso) y su
+ * equivalente en U$ de hoy como referencia; en dólares, solo `precio_usd`. */
+async function columnasPrecioOtro(
+  moneda: "usd" | "ars",
+  precio: { usd: number; ars?: number | null },
+): Promise<{ precio_usd: number; precio_ars: number | null }> {
+  if (moneda === "usd") return { precio_usd: precio.usd, precio_ars: null };
+  const dolar = (await getDolarServer()).venta;
+  const ars = precio.ars != null ? Math.round(precio.ars) : Math.round(precio.usd * dolar);
+  return { precio_ars: ars, precio_usd: Math.round((ars / dolar) * 100) / 100 };
 }
 
 export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> {
@@ -679,11 +705,12 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
   // solo se valida el modo si cambia la categoría o el modo.
   const cambiaModo =
     !antes || antes.categoria_id !== item.categoriaId || antes.serializado !== item.serializado;
-  await validarCategoriaOtro(
+  const moneda = await validarCategoriaOtro(
     item.categoriaId,
     antes?.categoria_id,
     cambiaModo ? item.serializado : undefined,
   );
+  const precios = await columnasPrecioOtro(moneda, { usd: item.precioUsd, ars: item.precioArs });
   const { data: row, error } = await supabase
     .from("otros_items")
     .update({
@@ -692,7 +719,7 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
       categoria_id: item.categoriaId,
       condicion: item.serializado ? null : item.condicion?.trim() || null,
       garantia: item.garantia?.trim() ?? "",
-      precio_usd: item.precioUsd,
+      ...precios,
       serializado: item.serializado,
       cantidad: item.serializado ? null : item.cantidad,
       costo_usd: item.serializado ? null : item.costoUsd,
@@ -759,12 +786,19 @@ export async function crearOtro(data: {
   garantia?: string;
 }, compra?: IngresoCompra): Promise<OtroItem> {
   const supabase = createServerClient();
-  const precioUsd =
-    data.precioVenta && data.precioVenta > 0
-      ? data.precioVenta
-      : Math.round(data.precioCompra * 1.3);
   const serializado = !!data.unidades;
-  await validarCategoriaOtro(data.categoriaId, undefined, serializado);
+  const moneda = await validarCategoriaOtro(data.categoriaId, undefined, serializado);
+  // `precioVenta` viene en la moneda de la categoría; sin él (flujos viejos),
+  // costo + 30 % en U$.
+  const conPrecio = !!(data.precioVenta && data.precioVenta > 0);
+  const precios = await columnasPrecioOtro(
+    moneda,
+    conPrecio
+      ? moneda === "ars"
+        ? { usd: 0, ars: data.precioVenta }
+        : { usd: data.precioVenta! }
+      : { usd: Math.round(data.precioCompra * 1.3) },
+  );
   const { data: row, error } = await supabase
     .from("otros_items")
     .insert({
@@ -772,7 +806,7 @@ export async function crearOtro(data: {
       categoria_id: data.categoriaId,
       condicion: serializado ? null : data.condicion?.trim() || null,
       garantia: data.garantia?.trim() ?? "",
-      precio_usd: precioUsd,
+      ...precios,
       serializado,
       cantidad: serializado ? null : data.cantidad,
       costo_usd: serializado ? null : data.precioCompra,

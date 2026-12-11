@@ -17,7 +17,7 @@ export const notebookSchema = z.object({
   notas: z.string().optional().default(""),
   costoUsd: z.number().min(0),
   precioUsd: z.number().min(0),
-  estado: z.enum(["en_revision", "disponible", "reservado", "vendido", "extraviado"]),
+  estado: z.enum(["en_revision", "disponible", "reservado", "vendido", "extraviado", "fallado"]),
   condicion: z.enum(["nuevo", "usado"]),
   bateria: z.number().int().min(0).max(100).nullable().default(null),
   /** Ciclos de carga de la batería (solo usadas; `null` = sin dato). */

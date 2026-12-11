@@ -66,6 +66,7 @@ export function CategoriasInventario() {
               <th className={cn("px-4 py-3", thDivider)}>En Inventario</th>
               <th className={cn("px-4 py-3", thDivider)}>Serializada</th>
               <th className={cn("px-4 py-3", thDivider)}>Batería</th>
+              <th className={cn("px-4 py-3", thDivider)}>Precios</th>
               <th className={cn("px-4 py-3", thDivider)}>Estado</th>
               <th className="w-px px-3 py-3">
                 <span className="sr-only">Orden</span>
@@ -87,6 +88,7 @@ export function CategoriasInventario() {
                 <td className="px-4 py-2.5 text-neutral-500">
                   {c.tipo === "celular" ? "Sí" : "En usadas"}
                 </td>
+                <td className="px-4 py-2.5 text-neutral-500">U$</td>
                 <td className="px-4 py-2.5">
                   <span className={chip}>Fija</span>
                 </td>
@@ -114,6 +116,7 @@ export function CategoriasInventario() {
                 <td className="px-4 py-2.5">{c.enPestana ? "Pestaña propia" : "Dentro de «Otros»"}</td>
                 <td className="px-4 py-2.5">{esSerializada(c) ? "Sí (N.º de serie)" : "No (por cantidad)"}</td>
                 <td className="px-4 py-2.5">{c.pideBateria ? "En usadas" : "—"}</td>
+                <td className="px-4 py-2.5">{c.monedaPrecio === "ars" ? "$ (pesos)" : "U$"}</td>
                 <td className="px-4 py-2.5">
                   <span className={chip}>{c.activa ? "Activa" : "Desactivada"}</span>
                 </td>
@@ -178,6 +181,7 @@ export function CategoriaDialog({
   const [enPestana, setEnPestana] = useState(editando?.enPestana ?? false);
   const [vendePor, setVendePor] = useState<"unidad" | "cantidad">(editando?.vendePor ?? "unidad");
   const [pideBateria, setPideBateria] = useState(editando?.pideBateria ?? false);
+  const [monedaPrecio, setMonedaPrecio] = useState<"usd" | "ars">(editando?.monedaPrecio ?? "usd");
   // La garantía ya no se edita acá (se elige por producto): se conserva la
   // que tuviera la categoría para no borrarla al guardar.
   const garantia = editando?.garantia ?? "";
@@ -198,6 +202,7 @@ export function CategoriaDialog({
         vendePor,
         pideBateria,
         garantia,
+        monedaPrecio,
       });
       if (r.error) setError(r.error);
       else onGuardada();
@@ -260,7 +265,7 @@ export function CategoriaDialog({
         </Field>
         {!fija && (
           <>
-            <Field label="En Inventario" className="sm:col-span-2">
+            <Field label="En Inventario">
               <Select value={enPestana ? "si" : "no"} onChange={(e) => setEnPestana(e.target.value === "si")}>
                 <option value="si">Pestaña propia</option>
                 <option value="no">Dentro de «Otros»</option>
@@ -278,6 +283,28 @@ export function CategoriaDialog({
                 <option value="cantidad">No</option>
               </Select>
             </Field>
+            <Field label="Precios en">
+              <Select
+                value={monedaPrecio}
+                onChange={(e) => setMonedaPrecio(e.target.value as "usd" | "ars")}
+              >
+                <option value="usd">Dólares (U$)</option>
+                <option value="ars">Pesos ($)</option>
+              </Select>
+            </Field>
+            {monedaPrecio === "ars" && (
+              <p className="text-[13px] text-neutral-500 sm:col-span-3">
+                El precio de venta de cada producto se carga en pesos y queda fijo (ej. una funda a
+                $ 5.000): en cada venta se pasa a dólares con la cotización del momento.
+                {editando && editando.monedaPrecio !== "ars" &&
+                  " Los productos que ya tiene esta categoría pasan a pesos con la cotización de hoy."}
+              </p>
+            )}
+            {editando && editando.monedaPrecio === "ars" && monedaPrecio === "usd" && (
+              <p className="text-[13px] text-neutral-500 sm:col-span-3">
+                Los productos de esta categoría quedan con su precio en dólares de hoy.
+              </p>
+            )}
             <p className="text-[13px] text-neutral-500 sm:col-span-3">
               {vendePor === "unidad"
                 ? "Cada unidad se carga con su número de serie / IMEI y se puede buscar por él en Inventario, Nueva venta y Ventas."

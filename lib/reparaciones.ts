@@ -1,4 +1,4 @@
-import type { Ticket, TicketServicio } from "@/lib/types";
+import type { MedioPago, Pago, Ticket, TicketSena, TicketServicio } from "@/lib/types";
 import type { Rol } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
 
@@ -83,3 +83,73 @@ export function precioUsdDesde(monto: number, moneda: MonedaPrecio, cotizacion: 
 
 /** Pesos de un monto en U$ a una cotización (redondeado al peso). */
 export const usdAArs = (usd: number, cotizacion: number) => Math.round(usd * cotizacion);
+
+/** Fecha y hora de retiro elegidas al entregar («2026-12-10» + «18:05», hora
+ * argentina) → `timestamptz`. `null` si no son válidas o quedan en el futuro
+ * (el server usa ahora). Argentina no tiene horario de verano: UTC−3 fijo. */
+export function fechaRetiroISO(fecha: string, hora: string, ahora = new Date()): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{2}:\d{2}$/.test(hora)) return null;
+  const d = new Date(`${fecha}T${hora}:00-03:00`);
+  if (Number.isNaN(d.getTime()) || d.getTime() > ahora.getTime() + 60_000) return null;
+  return d.toISOString();
+}
+
+/** Movimiento de caja de un ticket tal como llega embebido (`movimientos_caja`
+ * con `ticket_id`): el de etiqueta «sena» es la seña. */
+export type MovTicketRow = {
+  id: string;
+  caja_id: string;
+  monto: number | string;
+  cotizacion: number | string | null;
+  conciliacion_id: string | null;
+  etiqueta: string | null;
+  medio_pago: MedioPago;
+  cajas: { moneda: "usd" | "ars" } | null;
+};
+
+/** La seña de un ticket a partir de sus movimientos de caja. El U$ sale de
+ * lo que entró a caja (pesos ÷ la cotización guardada), nunca del dólar de hoy;
+ * una seña en pesos sin cotización vale 0 U$ (no se inventa). */
+export function senaDeTicket(movs: MovTicketRow[] | null | undefined): TicketSena | undefined {
+  const m = (movs ?? []).find((x) => x.etiqueta === "sena");
+  if (!m) return undefined;
+  const monto = Number(m.monto);
+  const cotizacion = m.cotizacion != null ? Number(m.cotizacion) : null;
+  const moneda = m.cajas?.moneda ?? "usd";
+  const montoUsd =
+    moneda === "usd"
+      ? Math.round(monto * 100) / 100
+      : cotizacion && cotizacion > 0
+        ? Math.round((monto / cotizacion) * 100) / 100
+        : 0;
+  return {
+    movimientoId: m.id,
+    cajaId: m.caja_id,
+    monto,
+    cotizacion,
+    conciliado: m.conciliacion_id != null,
+    montoUsd,
+    moneda,
+    medio: m.medio_pago,
+  };
+}
+
+/** La seña como `Pago` del ticket (`sena: true`): se guarda junto a los pagos
+ * de la entrega pero **no** genera otro movimiento (ya entró a caja). */
+export function pagoDeSena(s: TicketSena): Pago {
+  return {
+    medio: s.medio,
+    montoUsd: s.montoUsd,
+    caja: s.moneda,
+    cajaId: s.cajaId,
+    sena: true,
+    ...(s.moneda === "ars"
+      ? { montoArs: s.monto, ...(s.cotizacion ? { cotizacion: s.cotizacion } : {}) }
+      : {}),
+  };
+}
+
+/** Lo que queda por cobrar al entregar: presupuesto menos la seña. */
+export function aCobrarAlEntregar(presupuestoUsd: number, sena: Pick<TicketSena, "montoUsd"> | undefined): number {
+  return Math.max(0, Math.round((presupuestoUsd - (sena?.montoUsd ?? 0)) * 100) / 100);
+}

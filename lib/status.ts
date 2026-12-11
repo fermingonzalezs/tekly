@@ -36,6 +36,17 @@ export const bandClass: Record<Tone, string> = {
   violet: "bg-violet-600",
 };
 
+/** Chip con fondo del color del tono (estados de Reparaciones, 10/12: se
+ * pidió que cada estado se distinga a simple vista, no solo por el punto). */
+export const chipTonoClass: Record<Tone, string> = {
+  blue: "bg-blue-50 text-blue-700",
+  amber: "bg-amber-50 text-amber-700",
+  green: "bg-emerald-50 text-emerald-700",
+  gray: "bg-neutral-100 text-neutral-600",
+  red: "bg-red-50 text-red-700",
+  violet: "bg-violet-50 text-violet-700",
+};
+
 export const dotClass: Record<Tone, string> = {
   blue: "bg-blue-500",
   amber: "bg-amber-500",
@@ -76,7 +87,7 @@ export const ticketStatus: Record<
   TicketStatus,
   { label: string; tone: Tone }
 > = {
-  recibido: { label: "Recibido", tone: "gray" },
+  recibido: { label: "Recibido", tone: "violet" },
   diagnosticado: { label: "Diagnosticado", tone: "blue" },
   presupuestado: { label: "Presupuestado", tone: "blue" },
   aprobado: { label: "Aprobado", tone: "violet" },
@@ -160,6 +171,7 @@ export const celularStatus: Record<
   reservado: { label: "Reservado", tone: "blue" },
   vendido: { label: "Vendido", tone: "gray" },
   extraviado: { label: "Extraviado", tone: "red" },
+  fallado: { label: "Fallado", tone: "red" },
 };
 
 /** Grados de condición de un celular (alta manual e importación). Fuente
@@ -360,3 +372,7 @@ export const CATEGORIAS_GASTO: CategoriaGasto[] = [
   "mantenimiento",
   "otros",
 ];
+
+/** Almacenamientos que se ofrecen al cargar un celular (alta en Inventario,
+ * canje de Nueva venta). */
+export const ALMACENAMIENTOS_CELULAR = ["64GB", "128GB", "256GB", "512GB", "1TB"] as const;
