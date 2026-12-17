@@ -54,7 +54,7 @@ export function pagoGeneraMovimientoCaja(p: Pick<Pago, "medio" | "senaTurnoId">)
  * la venta si sigue `en_revision` o `disponible`: si ya se vendió, reservó
  * o extravió, se conserva (plan 020). */
 export function celularCanjeBorrable(estado: CelularStatus): boolean {
-  return estado === "en_revision" || estado === "disponible";
+  return estado === "en_revision" || estado === "disponible" || estado === "deposito";
 }
 
 export function categoriaDe(item: VentaItem): Rubro {

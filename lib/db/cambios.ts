@@ -37,7 +37,7 @@ async function leerReemplazo(n: RegistrarCambioInput["nuevo"], dolar: number): P
       .eq("id", n.celularId)
       .single();
     if (error) throw error;
-    if (!data.activo || !["disponible", "reservado"].includes(data.estado)) {
+    if (!data.activo || !["disponible", "deposito", "reservado"].includes(data.estado)) {
       throw new Error("El celular de reemplazo ya no está disponible.");
     }
     return {
@@ -52,7 +52,7 @@ async function leerReemplazo(n: RegistrarCambioInput["nuevo"], dolar: number): P
       .eq("id", n.notebookId)
       .single();
     if (error) throw error;
-    if (!data.activo || !["disponible", "reservado"].includes(data.estado)) {
+    if (!data.activo || !["disponible", "deposito", "reservado"].includes(data.estado)) {
       throw new Error("La notebook de reemplazo ya no está disponible.");
     }
     return {

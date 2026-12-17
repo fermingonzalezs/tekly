@@ -14,6 +14,7 @@ import { notebookSchema, type NotebookInput } from "@/lib/notebooks";
 const ESTADOS: CelularStatus[] = [
   "en_revision",
   "disponible",
+  "deposito",
   "reservado",
   "vendido",
   "extraviado",

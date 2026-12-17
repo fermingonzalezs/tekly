@@ -21,7 +21,7 @@ export const CELULAR_CSV_HEADERS = [
 
 export const CLIENTE_CSV_HEADERS = ["nombre", "telefono", "email", "fechaNacimiento"] as const;
 
-const ESTADOS_CELULAR: CelularStatus[] = ["en_revision", "disponible", "reservado", "vendido"];
+const ESTADOS_CELULAR: CelularStatus[] = ["en_revision", "disponible", "deposito", "reservado", "vendido"];
 
 /** Valida que el CSV subido tenga todas las columnas esperadas (matching
  * trim + case-insensitive) y devuelve las filas re-clavadas con los nombres
@@ -208,7 +208,7 @@ export function celularTemplateCsv(): string {
     "Fila de ejemplo -- borrala junto con las filas de notas de abajo antes de importar",
   ];
   const notas = [
-    "estado: en_revision / disponible / reservado / vendido -- vacío se completa como disponible",
+    "estado: en_revision / disponible / deposito / reservado / vendido -- vacío se completa como disponible",
     `condicion: una de ${CONDICIONES_CELULAR.join(" / ")} (obligatoria)`,
     "imei: obligatorio y sin repetir -- si dos filas tienen el mismo IMEI (o ya existe en el inventario) esa fila se marca como duplicada y no se importa",
     "bateria: entero de 0 a 100 sin % -- obligatoria en los usados; en NUEVO dejala vacía",
@@ -493,7 +493,7 @@ export function notebookTemplateCsv(): string {
     "pantalla: tamaño en pulgadas (ej. 13.6) -- es parte de la variante",
     "resolucion: opcional (ej. 2560 x 1664)",
     "numeroSerie: obligatorio y sin repetir -- si ya existe en el inventario (o se repite en el archivo) la fila se marca como duplicada y no se importa",
-    "estado: en_revision / disponible / reservado / vendido -- vacío se completa como disponible",
+    "estado: en_revision / disponible / deposito / reservado / vendido -- vacío se completa como disponible",
     "costoUsd / precioUsd: números en dólares sin símbolo ni puntos de miles (ej. 800)",
     "observaciones: texto libre sin comas",
   ].map((nota) => [...Array(NOTEBOOK_CSV_HEADERS.length).fill(""), nota].join(","));

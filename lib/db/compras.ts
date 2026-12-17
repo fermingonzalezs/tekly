@@ -468,7 +468,7 @@ type CompraItemRow = {
   otro_id: string | null;
 };
 
-const ESTADOS_QUE_SE_SACAN = ["en_revision", "disponible"];
+const ESTADOS_QUE_SE_SACAN = ["en_revision", "disponible", "deposito"];
 
 async function quitarDelStock(compraUuid: string, numero: number): Promise<string[]> {
   const supabase = createServerClient();

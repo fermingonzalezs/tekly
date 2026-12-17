@@ -220,7 +220,8 @@ export function stockDeVariante(
 ): { disponibles: number; reservadas: number; enRevision: number } {
   const mias = unidades.filter((u) => u.varianteId === variante.id);
   return {
-    disponibles: mias.filter((u) => u.estado === "disponible").length,
+    // Lo del depósito también está a la venta: cuenta como disponible.
+    disponibles: mias.filter((u) => u.estado === "disponible" || u.estado === "deposito").length,
     reservadas: mias.filter((u) => u.estado === "reservado").length,
     enRevision: mias.filter((u) => u.estado === "en_revision").length,
   };

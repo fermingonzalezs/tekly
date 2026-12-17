@@ -39,7 +39,7 @@ export function expandirEntrada(
   }
   if (entrada.tipo === "celular") {
     return celulares
-      .filter((e) => e.estado === "disponible")
+      .filter((e) => e.estado === "disponible" || e.estado === "deposito")
       .filter(
         (e) => entrada.condiciones.length === 0 || entrada.condiciones.includes(e.condicion),
       )
@@ -51,7 +51,7 @@ export function expandirEntrada(
   }
   if (entrada.tipo === "notebook") {
     return notebooks
-      .filter((n) => n.estado === "disponible")
+      .filter((n) => n.estado === "disponible" || n.estado === "deposito")
       .filter(
         (n) => entrada.condiciones.length === 0 || entrada.condiciones.includes(n.condicion),
       )

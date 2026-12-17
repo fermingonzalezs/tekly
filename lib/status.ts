@@ -168,6 +168,7 @@ export const celularStatus: Record<
 > = {
   en_revision: { label: "En revisión", tone: "amber" },
   disponible: { label: "Disponible", tone: "green" },
+  deposito: { label: "Depósito", tone: "violet" },
   reservado: { label: "Reservado", tone: "blue" },
   vendido: { label: "Vendido", tone: "gray" },
   extraviado: { label: "Extraviado", tone: "red" },

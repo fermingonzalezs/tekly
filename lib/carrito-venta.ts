@@ -15,10 +15,10 @@ export type ItemCarrito = {
 
 export const CARRITO_KEY = "tekly:carrito-venta:v1";
 
-/** Se puede vender: disponible o reservado (p. ej. por un turno). Lo
- * reservado se avisa con un chip, pero no bloquea la venta. */
+/** Se puede vender: disponible, en depósito o reservado (p. ej. por un
+ * turno). Lo reservado se avisa con un chip, pero no bloquea la venta. */
 export const vendible = (estado: string): boolean =>
-  estado === "disponible" || estado === "reservado";
+  estado === "disponible" || estado === "deposito" || estado === "reservado";
 
 export const enCarrito = (carrito: ItemCarrito[], tipo: TipoCarrito, id: string): boolean =>
   carrito.some((i) => i.tipo === tipo && i.id === id);

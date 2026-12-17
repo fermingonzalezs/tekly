@@ -2885,6 +2885,7 @@ function RecuentoCelularesModalDialog({
 const ESTADOS: CelularStatus[] = [
   "en_revision",
   "disponible",
+  "deposito",
   "reservado",
   "vendido",
   "extraviado",

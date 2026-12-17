@@ -1550,11 +1550,30 @@ function CobroEntrega({
                       Seña
                     </span>
                   )}
-                  <span className="min-w-0 flex-1 truncate text-start text-[12px] text-neutral-500">
-                    {[caja?.nombre, p.medio === "cuenta_corriente" ? null : moneda]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    {p.recargoPct ? ` · +${p.recargoPct} % recargo` : ""}
+                  <span className="flex min-w-0 flex-1 flex-col text-start text-[12px] leading-tight text-neutral-500">
+                    <span className="truncate">
+                      {[caja?.nombre, p.medio === "cuenta_corriente" ? null : moneda]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      {p.recargoPct ? ` · +${p.recargoPct} % recargo` : ""}
+                    </span>
+                    {/* Reporte 14/12: el admin quiere ver a qué dólar se tomó
+                        cada cobro en pesos (es por pago: la seña puede ser de
+                        otro día). */}
+                    {p.caja === "ars" && (
+                      <span className="truncate text-[11px]">
+                        {p.cotizacion ? (
+                          <>
+                            Dólar a{" "}
+                            <span className="font-medium tabular-nums text-neutral-700">
+                              {fmtArs(p.cotizacion)}
+                            </span>
+                          </>
+                        ) : (
+                          "Cotización no registrada"
+                        )}
+                      </span>
+                    )}
                   </span>
                   <span className="flex shrink-0 flex-col items-center leading-tight tabular-nums">
                     <span className="font-medium text-neutral-900">{fmtUsd(monto.usd)}</span>

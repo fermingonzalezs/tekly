@@ -13,6 +13,9 @@ export type TicketStatus =
 export type CelularStatus =
   | "en_revision"
   | "disponible"
+  /** Stock propio guardado en el depósito (fuera del local): se vende igual
+   * que uno disponible (reporte 16/12). */
+  | "deposito"
   | "reservado"
   | "vendido"
   | "extraviado"

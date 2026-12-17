@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   alternarEnCarrito,
   enCarrito,
+  vendible,
   filtrarDisponibles,
   parseCarrito,
   totalCarrito,
@@ -42,5 +43,16 @@ describe("carrito de venta", () => {
     });
     expect(r.entran).toEqual([cel]);
     expect(r.afuera).toEqual([nb]);
+  });
+});
+
+describe("vendible", () => {
+  it("se vende lo disponible, lo del depósito y lo reservado", () => {
+    expect(vendible("disponible")).toBe(true);
+    expect(vendible("deposito")).toBe(true);
+    expect(vendible("reservado")).toBe(true);
+  });
+  it("no se vende lo vendido, extraviado, fallado ni en revisión", () => {
+    for (const e of ["vendido", "extraviado", "fallado", "en_revision"]) expect(vendible(e)).toBe(false);
   });
 });

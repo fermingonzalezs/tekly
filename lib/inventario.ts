@@ -30,6 +30,7 @@ export type MovimientoStock = {
 export const CELULAR_ESTADOS: CelularStatus[] = [
   "en_revision",
   "disponible",
+  "deposito",
   "reservado",
   "vendido",
   "extraviado",
@@ -414,7 +415,7 @@ function resumirLineas(lineas: LineaStock[]): ResumenStock {
   const ganancia = venta - costo;
   return {
     unidades: sum((l) => l.cantidad),
-    disponibles: sum((l) => (l.estado === "disponible" ? l.cantidad : 0)),
+    disponibles: sum((l) => (l.estado === "disponible" || l.estado === "deposito" ? l.cantidad : 0)),
     reservados: sum((l) => (l.estado === "reservado" ? l.cantidad : 0)),
     costo,
     venta,
