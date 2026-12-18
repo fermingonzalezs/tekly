@@ -840,3 +840,25 @@ export async function setMemberInstagram(
     .eq("id", targetProfileId);
   return { error: error?.message ?? null };
 }
+
+/** El admin corrige el nombre de otro miembro de su organización (service
+ * role, mismo criterio que `setMemberEmail`). Es el nombre que se ve en
+ * «Vendedor» de Nueva venta y en las ventas ya cargadas. */
+export async function setMemberNombre(
+  targetProfileId: string,
+  nombre: string,
+): Promise<AuthResult> {
+  const caller = await requireRoleEscritura("admin");
+  const limpio = nombre.trim().replace(/\s+/g, " ");
+  if (limpio.length < 2) return { error: "Ingresá un nombre" };
+
+  const service = createServiceRoleClient();
+  const orgError = await requireMemberOfCallerOrg(service, caller.organizationId, targetProfileId);
+  if (orgError) return { error: orgError };
+
+  const { error } = await service
+    .from("profiles")
+    .update({ nombre: limpio })
+    .eq("id", targetProfileId);
+  return { error: error?.message ?? null };
+}

@@ -28,6 +28,7 @@ import { instagramUrl, normalizarInstagram } from "@/lib/instagram";
 import {
   inviteMemberAction,
   setMemberInstagramAction,
+  setMemberNombreAction,
   setMemberRolesAction,
   setMemberEmailAction,
   deactivateMemberAction,
@@ -410,6 +411,7 @@ function EditarMiembroDialog({
   const [roles, setRoles] = useState<Rol[]>(
     miembro ? normalizarRoles(miembro.roles) : ["vendedor"],
   );
+  const [nombre, setNombre] = useState(miembro?.nombre ?? "");
   const [email, setEmail] = useState(miembro?.email ?? "");
   const [instagram, setInstagram] = useState(miembro?.instagram ?? "");
   const igInvalido = errorInstagram(instagram);
@@ -482,6 +484,13 @@ function EditarMiembroDialog({
         const result = await setMemberRolesAction(miembro.id, roles);
         if (result.error) {
           // «La organización necesita al menos un admin activo», etc.
+          setError(result.error);
+          return;
+        }
+      }
+      if (nombre.trim() !== miembro.nombre) {
+        const result = await setMemberNombreAction(miembro.id, nombre);
+        if (result.error) {
           setError(result.error);
           return;
         }
@@ -584,7 +593,7 @@ function EditarMiembroDialog({
               </Button>
               <Button loading={pending}
                 onClick={guardar}
-                disabled={pending || !email.trim() || !!igInvalido || roles.length === 0}
+                disabled={pending || nombre.trim().length < 2 || !email.trim() || !!igInvalido || roles.length === 0}
                 variant="primary" fullOnMobile
               >
                 {pending ? "Guardando…" : "Guardar"}
@@ -601,6 +610,9 @@ function EditarMiembroDialog({
           </p>
         ) : (
           <GrillaCampos>
+            <Field label="Nombre" className="sm:col-span-3">
+              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} />
+            </Field>
             <Field label="Email" className="sm:col-span-3">
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>

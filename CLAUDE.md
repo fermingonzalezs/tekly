@@ -2234,7 +2234,8 @@ sección existente. Para una sección nueva:
   (`profiles.instagram`, opcional, **solo texto**: Instagram no tiene API
   pública para buscar cuentas personales): `normalizarInstagram`
   (`lib/instagram.ts`, con test) acepta `@usuario`/link y guarda el nombre en
-  minúscula; CHECK espejo en la base. Lo edita el admin (`setMemberInstagram`,
+  minúscula; CHECK espejo en la base. Lo edita el admin (`setMemberInstagram`; el
+  nombre de otro usuario, `setMemberNombre`;
   service role) o cada uno en Mi cuenta (RPC `set_own_instagram`;
   `update_own_profile` no deja vaciar).
   "Datos del negocio" (tarjeta dentro

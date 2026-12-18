@@ -6,6 +6,7 @@ import {
   requireRoleEscritura,
   inviteMember,
   setMemberInstagram,
+  setMemberNombre,
   setMemberRoles,
   deactivateMember,
   reactivateMember,
@@ -82,6 +83,18 @@ export async function setMemberEmailAction(
 ): Promise<AuthResult> {
   const result = await setMemberEmail(targetProfileId, nuevoEmail);
   if (!result.error) revalidatePath("/configuracion");
+  return result;
+}
+
+export async function setMemberNombreAction(
+  targetProfileId: string,
+  nombre: string,
+): Promise<AuthResult> {
+  const result = await setMemberNombre(targetProfileId, nombre);
+  if (!result.error) {
+    revalidatePath("/configuracion");
+    revalidatePath("/ventas");
+  }
   return result;
 }
 
