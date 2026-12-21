@@ -107,17 +107,51 @@ export const BORRADOR_CLIENTE_VACIO: BorradorCliente = {
   nacimiento: "",
 };
 
+/** Teléfono de un cliente **nuevo**: obligatorio, con al menos 6 dígitos
+ * (acepta espacios, guiones, «+» y paréntesis). `null` = está bien. Lo usan
+ * el formulario y `createCliente` (el server no confía en el cliente). */
+export function errorTelefonoCliente(telefono: string | null | undefined): string | null {
+  const t = (telefono ?? "").trim();
+  if (!t) return "El teléfono es obligatorio.";
+  if (t.replace(/\D/g, "").length < 6) return "Revisá el teléfono: tiene muy pocos números.";
+  return null;
+}
+
+/** Un «cliente nuevo» elegido en un formulario (picker, o el que arma
+ * «Pasar a venta/reparación» de un turno con solo el nombre) que todavía no
+ * tiene teléfono: no se puede confirmar la operación hasta completarlo. */
+export function errorClienteNuevo(
+  sel: { tipo: string; telefono?: string } | null | undefined,
+): string | null {
+  if (sel?.tipo !== "nuevo") return null;
+  return errorTelefonoCliente(sel.telefono)
+    ? "Falta el teléfono del cliente nuevo: tocá «Editar datos»."
+    : null;
+}
+
 /** Error por campo (o `null`) y si el borrador se puede guardar. Mismas
- * reglas en el alta rápida de Nueva venta y en la sección Clientes: solo el
- * nombre es obligatorio; Instagram y fecha se validan si se cargaron. */
-export function validarBorradorCliente(b: BorradorCliente) {
+ * reglas en el alta rápida de Nueva venta y en la sección Clientes: nombre y
+ * **teléfono** obligatorios para un cliente nuevo (al editar uno viejo sin
+ * teléfono, `telefonoObligatorio: false`); Instagram y fecha se validan si
+ * se cargaron. `errores.telefono` solo avisa si ya se escribió algo (vacío,
+ * el botón queda deshabilitado y la casilla dice «Obligatorio»). */
+export function validarBorradorCliente(
+  b: BorradorCliente,
+  { telefonoObligatorio = true }: { telefonoObligatorio?: boolean } = {},
+) {
   const ig = normalizarInstagram(b.instagram);
+  const errorTel =
+    telefonoObligatorio || b.telefono.trim() ? errorTelefonoCliente(b.telefono) : null;
   const errores = {
+    telefono: b.telefono.trim() ? errorTel : null,
     instagram: ig.ok ? null : ig.error,
     nacimiento:
       b.nacimiento && !fechaDDMMAAAAaIso(b.nacimiento) ? "Completá la fecha como DD/MM/AAAA." : null,
   };
-  return { errores, valido: !!b.nombre.trim() && !errores.instagram && !errores.nacimiento };
+  return {
+    errores,
+    valido: !!b.nombre.trim() && !errorTel && !errores.instagram && !errores.nacimiento,
+  };
 }
 
 /** Datos listos para guardar (vacío = sin dato). */

@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireEscritura, requireRoleEscritura } from "@/lib/auth";
+import { requireEscritura, requireRoleEscritura, setMemberNombre } from "@/lib/auth";
+import type { AuthResult } from "@/lib/auth/types";
 import { resolveCliente } from "@/lib/db/clientes";
 import { registrarCambio, type RegistrarCambioInput } from "@/lib/db/cambios";
 import {
@@ -9,10 +10,10 @@ import {
   deleteVenta,
   listUsuariosVenta,
   preciosDelStock,
+  setVentaContabilizada,
   type DeleteVentaOpts,
 } from "@/lib/db/ventas";
-import { errorPrecioItem, precioOtroUsd, preciosPermitidos } from "@/lib/precios";
-import { tieneRol } from "@/lib/roles";
+import { errorPrecioFinal } from "@/lib/precios";
 import { errorAjuste, resolverVendedor } from "@/lib/ventas";
 import { resolveTiendaId } from "@/lib/db/tiendas";
 import { getNegocio } from "@/lib/db/configuracion";
@@ -53,7 +54,8 @@ export async function createVentaAction(input: {
   pagos: (Pago & { canje?: CanjeEquipo })[];
   /** Vuelto entregado: caja + monto en U$ (medio y moneda los pone la caja). */
   vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago };
-  /** Faltante de cobro aceptado en el cartel «¿Seguro…?» (U$). */
+  /** Diferencia de cobro aceptada en el cartel «¿Seguro…?» (U$, firmada:
+   * >0 faltó, <0 sobró). */
   diferenciaAceptadaUsd?: number;
   margenPct?: number;
   tipo: "venta" | "reparacion";
@@ -70,13 +72,22 @@ export async function createVentaAction(input: {
     throw new Error("Este turno ya se pasó a una venta o está cancelado.");
   }
 
-  // Precio de venta: solo un admin lo cambia a mano. El resto manda el de
-  // lista del stock (o el mayorista, en una venta mayorista); se compara
-  // contra la base, nunca contra lo que dice el modal.
-  const esAdmin = tieneRol(user, "admin");
-  const delStock = input.items.filter(
-    (i) => !i.regalo && (i.celularId || i.notebookId || i.otroId),
-  );
+  // Precio final (21/12): cualquier rol lo elige en el modal; el precio del
+  // stock es solo referencia. Se valida que el ítem siga en el stock y que el
+  // monto sea válido. Un precio cargado en pesos se convierte acá con la
+  // cotización de la venta (nunca se confía en el U$ que mande el modal).
+  const items = input.items.map((item) => {
+    if (item.regalo || item.precioArs === undefined) return { ...item, precioArs: undefined };
+    if (!(item.precioArs > 0) || !(input.dolarVenta > 0)) {
+      throw new Error(`El precio en pesos de «${item.detalle}» no es válido.`);
+    }
+    return { ...item, precioUsd: Math.round((item.precioArs / input.dolarVenta) * 100) / 100 };
+  });
+  for (const item of items) {
+    const error = errorPrecioFinal(item.detalle, item.precioUsd);
+    if (error) throw new Error(error);
+  }
+  const delStock = items.filter((i) => !i.regalo && (i.celularId || i.notebookId || i.otroId));
   if (delStock.length > 0) {
     const precios = await preciosDelStock(delStock);
     for (const item of delStock) {
@@ -85,29 +96,22 @@ export async function createVentaAction(input: {
         : item.notebookId
           ? "n:" + item.notebookId
           : "o:" + item.otroId;
-      const ref = precios.get(clave);
-      if (!ref) throw new Error(`«${item.detalle}» ya no está en el stock.`);
-      const error = errorPrecioItem({
-        detalle: item.detalle,
-        pedido: item.precioUsd,
-        // Precio fijo en pesos (categoría en ARS): el de lista es el
-        // convertido con la cotización de esta venta.
-        permitidos: preciosPermitidos(
-          precioOtroUsd(ref, input.dolarVenta),
-          ref.mayoristaUsd,
-          input.modalidad,
-        ),
-        esAdmin,
-      });
-      if (error) throw new Error(error);
+      if (!precios.get(clave)) throw new Error(`«${item.detalle}» ya no está en el stock.`);
     }
   }
+  // Pago por ítem: el índice tiene que ser de un ítem de la venta (es solo
+  // informativo, pero no se guarda uno inválido).
+  const pagosValidos = input.pagos.map((p) =>
+    p.item !== undefined && !(Number.isInteger(p.item) && p.item >= 0 && p.item < items.length)
+      ? { ...p, item: undefined }
+      : p,
+  );
 
   // Plan 026 (revisado): la diferencia (descuento o recargo) se valida acá
   // además de en `createVenta`; el regalo es de la venta entera.
-  if (input.items.length === 0) throw new Error("La venta necesita al menos un ítem.");
+  if (items.length === 0) throw new Error("La venta necesita al menos un ítem.");
   if (!input.regalo) {
-    const subtotal = input.items.reduce(
+    const subtotal = items.reduce(
       (a, i) => a + Math.max(0, i.precioUsd) * i.cantidad,
       0,
     );
@@ -142,11 +146,11 @@ export async function createVentaAction(input: {
     tiendaId,
     procedencia: input.procedencia,
     modalidad: input.modalidad,
-    items: input.items,
+    items,
     ajusteUsd: input.ajusteUsd ?? 0,
     regalo: input.regalo,
     // `senaTurnoId` solo lo pone el server (pagoSenaTurno).
-    pagos: input.pagos.map(({ senaTurnoId: _ignorado, ...p }) => p),
+    pagos: pagosValidos.map(({ senaTurnoId: _ignorado, ...p }) => p),
     vuelto: input.vuelto,
     senaTurno,
     diferenciaAceptadaUsd: input.diferenciaAceptadaUsd ?? 0,
@@ -191,4 +195,26 @@ export async function registrarCambioAction(input: RegistrarCambioInput) {
   revalidatePath("/cajas");
   revalidatePath("/dashboard");
   return venta;
+}
+
+/** Lápiz «Editar nombre de usuario» junto a Vendedor en Nueva venta: el admin
+ * corrige el nombre de un usuario de la org sin ir a Configuración. Es el
+ * mismo `setMemberNombre` (valida admin y que sea de su organización). */
+export async function renombrarUsuarioAction(
+  profileId: string,
+  nombre: string,
+): Promise<AuthResult> {
+  const result = await setMemberNombre(profileId, nombre);
+  if (!result.error) {
+    revalidatePath("/ventas");
+    revalidatePath("/configuracion");
+  }
+  return result;
+}
+
+/** Check «CONTAB» de la tabla de Ventas (solo admin). */
+export async function setVentaContabilizadaAction(id: string, contabilizada: boolean) {
+  await requireRoleEscritura("admin");
+  await setVentaContabilizada(id, contabilizada);
+  revalidatePath("/ventas");
 }

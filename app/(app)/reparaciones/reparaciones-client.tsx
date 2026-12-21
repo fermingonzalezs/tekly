@@ -78,6 +78,7 @@ import type { Negocio } from "@/lib/db/configuracion";
 import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import { errorClienteNuevo } from "@/lib/clientes";
 import { filterPill, thDivider } from "@/lib/ui-styles";
 import { DATE_PRESETS, hoyISO, presetRange, type DatePreset } from "@/lib/date-presets";
 import {
@@ -91,7 +92,9 @@ import {
   updateTicketItemPrecioAction,
   deleteTicketAction,
   registrarSenaTicketAction,
+  setTicketContabilizadoAction,
 } from "./actions";
+import { CheckContable, FILA_CONTABILIZADA } from "@/components/ui/check-contable";
 
 /** Fila de `ReciboLineas` para un ítem de ticket -- misma garantía/cantidad
  * en Ingreso, Presupuesto y Egreso, para no repetir el mapeo 3 veces. */
@@ -236,6 +239,16 @@ export function ReparacionesClient({
   // Costo y ganancia: admin y técnico (al vendedor ni le viaja el costo).
   const puedeVerCosto = tieneRol(user, "admin", "tecnico");
   const [list, setList] = useState<Ticket[]>(initialTickets);
+  /** Check «CONTAB» (optimista; si la action falla, vuelve atrás). */
+  const toggleContab = (id: number, valor: boolean) => {
+    const poner = (v: boolean) =>
+      setList((l) => l.map((t) => (t.id === id ? { ...t, contabilizado: v } : t)));
+    poner(valor);
+    setTicketContabilizadoAction(id, valor).catch(() => {
+      poner(!valor);
+      window.alert(`No se pudo guardar el check del ticket #${id}. Probá de nuevo.`);
+    });
+  };
   const [tecFilter, setTecFilter] = useState("todos");
   const [estFilter, setEstFilter] = useState<"todos" | TicketStatus>("todos");
   const [datePreset, setDatePreset] = useState<DatePreset>("todos");
@@ -656,6 +669,9 @@ export function ReparacionesClient({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+                <th className={cn("w-px whitespace-nowrap px-3 py-3 text-center", thDivider)}>
+                  Contab
+                </th>
                 <th className={cn("w-[84px] px-3 py-3 text-center", thDivider)}>
                   Ticket
                 </th>
@@ -679,8 +695,19 @@ export function ReparacionesClient({
                 <tr
                   key={t.id}
                   onClick={() => setOpenId(t.id)}
-                  className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
+                  className={cn(
+                    "cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50",
+                    t.contabilizado && FILA_CONTABILIZADA,
+                  )}
                 >
+                  <td className="w-px whitespace-nowrap px-3 py-2 text-center">
+                    <CheckContable
+                      marcado={!!t.contabilizado}
+                      onChange={(valor) => toggleContab(t.id, valor)}
+                      puedeEditar={esAdmin}
+                      label={`Ticket #${t.id}`}
+                    />
+                  </td>
                   <td className="whitespace-nowrap px-3 py-2 text-center font-medium text-neutral-500">
                     #{t.id}
                     <span className="block text-xs font-normal text-neutral-400">
@@ -736,7 +763,7 @@ export function ReparacionesClient({
               {filtered.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-5 py-10 text-center text-sm text-neutral-400"
                   >
                     No hay tickets con estos filtros.
@@ -1982,7 +2009,9 @@ function NuevoTicketDialog({
           </Button>
           <Button loading={pending}
             onClick={submit}
-            disabled={!equipo || !falla || !cliente || !tienda || !senaValida || pending}
+            disabled={
+              !equipo || !falla || !cliente || !!errorClienteNuevo(cliente) || !tienda || !senaValida || pending
+            }
             variant="primary" fullOnMobile
           >
             {pending ? "Creando…" : "Crear ticket"}

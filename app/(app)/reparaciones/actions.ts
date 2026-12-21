@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireEscritura, requireRoleEscritura } from "@/lib/auth";
 import { resolveCliente } from "@/lib/db/clientes";
 import {
+  setTicketContabilizado,
   addTicketItem,
   createTicket,
   entregarTicket,
@@ -170,4 +171,11 @@ export async function saveServicioAction(servicio: Servicio) {
   const saved = await saveServicio(servicio);
   revalidatePath("/reparaciones");
   return saved;
+}
+
+/** Check «CONTAB» de la tabla (solo admin). */
+export async function setTicketContabilizadoAction(id: number, contabilizado: boolean) {
+  await requireRoleEscritura("admin");
+  await setTicketContabilizado(id, contabilizado);
+  revalidatePath("/reparaciones");
 }

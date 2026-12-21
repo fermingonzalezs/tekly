@@ -433,10 +433,10 @@ export type MotivoInput = {
   /** La venta entera es un regalo: total 0, sin pagos. */
   regalo?: boolean;
   totalPrecio: number;
-  /** Faltante de cobro permitido: no bloquea, se confirma con el cartel
-   * «¿Seguro…?» y se guarda como `Venta.diferenciaUsd`. Lo que sobra sigue
-   * bloqueando. */
-  permitirFaltante?: boolean;
+  /** Diferencia de cobro permitida (21/12): si falta **o sobra** plata no
+   * bloquea; se avisa, se confirma con el cartel «¿Seguro…?» y se guarda
+   * como `Venta.diferenciaUsd` (firmada). Sin esto, las dos bloquean. */
+  permitirDiferencia?: boolean;
 };
 
 /** Primer motivo por el que "Nueva venta" no se puede confirmar, o `null` si
@@ -468,12 +468,17 @@ export function motivoNoConfirmable(i: MotivoInput): string | null {
     if (err) return err;
   }
 
+  // Sin «Saldar» los pagos se cargan a mano: una venta sin ningún pago no
+  // se confirma (para fiar está «Cuenta corriente»).
+  if (i.permitirDiferencia && i.pagos.length === 0) return "Cargá al menos un pago";
   if (i.pagos.some((p) => p.sena && p.montoUsd <= 0)) return "Completá el monto de la seña";
   const errVuelto = errorVuelto(i.vuelto, i.pagos);
   if (errVuelto) return errVuelto;
   const restante = calcularRestante(i.totalPrecio, i.pagos, i.vuelto?.montoUsd ?? 0);
-  if (restante > 0.005 && !i.permitirFaltante) return `Faltan ${fmtUsd(restante)} por cobrar`;
-  if (restante < -0.005) return `Sobran ${fmtUsd(Math.abs(restante))}`;
+  if (!i.permitirDiferencia) {
+    if (restante > 0.005) return `Faltan ${fmtUsd(restante)} por cobrar`;
+    if (restante < -0.005) return `Sobran ${fmtUsd(Math.abs(restante))}`;
+  }
   if (i.pagos.some((p) => p.medio === "canje" && !(p.canjeEquipo ?? "").trim()))
     return "Falta cargar el equipo del canje";
   if (i.pagos.some((p) => p.montoUsd <= 0)) return "Completá el monto de cada pago";
@@ -758,10 +763,11 @@ export function esVentaRegalo(items: Pick<VentaItem, "regalo">[]): boolean {
 }
 
 /**
- * Precios finales de una venta nueva **con el faltante de cobro aceptado**
- * (cartel «¿Seguro…?»): la diferencia se reparte en los ítems igual que el
- * descuento (`preciosDeVenta` con `ajuste + diferencia`), así la ganancia, el
- * margen, Analíticas, el dashboard y el resumen mensual la restan sin
+ * Precios finales de una venta nueva **con la diferencia de cobro aceptada**
+ * (cartel «¿Seguro…?»), firmada: un faltante (>0) se reparte en los ítems
+ * igual que el descuento y un sobrante (<0) igual que un recargo
+ * (`preciosDeVenta` con `ajuste + diferencia`), así la ganancia, el margen,
+ * Analíticas, el dashboard y el resumen mensual la restan o la suman sin
  * tratarla aparte. El total queda = lo cobrado; `ajusteUsd` incluye la
  * diferencia y `diferenciaUsd` la guarda por separado para mostrarla.
  * La usan `createVenta`, la demo y Nueva venta.
@@ -787,9 +793,11 @@ export function preciosConDiferencia<T extends Pick<VentaItem, "cantidad" | "pre
  * dentro de `ajusteUsd` desde el 25/11): lo que se muestra como «Descuento». */
 export function descuentoSinDiferencia(v: Pick<Venta, "ajusteUsd" | "diferenciaUsd">): number {
   const ajuste = v.ajusteUsd ?? 0;
+  // Con diferencia (faltante o sobrante, 21/12) el ajuste la incluye: el
+  // descuento propio es el resto, nunca negativo.
+  if (v.diferenciaUsd) return Math.max(0, Math.round((ajuste - v.diferenciaUsd) * 100) / 100);
   // Ya no hay recargos sobre el total: un ajuste negativo es de una venta
-  // vieja y se muestra tal cual. Si la diferencia no está dentro del ajuste
-  // (no debería pasar), el descuento no baja de 0.
+  // vieja y se muestra tal cual.
   if (ajuste < 0) return ajuste;
   return Math.max(0, Math.round((ajuste - (v.diferenciaUsd ?? 0)) * 100) / 100);
 }

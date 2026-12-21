@@ -25,7 +25,9 @@ export function Tabs<T extends string>({
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string; count?: number }[];
+  /** `atenuado`: el tab sigue andando pero se ve apagado (ej. una pestaña
+   * sin resultados para la búsqueda de Inventario). */
+  options: { value: T; label: string; count?: number; atenuado?: boolean }[];
   /** Color del estado activo (hex). Default: el `accent` de Tailwind. */
   accent?: string;
   className?: string;
@@ -60,7 +62,9 @@ export function Tabs<T extends string>({
                   ? accent
                     ? ""
                     : "border-accent text-accent"
-                  : "border-neutral-900/10 text-neutral-600 hover:border-neutral-900/20 hover:text-neutral-900",
+                  : o.atenuado
+                    ? "border-dashed border-neutral-900/15 text-neutral-500 hover:border-neutral-900/25 hover:text-neutral-900"
+                    : "border-neutral-900/10 text-neutral-600 hover:border-neutral-900/20 hover:text-neutral-900",
               )}
               style={
                 active && accent

@@ -4,17 +4,17 @@ resumen: "Cobrar una venta con varios medios a la vez, y cómo funciona vender �
 seccion: ventas
 roles: []
 orden: 3
-actualizado: 2026-12-01
+actualizado: 2026-12-21
 ---
 
 Una venta puede cobrarse con **varios medios** al mismo tiempo: un poco en efectivo, otro en transferencia, el resto a cuenta corriente.
 
-<Paso n={1} titulo="Agregá los medios que necesites">
-En «Pago», tocá **«+ Agregar medio»**. Cada pago es una tarjeta con su **medio**, su **caja** (si el medio tiene cajas activas) y el **monto cobrado**. Varios pagos quedan uno debajo del otro.
+<Paso n={1} titulo="Un medio por ítem">
+En el paso **Cobro**, cada ítem es **una fila** con su **medio**, su **caja** (si el medio tiene cajas activas) y el **monto cobrado**: por ejemplo, el celular en transferencia y la funda en efectivo. Si además el cliente dejó una seña o entregó un equipo, van en «Seña, vuelto y canje».
 </Paso>
 
-<Paso n={2} titulo="Repartí el total">
-La suma de los pagos tiene que cubrir el total de la venta. El indicador muestra «Faltan U$ …» o «Sobran U$ …», y el botón **«Saldar»** completa lo que falta con el último medio.
+<Paso n={2} titulo="Fijate si falta o sobra">
+Los montos **no se completan solos**. Abajo un cartel muestra el total de la venta: «Pago completo», «Faltan U$ …» o «Sobran U$ …». Si falta o sobra, la venta **se puede confirmar igual**: lo que falta resta de la ganancia y lo que sobra la suma (ver [Cómo cargar una venta](/ayuda/ventas/nueva-venta)).
 </Paso>
 
 <Paso n={3} titulo="Cobrá en pesos si hace falta">
@@ -22,7 +22,7 @@ Si la caja elegida es en **pesos**, escribís los pesos cobrados en «Cobrado $�
 </Paso>
 
 <Paso n={4} titulo="Seña y vuelto">
-Cada pago lleva su etiqueta (**Método 1**, **Método 2**, …): arriba el medio y la caja, abajo el monto. Debajo de los pagos están los botones **+ Agregar medio**, **+ Seña** y **+ Vuelto**: la seña y el vuelto solo aparecen si los agregás (y se quitan con el tachito). En **Seña** cargás lo que dejó el cliente (caja y monto): es un pago más, suma a lo cobrado y entra a la caja con el concepto «Seña · Venta V-…». Elegí un medio en **Vuelto** para indicar de qué caja salió la plata que le devolviste y cuánto (en pesos si la caja es en pesos; arranca con lo que sobra). El vuelto **se resta** de lo cobrado: si el cliente pagó U$1.000 por una venta de U$850 y le diste U$150 de vuelto, el pago queda completo. Al confirmar, el vuelto genera un **egreso** en esa caja.
+La seña, el vuelto y el canje son de la venta entera: van en el bloque **«Seña, vuelto y canje»**, con los botones **+ Seña**, **+ Vuelto** y **+ Canje**. la seña y el vuelto solo aparecen si los agregás (y se quitan con el tachito). En **Seña** cargás lo que dejó el cliente (caja y monto): es un pago más, suma a lo cobrado y entra a la caja con el concepto «Seña · Venta V-…». Elegí un medio en **Vuelto** para indicar de qué caja salió la plata que le devolviste y cuánto (en pesos si la caja es en pesos). El vuelto **se resta** de lo cobrado: si el cliente pagó U$1.000 por una venta de U$850 y le diste U$150 de vuelto, el pago queda completo. Al confirmar, el vuelto genera un **egreso** en esa caja.
 </Paso>
 
 <Aviso titulo="Cuenta corriente" tono="info">

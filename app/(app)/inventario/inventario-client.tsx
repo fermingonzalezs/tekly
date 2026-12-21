@@ -52,8 +52,14 @@ import { fmtUsd, fmtArs } from "@/lib/format";
 import { useDolar } from "@/lib/dolar";
 import { precioOtroLabel } from "@/lib/precios";
 import {
+  coincideCelular,
+  coincideNotebook,
+  coincideRepuesto,
+  pestanaConResultados,
+  resultadosPorPestana,
+} from "@/lib/inventario-busqueda";
+import {
   coincideBusquedaOtro,
-  coincideSerie,
   otroCantidad,
   otroCostoPromedio,
   serialesQueCoinciden,
@@ -473,7 +479,8 @@ export function InventarioClient({
   function switchTab(t: Tab) {
     setRecuentoModalTipo(null);
     setSeleccion(new Set());
-    setQ("");
+    // La búsqueda NO se limpia: busca en todas las categorías y sigue al
+    // cambiar de pestaña (ver `resultadosPorPestana`).
     setCelularFiltro("todos");
     setNotebookFiltro("todos");
     setCondicionFiltro("todas");
@@ -528,20 +535,14 @@ export function InventarioClient({
       (e) =>
         (celularFiltro === "todos" || e.estado === celularFiltro) &&
         coincideCondicion(e.condicion, condicionFiltro) &&
-        (!needle ||
-          e.modelo.toLowerCase().includes(needle) ||
-          e.color.toLowerCase().includes(needle) ||
-          coincideSerie(e.imei, q)),
+        coincideCelular(e, q),
     ),
   );
   const notebooksFiltrados = notebooks.filter(
     (n) =>
       (notebookFiltro === "todos" || n.estado === notebookFiltro) &&
       coincideCondicion(n.condicion, condicionFiltro) &&
-      (!needle ||
-        n.modelo.toLowerCase().includes(needle) ||
-        coincideSerie(n.numeroSerie, q) ||
-        n.cpu.toLowerCase().includes(needle)),
+      coincideNotebook(n, q),
   );
   const repuestosFiltrados = repuestos.filter(
     (r) =>
@@ -549,11 +550,7 @@ export function InventarioClient({
         (repuestoFiltro === "bajo"
           ? r.stock > 0 && r.stock <= r.stockMin
           : r.stock <= 0)) &&
-      (!needle ||
-        r.nombre.toLowerCase().includes(needle) ||
-        r.sku.toLowerCase().includes(needle) ||
-        r.modelo.toLowerCase().includes(needle) ||
-        r.proveedor.toLowerCase().includes(needle)),
+      coincideRepuesto(r, q),
   );
   const conPestana = new Set(categoriasConPestana(categorias).map((c) => c.id));
   const catsEnOtros = categoriasEnOtros(categorias);
@@ -614,7 +611,7 @@ export function InventarioClient({
   // Celulares · Notebooks · categorías con pestaña propia · Repuestos ·
   // Otros (el resto; se oculta si no queda ninguna categoría ni producto ahí).
   const enResto = otros.filter((o) => enCatOtros(o, "resto", conPestana)).length;
-  const tabOptions: { value: TabVista; label: string; count: number }[] = [
+  const tabOptionsBase: { value: TabVista; label: string; count: number }[] = [
     { value: "celulares", label: nombreTipo(categorias, "celular"), count: celulares.length },
     { value: "notebooks", label: nombreTipo(categorias, "notebook"), count: notebooks.length },
     ...categoriasConPestana(categorias).map((c) => ({
@@ -628,6 +625,50 @@ export function InventarioClient({
       : []),
   ];
   const tabVista: TabVista = tab === "otros" && otrosCat !== "resto" ? `cat-${otrosCat}` : tab;
+
+  // Buscador de todo el inventario: con algo escrito, cada pestaña muestra
+  // cuántos resultados tiene (la activa, lo que se ve en su tabla, con sus
+  // filtros; las demás, solo por texto, porque sus filtros se limpian al
+  // entrar) y las que no tienen ninguno quedan atenuadas.
+  const resultadosBusqueda = needle
+    ? resultadosPorPestana(
+        { celulares, notebooks, repuestos, otros },
+        q,
+        categoriasConPestana(categorias).map((c) => c.id),
+      )
+    : null;
+  const resultadosActiva =
+    tab === "celulares"
+      ? celularesFiltrados.length
+      : tab === "notebooks"
+        ? notebooksFiltrados.length
+        : tab === "repuestos"
+          ? repuestosFiltrados.length
+          : otrosFiltrados.length;
+  const tabOptions = tabOptionsBase.map((o) => {
+    if (!resultadosBusqueda) return o;
+    const count = o.value === tabVista ? resultadosActiva : (resultadosBusqueda.get(o.value) ?? 0);
+    return { ...o, count, atenuado: count === 0 };
+  });
+  // Si la pestaña activa no tiene nada, dónde sí hay (aviso arriba de la tabla).
+  const otrasConResultados =
+    resultadosBusqueda && resultadosActiva === 0
+      ? tabOptions.filter((o) => o.value !== tabVista && o.count > 0)
+      : [];
+  const etiquetaTabActiva = tabOptionsBase.find((o) => o.value === tabVista)?.label ?? "esta pestaña";
+
+  // Salto automático: si la pestaña activa no tiene ningún resultado y hay una
+  // sola que sí, se pasa a esa. Con una pausa, para no saltar a mitad de una
+  // palabra; solo al cambiar lo escrito (no al tocar un filtro o una pestaña).
+  useEffect(() => {
+    if (!resultadosBusqueda) return;
+    const t = setTimeout(() => {
+      const destino = pestanaConResultados(resultadosBusqueda, tabVista);
+      if (destino) cambiarTabVista(destino as TabVista);
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needle]);
   function cambiarTabVista(v: TabVista) {
     setCatFiltroOtros("");
     if (v.startsWith("cat-")) {
@@ -686,17 +727,10 @@ export function InventarioClient({
       <Input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder={
-          tab === "celulares"
-            ? "Buscar por modelo, color o IMEI…"
-            : tab === "notebooks"
-              ? "Buscar por modelo, serie o CPU…"
-              : tab === "repuestos"
-                ? "Buscar por nombre, SKU, modelo o proveedor…"
-                : "Buscar por nombre o N.º de serie…"
-        }
+        placeholder="Buscar en todo el inventario…"
+        title="Busca en todas las categorías: modelo, color, IMEI, N.º de serie, CPU, SKU o proveedor"
         className={cn("w-full pl-9", filterPill)}
-        aria-label="Buscar en inventario"
+        aria-label="Buscar en todo el inventario"
       />
     </div>
   );
@@ -1041,6 +1075,29 @@ export function InventarioClient({
           />
         }
       >
+        {otrasConResultados.length > 0 && (
+          <div
+            role="status"
+            className="mb-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl border border-accent/20 bg-accent-soft px-4 py-2.5 text-[13px] text-neutral-700"
+          >
+            <span>
+              No hay resultados en <span className="font-semibold">{etiquetaTabActiva}</span>
+              {" · "}hay
+            </span>
+            {otrasConResultados.map((o, i) => (
+              <span key={o.value}>
+                <button
+                  type="button"
+                  onClick={() => cambiarTabVista(o.value)}
+                  className="font-semibold text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                >
+                  <span className="tabular-nums">{o.count}</span> en {o.label}
+                </button>
+                {i < otrasConResultados.length - 1 ? "," : ""}
+              </span>
+            ))}
+          </div>
+        )}
         {/* ── Celulares ───────────────────────────── */}
         {tab === "celulares" &&
           (() => {

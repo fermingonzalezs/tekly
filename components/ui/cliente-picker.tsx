@@ -13,7 +13,7 @@ import {
   validarBorradorCliente,
   type BorradorCliente,
 } from "@/components/clientes/campos-cliente";
-import { isoAFechaDDMMAAAA } from "@/lib/clientes";
+import { errorClienteNuevo, isoAFechaDDMMAAAA } from "@/lib/clientes";
 import { cn } from "@/lib/utils";
 import type { ClienteOpcion, ClienteSeleccion } from "@/lib/types";
 
@@ -151,6 +151,9 @@ export function ClientePicker({
             </Button>
           </span>
         </div>
+        {errorClienteNuevo(value) && (
+          <p className="mt-1 text-xs text-red-600">{errorClienteNuevo(value)}</p>
+        )}
         {modal}
       </>
     );

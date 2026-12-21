@@ -2,6 +2,22 @@
 
 Guía para trabajar en este repo. Leer antes de agregar secciones o componentes.
 
+## Regla #1: se trabaja SOLO en `main`
+
+**Todo cambio se hace directo en `main`, en `/Users/test/proyectos/tekly`** (la
+carpeta que sirve el dev server de `localhost:3100`, donde el usuario prueba).
+
+- **Nunca** crear ramas ni worktrees, ni trabajar en uno. Si la sesión arranca
+  dentro de `.claude/worktrees/…`, ignorar ese checkout: editar con rutas
+  absolutas los archivos de `/Users/test/proyectos/tekly` y correr ahí
+  `npx tsc --noEmit` y `npx vitest run --exclude '.claude/**'`.
+- No «pasar» cambios de un worktree a `main` después: se edita `main` desde el
+  principio. Un cambio que no está en `main` no se puede probar en el server
+  normal, y para el usuario no existe.
+- No levantar otro dev server en otro puerto para probar: se prueba en el de
+  `localhost:3100`.
+- Commitear o pushear solo cuando el usuario lo pida.
+
 ## Qué es
 
 SaaS multi-tenant real de gestión para negocios de venta y reparación de
@@ -1163,7 +1179,7 @@ falla si aparece uno.
 | `useVisibilidadBloques` | `components/ui/use-visibilidad-bloques.ts` | Hook `{ graficos, tarjetas, toggle }` que persiste la visibilidad de los bloques en `localStorage` (`tekly:ui:<id>`). Lógica pura testeable en `lib/visibilidad-bloques.ts`; por defecto (también en SSR/primer render, para no romper la hidratación) gráficos ocultos y tarjetas visibles |
 | Gráficos genéricos | `components/seccion/graficos.tsx` | `GraficoBarrasVerticales`, `GraficoRanking` (con `suffix`), `GraficoDona` y `GraficoBarrasAgrupadas` — cada uno ya envuelto en `GraficoCard` y con empty state. Reusar antes de crear un gráfico nuevo |
 | `Field` / `Input` / `Select` / `Textarea` / `Label` | `components/ui/field.tsx` | inputs con estilo consistente; `Field` = `Label` + control |
-| `ClientePicker` | `components/ui/cliente-picker.tsx` | `{ clientes: ClienteOpcion[], value: ClienteSeleccion \| null, onChange, allowLibre?, placeholder?, className? }` — desplegable con buscador para elegir cliente. **Usar SIEMPRE este en vez de un `<Select>`/`Input` a mano** en cualquier form que necesite un cliente (Ventas, Reparaciones, Cuentas corrientes, Turnos son los 4 casos hoy). `ClienteSeleccion` (`lib/types.ts`) = `{tipo:"existente",id,nombre} \| {tipo:"nuevo",nombre,telefono?,email?,fechaNacimiento?} \| {tipo:"libre",nombre}` (+ `instagram?`). «Crear cliente nuevo» abre un **`Dialog` encima** del formulario que usa el picker, con `CamposCliente` (`components/clientes/campos-cliente.tsx`) — el mismo set de campos que «Nuevo cliente» de la sección Clientes (nombre, teléfono, email, Instagram, nacimiento); validación pura `validarBorradorCliente`/`datosDeBorrador` en `lib/clientes.ts`, con test. `clientes.instagram` usa `normalizarInstagram` (CHECK espejo en la base). «Editar datos» reabre el borrador. La creación queda **diferida**: elegir "Crear cliente nuevo" solo arma el borrador, recién se persiste (`resolveCliente` en `lib/db/clientes.ts`) cuando la action del formulario confirma — cancelar el diálogo no deja un cliente fantasma. `allowLibre` agrega "usar sin registrar" (`tipo:"libre"`, sin fila en `clientes`) — solo Turnos lo usa (`Turno.clienteId` es nullable a propósito, para turnos de gente que aún no es cliente registrado); las acciones que sí requieren un cliente real (`createVentaAction`/`createTicketAction`/`createMovimientoCCAction`) tipan su input como `Exclude<ClienteSeleccion, {tipo:"libre"}>` y llaman `resolveCliente`. Comparte `useOutsideClick` (`components/ui/use-outside-click.ts`) con el buscador de ítems de Nueva venta (`ItemBuscador`, en `ventas-client.tsx`, que sigue siendo su propio combobox porque busca sobre equipos/repuestos/otros/servicios, no clientes; el plan 007 le agregó flechas/Enter/Esc y devolver el foco al buscador tras agregar). |
+| `ClientePicker` | `components/ui/cliente-picker.tsx` | `{ clientes: ClienteOpcion[], value: ClienteSeleccion \| null, onChange, allowLibre?, placeholder?, className? }` — desplegable con buscador para elegir cliente. **Usar SIEMPRE este en vez de un `<Select>`/`Input` a mano** en cualquier form que necesite un cliente (Ventas, Reparaciones, Cuentas corrientes, Turnos son los 4 casos hoy). `ClienteSeleccion` (`lib/types.ts`) = `{tipo:"existente",id,nombre} \| {tipo:"nuevo",nombre,telefono?,email?,fechaNacimiento?} \| {tipo:"libre",nombre}` (+ `instagram?`). «Crear cliente nuevo» abre un **`Dialog` encima** del formulario que usa el picker, con `CamposCliente` (`components/clientes/campos-cliente.tsx`) — el mismo set de campos que «Nuevo cliente» de la sección Clientes (nombre, teléfono, email, Instagram, nacimiento); validación pura `validarBorradorCliente`/`datosDeBorrador` en `lib/clientes.ts`, con test. **Nombre y teléfono obligatorios en todo cliente nuevo** (21/12; `errorTelefonoCliente`: ≥ 6 dígitos, lo repite `createCliente` en el server); al editar un cliente viejo sin teléfono no se exige (`telefonoObligatorio: false`). Un «nuevo» sin teléfono (el que arma «Pasar a venta/reparación» de un turno con solo el nombre) bloquea la venta/ticket con `errorClienteNuevo` hasta completarlo en «Editar datos». La importación masiva (`createClientesBulk`) no lo exige. `clientes.instagram` usa `normalizarInstagram` (CHECK espejo en la base). «Editar datos» reabre el borrador. La creación queda **diferida**: elegir "Crear cliente nuevo" solo arma el borrador, recién se persiste (`resolveCliente` en `lib/db/clientes.ts`) cuando la action del formulario confirma — cancelar el diálogo no deja un cliente fantasma. `allowLibre` agrega "usar sin registrar" (`tipo:"libre"`, sin fila en `clientes`) — solo Turnos lo usa (`Turno.clienteId` es nullable a propósito, para turnos de gente que aún no es cliente registrado); las acciones que sí requieren un cliente real (`createVentaAction`/`createTicketAction`/`createMovimientoCCAction`) tipan su input como `Exclude<ClienteSeleccion, {tipo:"libre"}>` y llaman `resolveCliente`. Comparte `useOutsideClick` (`components/ui/use-outside-click.ts`) con el buscador de ítems de Nueva venta (`ItemBuscador`, en `ventas-client.tsx`, que sigue siendo su propio combobox porque busca sobre equipos/repuestos/otros/servicios, no clientes; el plan 007 le agregó flechas/Enter/Esc y devolver el foco al buscador tras agregar). |
 
 ### Estados de elementos interactivos
 
@@ -1794,31 +1810,54 @@ sección existente. Para una sección nueva:
   blue en vivo (`useDolar()`) solo se usa dentro de `NuevaVentaDialog`
   (operación todavía no persistida). El recargo se muestra en el detalle
   ("+ 10 % recargo") cuando el pago lo tiene.
-  **Precio mayorista, precio editable y diferencia (25/11)**:
+  **Precio mayorista, precio final y diferencia (25/11, revisado 21/12)**:
   `precio_mayorista_usd` (opcional) en `variantes`, `celulares` y
   `notebooks`; el efectivo es el de la unidad o el de su variante
   (`precioMayoristaDe`, `lib/precios.ts`, puro con test). Con modalidad
   «Mayorista», Nueva venta usa ese precio (`precioSegunModalidad`) y cambiar la
-  modalidad re-precia lo que nadie tocó a mano. **Solo un admin edita el precio
-  de venta** de un ítem en el modal; `createVentaAction` lo revalida contra la
-  base (`preciosDelStock` + `errorPrecioItem`): un no-admin solo puede mandar
-  el de lista (o el mayorista en una venta mayorista). Servicios no se validan
-  (el ítem no guarda el id del servicio). **Faltante de cobro**: ya no bloquea
-  (`motivoNoConfirmable` con `permitirFaltante`); al confirmar aparece el cartel
-  «¿Seguro que querés pasar la venta con U$ X menos…?» y la venta guarda
-  `ventas.diferencia_usd` (`Venta.diferenciaUsd`), que `createVenta` revalida
-  (`errorDiferencia`: tiene que coincidir con total − cobrado; lo que sobra
-  sigue rechazado). **La diferencia resta de la ganancia**: `preciosConDiferencia`
-  (`lib/ventas.ts`, con test) la reparte en los ítems igual que el descuento
-  (`ajuste_usd` = descuento + diferencia, total = lo cobrado), así margen,
-  Analíticas, dashboard y resumen mensual la descuentan sin tratarla aparte.
-  `descuentoSinDiferencia` separa el descuento propio para mostrarlo; el
-  detalle muestra «Diferencia sin cobrar» y la lista «−U$ X sin cobrar». El
-  recibo del cliente la muestra dentro de «Descuento».
+  modalidad re-precia lo que nadie tocó a mano. **Precio final por ítem
+  (21/12)**: cada ítem muestra su **precio del stock** (referencia) y un
+  **precio final** que **cualquier rol** edita, en **U$ o en $** (selector en
+  la casilla; `DraftItem.precioArs`). En pesos, el U$ sigue a la cotización de
+  la venta y `venta_items.precio_ars` guarda los pesos (snapshot,
+  `VentaItem.precioArs`; `20261221120000_ventas_sobrante_precio_ars.sql`).
+  `createVentaAction` solo valida que el monto sea válido (`errorPrecioFinal`),
+  que el ítem siga en el stock (`preciosDelStock`) y **reconvierte** el precio
+  en pesos con `dolarVenta` (nunca confía en el U$ del modal). Ya no existe el
+  gate de admin (`errorPrecioItem`/`preciosPermitidos` se borraron).
+  **Dos pasos y pago por ítem, sin «Saldar» (21/12)**: el modal tiene
+  **1 · Datos de la venta** (cliente, datos, ítems con su precio del stock,
+  regalos; validado con `motivoNoConfirmable` en modo regalo, `motivoDatos`) y
+  **2 · Cobro**: una tabla con **una fila por ítem** (Ítem · Precio del stock ·
+  Precio final U$/$ · Medio · Caja · Cobrado; regalos «no se cobra»), debajo
+  subtotal/descuento/total/rentabilidad y aparte Seña, Vuelto y Canje
+  («+ Canje»). **Un solo pago por ítem** (`DraftPago.itemK`; `irACobro` crea el
+  que falte y saca sobrantes): no hay «Agregar pago» ni «+ Agregar medio».
+  Se guardan en `Venta.pagos` con `Pago.item` = índice en `Venta.items` (el
+  detalle lo muestra al lado del pago). Los montos **no se precargan**; las
+  filas en 0 no se mandan («Cargá al menos un pago»). Las piezas de una fila
+  de pago (medio/caja/monto) salen de `partesPago`. El aviso de diferencia va
+  en la paleta (`bg-accent-soft text-accent`), no en ámbar.
+  (`saldarUltimoPago` sigue en `lib/ventas.ts` porque lo usa Reparaciones.)
+  **Diferencia de cobro firmada**: si falta **o sobra** plata, un cartel lo
+  avisa (`textoDiferencia`) y la venta se confirma igual
+  (`motivoNoConfirmable` con `permitirDiferencia`) tras el cartel «¿Seguro que
+  querés pasar la venta con U$ X menos/más…?». `ventas.diferencia_usd` es
+  **firmada** (>0 faltó, <0 sobró; se sacó el CHECK `>= 0`) y `createVenta` la
+  revalida (`errorDiferencia`: tiene que coincidir con total − cobrado).
+  `preciosConDiferencia` (`lib/ventas.ts`, con test) la reparte en los ítems
+  como el descuento (faltante) o como un recargo (sobrante): `ajuste_usd` =
+  descuento + diferencia, total = lo cobrado, así margen, Analíticas,
+  dashboard y resumen mensual **restan el faltante y suman el sobrante** sin
+  tratarlos aparte. `descuentoSinDiferencia` separa el descuento propio; el
+  detalle muestra «Diferencia sin cobrar» / «Cobrado de más» y la lista
+  «−U$ X sin cobrar» / «+U$ X cobrado de más». El recibo del cliente la
+  muestra dentro del ajuste (Descuento/Recargo).
   **Seña y vuelto (26/11, igual que sistema-update)**: cada pago de Nueva
-  venta lleva su etiqueta («Método 1», «Método 2»…) y las filas «Seña» y
-  «Vuelto» **solo aparecen si se agregan** (botones «+ Seña» / «+ Vuelto»
-  junto a «+ Agregar medio», reporte 01/12: las filas vacías fijas parecían
+  venta va en su fila (una por ítem; «Seña», «Vuelto», «Canje»
+  en el bloque general) y las filas «Seña» y
+  «Vuelto» **solo aparecen si se agregan** (botones «+ Seña» / «+ Vuelto» /
+  «+ Canje», reporte 01/12: las filas vacías fijas parecían
   algo cargado; `EtiquetaFilaPago`). La seña es un `Pago` más
   con `sena: true` (suma a lo cobrado; su ingreso de caja lleva «Seña ·
   Venta V-…»). Seña y vuelto van a **cualquier caja activa** (el medio es
@@ -1903,7 +1942,12 @@ sección existente. Para una sección nueva:
   «Otro (escribir a mano)» (`vendedorId` vacío + nombre; columna
   `ventas.vendedor_nombre`, solo cuando `vendedor_id` es null —
   `toVenta` muestra `profiles.nombre ?? vendedor_nombre`). Arranca en el
-  usuario actual. `createVentaAction` valida con `resolverVendedor`
+  usuario actual. Lápiz **«Editar nombre de usuario»** dentro de la casilla,
+  a la derecha, al lado de la flecha, con la aclaración «Con el lápiz cambiás
+  el nombre del usuario.» debajo («Datos de la venta» va de a 2 casillas por
+  fila, centradas; solo admin, no en la demo): `RenombrarUsuarioDialog` → `renombrarUsuarioAction` (=
+  `setMemberNombre`), el nombre nuevo se ve al instante y luego
+  `router.refresh()`. `createVentaAction` valida con `resolverVendedor`
   (`lib/ventas.ts`, con test): el nombre de un usuario sale de `profiles`,
   nunca del cliente; un id que no es de un usuario activo de la org se
   rechaza. Una venta a mano no entra en el filtro por vendedor (filtra por
@@ -2296,6 +2340,15 @@ sección existente. Para una sección nueva:
   `dolarapi.com`, cache en memoria, fallback `1465`). Se muestra en el
   `Topbar` vía `components/dolar-navbar.tsx`. **No está en Configuración.**
 - **Proveedores**: sección eliminada.
+
+- **Check «CONTAB»** (21/12, `20261221130000_contabilizado.sql`): primera
+  columna de las tablas de Ventas y de Reparaciones (tickets). Círculo vacío /
+  círculo con tilde en `accent` y la fila en `accent-soft` (siguen el color
+  del tema). `ventas.contabilizado_at` / `tickets.contabilizado_at` (`null` =
+  sin contabilizar) → `Venta.contabilizada` / `Ticket.contabilizado`. Solo un
+  admin lo cambia (`setVentaContabilizadaAction`/`setTicketContabilizadoAction`,
+  optimista); el resto lo ve. Componente `CheckContable`
+  (`components/ui/check-contable.tsx`). No va en la demo ni en las cards mobile.
 
 ### Recibos / PDFs
 

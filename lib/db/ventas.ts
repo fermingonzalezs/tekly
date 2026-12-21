@@ -67,6 +67,7 @@ type VentaItemRow = {
   cantidad: number;
   precio_usd: number;
   precio_lista_usd: number | null;
+  precio_ars?: number | string | null;
   regalo: boolean;
   costo_usd: number | null;
   celular_id: string | null;
@@ -134,10 +135,11 @@ type VentaRow = {
   margen_pct: number | null;
   cambios_venta?: CambioRow[] | null;
   tipo: "venta" | "reparacion";
+  contabilizado_at?: string | null;
 };
 
 const VENTA_COLS =
-  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, margen_pct, tipo, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
+  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, detalle, cantidad, precio_usd, precio_lista_usd, precio_ars, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, margen_pct, tipo, contabilizado_at, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
 
 function toVentaItem(row: VentaItemRow): VentaItem {
   return {
@@ -146,6 +148,7 @@ function toVentaItem(row: VentaItemRow): VentaItem {
     cantidad: row.cantidad,
     precioUsd: row.precio_usd,
     precioListaUsd: row.precio_lista_usd ?? undefined,
+    precioArs: row.precio_ars != null ? Number(row.precio_ars) : undefined,
     regalo: row.regalo || undefined,
     costoUsd: row.costo_usd ?? undefined,
     celularId: row.celular_id ?? undefined,
@@ -186,7 +189,8 @@ function toVenta(
     totalUsd: row.total_usd,
     ajusteUsd: row.ajuste_usd !== 0 ? row.ajuste_usd : undefined,
     regalo: row.regalo || undefined,
-    diferenciaUsd: Number(row.diferencia_usd ?? 0) > 0 ? Number(row.diferencia_usd) : undefined,
+    // Firmada (21/12): >0 faltó cobrar, <0 se cobró de más.
+    diferenciaUsd: Number(row.diferencia_usd ?? 0) !== 0 ? Number(row.diferencia_usd) : undefined,
     pagos: row.pagos ?? [],
     vuelto: row.vuelto ?? undefined,
     cotizacion: Number(row.cotizacion) > 0 ? Number(row.cotizacion) : undefined,
@@ -196,6 +200,7 @@ function toVenta(
       .sort((a, b) => a.fecha.localeCompare(b.fecha))
       .map(toCambio),
     tipo: row.tipo,
+    contabilizada: !!row.contabilizado_at,
     tieneMovimientoCaja,
     tieneMovimientoCC,
   };
@@ -574,6 +579,7 @@ type ItemRow = {
   cantidad: number;
   precio_usd: number;
   precio_lista_usd: number | null;
+  precio_ars?: number | string | null;
   regalo: boolean;
   costo_usd: number | null;
   celular_id: string | null;
@@ -683,9 +689,9 @@ export type CreateVentaInput = {
   items: VentaItem[];
   /** Diferencia total pedida, firmada (U$): >0 descuenta, <0 recarga. */
   ajusteUsd?: number;
-  /** Faltante de cobro que el usuario aceptó en el cartel de confirmación
-   * (U$). Se revalida contra el total recalculado: tiene que coincidir con
-   * total − cobrado (`errorDiferencia`). */
+  /** Diferencia de cobro que el usuario aceptó en el cartel de confirmación
+   * (U$, firmada: >0 faltó, <0 sobró). Se revalida contra el total
+   * recalculado: tiene que coincidir con total − cobrado (`errorDiferencia`). */
   diferenciaAceptadaUsd?: number;
   /** La venta entera es un regalo (total 0, sin pagos). */
   regalo?: boolean;
@@ -796,8 +802,8 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   let ajusteUsd = 0;
   let diferenciaUsd = 0;
   // Lo cobrado (sin recargo: el recargo infla lo que se mueve, no la
-  // conciliación) contra el total recalculado. Un faltante solo pasa si se
-  // aceptó en el cartel; lo que sobra nunca.
+  // conciliación) contra el total recalculado. Un faltante o un sobrante
+  // solo pasan si se aceptaron en el cartel (exactamente ese monto).
   // El vuelto se resta: Σ pagos − vuelto es lo que realmente quedó.
   const cobradoUsd = cobradoNeto(pagosConSenaTurno, vuelto?.montoUsd ?? 0);
   if (esRegalo) {
@@ -910,6 +916,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
           cantidad: item.cantidad,
           precio_usd: item.precioUsd,
           precio_lista_usd: item.precioListaUsd ?? null,
+          precio_ars: !item.regalo && item.precioArs ? item.precioArs : null,
           regalo: !!item.regalo,
           costo_usd: item.costoUsd ?? null,
           celular_id: item.celularId ?? null,
@@ -1413,4 +1420,17 @@ export async function preciosDelStock(
     });
   }
   return mapa;
+}
+
+/** Check «CONTAB» de la tabla de Ventas: marca / desmarca la venta como
+ * pasada a la contabilidad (`ventas.contabilizado_at`). */
+export async function setVentaContabilizada(id: string, contabilizada: boolean): Promise<void> {
+  const numero = Number(id.replace(/^V-/, ""));
+  if (!Number.isFinite(numero)) throw new Error("Venta inválida");
+  const supabase = createServerClient();
+  const { error } = await supabase
+    .from("ventas")
+    .update({ contabilizado_at: contabilizada ? new Date().toISOString() : null })
+    .eq("numero", numero);
+  if (error) throw error;
 }

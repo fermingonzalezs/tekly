@@ -3,7 +3,12 @@ import { createServerClient } from "@/lib/auth/supabase";
 import type { Cliente, ClienteOpcion, ClienteSeleccion } from "@/lib/types";
 import { fmtMonthYear } from "@/lib/format";
 import { normalizarInstagram } from "@/lib/instagram";
-import { demografiaClientes as demografiaClientesPura, type Periodo, type RangoEdad } from "@/lib/clientes";
+import {
+  demografiaClientes as demografiaClientesPura,
+  errorTelefonoCliente,
+  type Periodo,
+  type RangoEdad,
+} from "@/lib/clientes";
 
 type ClienteRow = {
   id: string;
@@ -102,6 +107,11 @@ export async function createCliente(data: {
   instagram?: string;
   fechaNacimiento?: string;
 }): Promise<Cliente> {
+  // Teléfono obligatorio en todo cliente nuevo (Clientes, «Crear cliente
+  // nuevo» del picker vía `resolveCliente`). La importación masiva va por
+  // `createClientesBulk`, que no lo exige.
+  const errorTel = errorTelefonoCliente(data.telefono);
+  if (errorTel) throw new Error(errorTel);
   const instagram = instagramDe(data.instagram);
   const supabase = createServerClient();
   const { data: row, error } = await supabase

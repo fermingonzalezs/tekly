@@ -17,6 +17,7 @@ import {
   Search,
   ChevronDown,
   ChevronLeft,
+  Pencil,
   ArrowUp,
   ArrowDown,
   Store,
@@ -75,7 +76,6 @@ import {
   calcularMargenPct,
   calcularRestante,
   errorAjuste,
-  saldarUltimoPago,
   cobradoNeto,
   montoConRecargo,
   montoPagoLabel,
@@ -115,6 +115,7 @@ import {
 import { useDolar } from "@/lib/dolar";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
+import { errorClienteNuevo } from "@/lib/clientes";
 import { MontoDoble } from "@/components/ui/monto-doble";
 import { BarraFiltros } from "@/components/ui/barra-filtros";
 import { cruzoMinimo, nombreVariante, stockDeVariante } from "@/lib/variantes";
@@ -147,8 +148,24 @@ import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
 import { ClientePicker } from "@/components/ui/cliente-picker";
 import { useOutsideClick } from "@/components/ui/use-outside-click";
-import { createVentaAction, deleteVentaAction } from "./actions";
-import { diferenciaDeVenta, precioMayoristaDe, precioOtroUsd, precioSegunModalidad } from "@/lib/precios";
+import {
+  createVentaAction,
+  deleteVentaAction,
+  renombrarUsuarioAction,
+  setVentaContabilizadaAction,
+} from "./actions";
+import {
+  CheckContable,
+  FILA_CONTABILIZADA,
+  contabilizadoEfectivo,
+} from "@/components/ui/check-contable";
+import {
+  diferenciaDeVenta,
+  precioMayoristaDe,
+  precioOtroUsd,
+  precioSegunModalidad,
+  textoDiferencia,
+} from "@/lib/precios";
 import { filtrarDisponibles, vendible } from "@/lib/carrito-venta";
 import { useCategorias } from "@/components/categorias-provider";
 import { garantiaDeProducto, nombreCategoria, nombreTipo } from "@/lib/categorias";
@@ -243,6 +260,11 @@ function PrecioConLista({
   return (
     <span className={cn("inline-flex flex-col items-center", className)}>
       <span>{fmt(item.precioUsd)}</span>
+      {item.precioArs !== undefined && (
+        <span className="text-[11px] font-normal text-neutral-500 tabular-nums">
+          en pesos {fmtArs(item.precioArs)}
+        </span>
+      )}
       {item.precioListaUsd !== undefined && (
         <span className="text-[11px] font-normal text-neutral-500 tabular-nums">
           lista {fmt(item.precioListaUsd)}
@@ -277,6 +299,14 @@ function DiferenciaLinea({ venta }: { venta: Venta }) {
           title="Faltó cobrar este monto y se aceptó al confirmar la venta"
         >
           −{fmtUsd(diferencia)} sin cobrar
+        </span>
+      )}
+      {diferencia < 0 && (
+        <span
+          className="block text-[11px] font-medium text-emerald-600"
+          title="Se cobró este monto de más y se aceptó al confirmar la venta: suma a la ganancia"
+        >
+          +{fmtUsd(-diferencia)} cobrado de más
         </span>
       )}
     </>
@@ -443,6 +473,15 @@ export function VentasClient({
     refrescar: () => router.refresh(),
   };
   const [isPending, startTransition] = useTransition();
+  /** Check «CONTAB» (optimista, ver `contabilizadoEfectivo`). */
+  const [contab, setContab] = useState<Record<string, boolean>>({});
+  const toggleContab = (v: Venta, valor: boolean) => {
+    setContab((c) => ({ ...c, [v.id]: valor }));
+    setVentaContabilizadaAction(v.id, valor).catch(() => {
+      setContab((c) => ({ ...c, [v.id]: !valor }));
+      window.alert(`No se pudo guardar el check de ${v.id}. Probá de nuevo.`);
+    });
+  };
   const [creating, setCreating] = useState(false);
   /** Lo que entra ya cargado en Nueva venta: el carrito de Inventario o un
    * turno de la Agenda («Pasar a venta»). */
@@ -1072,6 +1111,15 @@ export function VentasClient({
               onSort={toggleSort}
               onOpen={abrirDetalle}
               onImprimir={(v, tipo) => setRecibo({ venta: v, tipo })}
+              contab={
+                modoDemo
+                  ? null
+                  : {
+                      marcada: (v) => contabilizadoEfectivo(contab, v.id, v.contabilizada),
+                      onChange: toggleContab,
+                      puedeEditar: esAdmin,
+                    }
+              }
               vacio={totalVentas === 0}
               hayFiltros={hayFiltrosActivos(filtros)}
               onLimpiar={limpiarTodo}
@@ -1411,6 +1459,7 @@ function VentasTabla({
   onSort,
   onOpen,
   onImprimir,
+  contab,
   vacio,
   hayFiltros,
   onLimpiar,
@@ -1423,12 +1472,18 @@ function VentasTabla({
   onSort: (col: SortVentas) => void;
   onOpen: (id: string) => void;
   onImprimir: (v: Venta, tipo: TipoImpresion) => void;
+  /** Columna «CONTAB» (`null` = sin columna, ej. la demo). */
+  contab: {
+    marcada: (v: Venta) => boolean;
+    onChange: (v: Venta, valor: boolean) => void;
+    puedeEditar: boolean;
+  } | null;
   vacio: boolean;
   hayFiltros: boolean;
   onLimpiar: () => void;
   onNueva: () => void;
 }) {
-  const colSpan = puedeVerCosto ? 8 : 6;
+  const colSpan = (puedeVerCosto ? 8 : 6) + (contab ? 1 : 0);
   return (
     <>
       <div className="space-y-2 md:hidden">
@@ -1454,6 +1509,9 @@ function VentasTabla({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+              {contab && (
+                <th className={cn("w-px whitespace-nowrap px-3 py-3", thDivider)}>Contab</th>
+              )}
               <ThSort label="Venta" col="numero" filtros={filtros} onSort={onSort} />
               <th className={cn("px-5 py-3", thDivider)}>Cliente</th>
               <th className={cn("px-5 py-3", thDivider)}>Detalle</th>
@@ -1489,8 +1547,21 @@ function VentasTabla({
                   if (e.key === "Enter") onOpen(v.id);
                 }}
                 onClick={() => onOpen(v.id)}
-                className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
+                className={cn(
+                  "cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40",
+                  contab?.marcada(v) && FILA_CONTABILIZADA,
+                )}
               >
+                {contab && (
+                  <td className="w-px whitespace-nowrap px-3 py-2 text-center">
+                    <CheckContable
+                      marcado={contab.marcada(v)}
+                      onChange={(valor) => contab.onChange(v, valor)}
+                      puedeEditar={contab.puedeEditar}
+                      label={`Venta ${v.id}`}
+                    />
+                  </td>
+                )}
                 <td className="w-px whitespace-nowrap px-4 py-2 font-medium text-neutral-700">
                   {v.id}
                   <span className="block text-xs font-normal text-neutral-500">
@@ -2122,6 +2193,11 @@ function VentaDetalle({
               </span>
               <span className="flex shrink-0 flex-col items-end text-sm font-semibold tabular-nums">
                 {fmtUsd(i.cantidad * i.precioUsd)}
+                {i.precioArs !== undefined && (
+                  <span className="text-[11px] font-normal text-neutral-500">
+                    en pesos {fmtArs(i.cantidad * i.precioArs)}
+                  </span>
+                )}
                 {i.precioListaUsd !== undefined && (
                   <span className="text-[11px] font-normal text-neutral-500">
                     lista {fmtUsd(i.cantidad * i.precioListaUsd)}
@@ -2130,12 +2206,12 @@ function VentaDetalle({
               </span>
             </div>
           ))}
-          {!!venta.ajusteUsd && (
+          {(!!venta.ajusteUsd || !!venta.diferenciaUsd) && (
             <>
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px] text-neutral-600">
                 <span>Subtotal</span>
                 <span className="tabular-nums">
-                  {fmtUsd(venta.totalUsd + venta.ajusteUsd)}
+                  {fmtUsd(venta.totalUsd + (venta.ajusteUsd ?? 0))}
                 </span>
               </div>
               {descuentoSinDiferencia(venta) !== 0 && (
@@ -2148,9 +2224,17 @@ function VentaDetalle({
                 </div>
               )}
               {!!venta.diferenciaUsd && (
-                <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px] text-red-600">
-                  <span>Diferencia sin cobrar</span>
-                  <span className="tabular-nums">−{fmtUsd(venta.diferenciaUsd)}</span>
+                <div
+                  className={cn(
+                    "flex items-center justify-between gap-2 px-3 py-1.5 text-[13px]",
+                    venta.diferenciaUsd > 0 ? "text-red-600" : "text-emerald-600",
+                  )}
+                >
+                  <span>{venta.diferenciaUsd > 0 ? "Diferencia sin cobrar" : "Cobrado de más"}</span>
+                  <span className="tabular-nums">
+                    {venta.diferenciaUsd > 0 ? "−" : "+"}
+                    {fmtUsd(Math.abs(venta.diferenciaUsd))}
+                  </span>
                 </div>
               )}
             </>
@@ -2224,7 +2308,7 @@ function VentaDetalle({
                   </td>
                 </tr>
               ))}
-              {!!venta.ajusteUsd && (
+              {(!!venta.ajusteUsd || !!venta.diferenciaUsd) && (
                 <>
                   <tr className="border-t border-neutral-100 text-neutral-600">
                     <td
@@ -2234,7 +2318,7 @@ function VentaDetalle({
                       Subtotal
                     </td>
                     <td className="px-4 py-2 text-center text-[13px] tabular-nums">
-                      {fmtUsd1(venta.totalUsd + venta.ajusteUsd)}
+                      {fmtUsd1(venta.totalUsd + (venta.ajusteUsd ?? 0))}
                     </td>
                   </tr>
                   {descuentoSinDiferencia(venta) !== 0 && (
@@ -2252,15 +2336,21 @@ function VentaDetalle({
                     </tr>
                   )}
                   {!!venta.diferenciaUsd && (
-                    <tr className="border-t border-neutral-100 text-red-600">
+                    <tr
+                      className={cn(
+                        "border-t border-neutral-100",
+                        venta.diferenciaUsd > 0 ? "text-red-600" : "text-emerald-600",
+                      )}
+                    >
                       <td
                         className="px-4 py-2 text-[13px]"
                         colSpan={puedeVerCosto ? 4 : 3}
                       >
-                        Diferencia sin cobrar
+                        {venta.diferenciaUsd > 0 ? "Diferencia sin cobrar" : "Cobrado de más"}
                       </td>
                       <td className="px-4 py-2 text-center text-[13px] tabular-nums">
-                        −{fmtUsd1(venta.diferenciaUsd)}
+                        {venta.diferenciaUsd > 0 ? "−" : "+"}
+                        {fmtUsd1(Math.abs(venta.diferenciaUsd))}
                       </td>
                     </tr>
                   )}
@@ -2355,6 +2445,14 @@ function VentaDetalle({
                   {p.medio !== "canje" && (
                     <span className="text-xs text-neutral-500">
                       {cajaLabel(p, cajas)}
+                    </span>
+                  )}
+                  {p.item !== undefined && venta.items[p.item] && (
+                    <span
+                      className="max-w-[14rem] truncate text-[11px] text-neutral-500"
+                      title={`Pago cargado en el ítem ${detalleItemVenta(venta.items[p.item])}`}
+                    >
+                      · {detalleItemVenta(venta.items[p.item])}
                     </span>
                   )}
                 </div>
@@ -2511,9 +2609,13 @@ type DraftItem = VentaItem & {
   reservado?: boolean;
   /** Celular usado: condición y batería («A · 🔋87%»), solo para mostrar. */
   estadoEquipo?: string;
-  /** Precio fijo en pesos (categoría en ARS): el U$ se recalcula si cambia
-   * la cotización de la venta. */
+  /** Precio final **en pesos** (21/12: cualquier ítem puede tener su precio
+   * final en U$ o en $): el U$ (`precioUsd`) sigue a la cotización de la
+   * venta. Ausente = precio final en U$. */
   precioArs?: number;
+  /** Precio del stock en pesos (categoría de «Otros» en ARS), solo para
+   * mostrarlo como referencia. */
+  precioStockArs?: number;
 };
 
 /** Costo / ganancia / margen de la venta que se está cargando (solo
@@ -2565,7 +2667,9 @@ function RentabilidadEnVivo({
     </div>
   );
 }
-type DraftPago = Pago & { _k: string; canje?: CanjeEquipo };
+/** `itemK`: el pago se cargó en ese ítem (`DraftItem._k`); sin `itemK` es
+ * un pago general (seña o canje). */
+type DraftPago = Pago & { _k: string; canje?: CanjeEquipo; itemK?: string };
 type DraftVuelto = { medio: MedioPago; cajaId: string; caja: "usd" | "ars"; montoUsd: number };
 
 type TonoFilaPago = "metodo" | "sena" | "vuelto";
@@ -2687,6 +2791,7 @@ function draftDeCatalogo(c: CatItem, mayorista: number | null, modalidad: Modali
     reservado: c.reservado || undefined,
     estadoEquipo: c.estadoEquipo,
     precioArs: c.precioArs,
+    precioStockArs: c.precioArs,
   };
 }
 
@@ -3007,7 +3112,7 @@ function NuevaVentaDialog({
   otros,
   servicios,
   repuestos,
-  vendedores,
+  vendedores: vendedoresProp,
   tiendas = [],
   cajas,
   negocio,
@@ -3041,6 +3146,15 @@ function NuevaVentaDialog({
   precarga?: PrecargaVenta;
 }) {
   const [cliente, setCliente] = useState<ClienteSeleccion | null>(precarga.cliente ?? null);
+
+  // Nombres de usuario corregidos desde el lápiz de Vendedor: se ven al
+  // instante, sin esperar el refresh de la página.
+  const routerVenta = useRouter();
+  const [nombresEditados, setNombresEditados] = useState<Record<string, string>>({});
+  const vendedores = vendedoresProp.map((v) =>
+    nombresEditados[v.id] ? { ...v, nombre: nombresEditados[v.id] } : v,
+  );
+  const [renombrando, setRenombrando] = useState<PersonaOpcion | null>(null);
 
   // Vendedor: se elige un usuario del sistema o «Otro», y en ese caso el
   // nombre se escribe en la misma casilla. Arranca en el usuario actual.
@@ -3086,7 +3200,6 @@ function NuevaVentaDialog({
       recargoPct: caja?.recargoPct || undefined,
     };
   };
-  const destinoDe = (p: DraftPago) => p.cajaId ?? p.medio;
 
   const cajasDeMedio = (medio: MedioPago) =>
     cajasActivas.filter((c) => c.medioPago === medio);
@@ -3144,13 +3257,19 @@ function NuevaVentaDialog({
       return [p.tipo === "otro" ? { ...draft, cantidad: p.cantidad } : draft];
     }),
   );
-  const [pagos, setPagos] = useState<DraftPago[]>([
-    {
+  // Pago por ítem (21/12): cada ítem arranca con una fila de pago vacía (la
+  // primera caja); se completa a mano, no hay «Saldar». Las vacías no se
+  // mandan.
+  const pagoVacio = (itemK: string): DraftPago =>
+    ({
       _k: rid(),
-      ...destinoPago(cajasActivas[0]?.id ?? "cuenta_corriente"),
+      ...destinoPago(cajasActivas.find((c) => c.medioPago !== "canje")?.id ?? "cuenta_corriente"),
       montoUsd: 0,
-    } as DraftPago,
-  ]);
+      itemK,
+    }) as DraftPago;
+  const [pagos, setPagos] = useState<DraftPago[]>(() =>
+    items.filter((i) => !i.regalo).map((i) => pagoVacio(i._k)),
+  );
   // Vuelto que se le dio al cliente (fila «Vuelto», siempre visible): sale de una caja.
   const [vuelto, setVuelto] = useState<DraftVuelto | null>(null);
   // Cotización del dólar para los pagos en pesos: arranca en la de la API
@@ -3174,13 +3293,17 @@ function NuevaVentaDialog({
     const factor = dolarVenta / nueva;
     setPagos((ps) => ps.map((p) => (p.caja === "ars" ? { ...p, montoUsd: p.montoUsd * factor } : p)));
     setVuelto((v) => (v && v.caja === "ars" ? { ...v, montoUsd: v.montoUsd * factor } : v));
-    // Productos con precio fijo en pesos: su U$ sigue a la cotización (salvo
-    // que un admin lo haya escrito a mano).
+    // Precios en pesos (el final elegido en $ o el del stock de una categoría
+    // en ARS): los pesos quedan fijos y su U$ sigue a la cotización.
     setItems((its) =>
       its.map((i) => {
-        if (i.precioArs === undefined || i.regalo) return i;
-        const usd = Math.round((i.precioArs / nueva) * 100) / 100;
-        return i.precioManual ? { ...i, precioListaCat: usd } : { ...i, precioUsd: usd, precioListaCat: usd };
+        if (i.regalo) return i;
+        const aUsd = (ars: number) => Math.round((ars / nueva) * 100) / 100;
+        return {
+          ...i,
+          precioListaCat: i.precioStockArs !== undefined ? aUsd(i.precioStockArs) : i.precioListaCat,
+          precioUsd: i.precioArs !== undefined ? aUsd(i.precioArs) : i.precioUsd,
+        };
       }),
     );
     setCotizacion(nueva);
@@ -3197,8 +3320,11 @@ function NuevaVentaDialog({
 
   // ── Diferencia (descuento/recargo) y regalo de la venta (plan 026) ──
   const puedeVerCosto = tieneRol(user, "admin", "tecnico");
-  // Solo un admin cambia el precio de venta de un ítem (el server lo revalida).
   const esAdmin = tieneRol(user, "admin");
+  // Lápiz de Vendedor: solo admin (el server lo revalida), no en la demo y
+  // con un usuario del sistema elegido (no «Otro (escribir a mano)»).
+  const puedeRenombrarVendedor =
+    esAdmin && !modoDemo && vendedores.some((v) => v.id === vendedorSel);
   const costoRepuesto = (id: string) => repuestos.find((r) => r.id === id)?.costoUsd;
   const subtotalPrecio = items.reduce((a, i) => a + i.cantidad * i.precioUsd, 0);
   // Los regalos (ítems de regalo, del stock) no suman al subtotal ni
@@ -3223,14 +3349,12 @@ function NuevaVentaDialog({
   // Venta de regalo: todos los ítems son regalo → total 0, no se cobra.
   const ventaRegalo = esVentaRegalo(items);
   // Seña del turno de origen («Pasar a venta»): ya está en caja, cuenta como
-  // cobrada y no se vuelve a cargar. Si cubre todo, el «Método 1» vacío no
-  // hace falta.
+  // cobrada y no se vuelve a cargar.
   const senaTurnoUsd = ventaRegalo ? 0 : (precarga.turno?.senaUsd ?? 0);
+  // Las filas de pago vacías de los ítems no cuentan (ni se mandan).
   const pagosEfectivos = ventaRegalo
     ? []
-    : senaTurnoUsd > 0
-      ? pagos.filter((p) => p.montoUsd > 0 || p.medio === "canje" || p.sena)
-      : pagos;
+    : pagos.filter((p) => p.montoUsd > 0 || p.medio === "canje" || p.sena);
   const pagosConSenaTurno =
     senaTurnoUsd > 0
       ? [...pagosEfectivos, { montoUsd: senaTurnoUsd, medio: "pesos" as const }]
@@ -3250,7 +3374,7 @@ function NuevaVentaDialog({
   const restante = calcularRestante(totalPrecio, pagosConSenaTurno, vueltoEfectivo?.montoUsd ?? 0);
   const clienteNombre = cliente?.nombre ?? "";
 
-  const motivo = motivoNoConfirmable({
+  const motivo = errorClienteNuevo(cliente) ?? motivoNoConfirmable({
     clienteNombre,
     vendedorNombre: vendedorEsLibre
       ? vendedorLibre
@@ -3270,16 +3394,50 @@ function NuevaVentaDialog({
     subtotalUsd: subtotalPrecio,
     ajusteUsd: ajustePedido,
     totalPrecio,
-    // Lo que falta cobrar no bloquea: se confirma con el cartel y queda como
-    // diferencia de la venta (`Venta.diferenciaUsd`).
-    permitirFaltante: !ventaRegalo,
+    // Lo que falta o sobra no bloquea (21/12, sin «Saldar»): se avisa, se
+    // confirma con el cartel y queda como diferencia (`Venta.diferenciaUsd`).
+    permitirDiferencia: !ventaRegalo,
   });
   const valid = motivo === null;
+  // Dos pasos (21/12): «Datos de la venta» (cliente, datos, ítems) y «Cobro»
+  // (una fila por ítem: precio final, medio, caja y cobrado). Lo que falta en
+  // el paso 1 se valida con la misma regla, como si fuera un regalo (corta
+  // antes de precios y pagos).
+  const [paso, setPaso] = useState<"datos" | "cobro">("datos");
+  const motivoDatos =
+    errorClienteNuevo(cliente) ??
+    motivoNoConfirmable({
+      clienteNombre,
+      vendedorNombre: vendedorEsLibre
+        ? vendedorLibre
+        : (vendedores.find((v) => v.id === vendedorSel)?.nombre ?? ""),
+      ...(tiendaSel === TIENDA_NUEVA ? { tiendaNueva } : {}),
+      items: items.map((i) => ({ detalle: i.detalle, precioUsd: 1, regalo: i.regalo })),
+      pagos: [],
+      totalPrecio: 0,
+      regalo: true,
+    });
+  /** Pasa al cobro dejando **un** pago por ítem cobrable (crea el que falte y
+   * saca los de ítems que ya no están o pasaron a regalo). */
+  function irACobro() {
+    setPagos((ps) => {
+      const cobrables = items.filter((i) => !i.regalo);
+      const vistos = new Set<string>();
+      const quedan = ps.filter((x) => {
+        if (!x.itemK) return true;
+        if (!cobrables.some((i) => i._k === x.itemK) || vistos.has(x.itemK)) return false;
+        vistos.add(x.itemK);
+        return true;
+      });
+      return [...quedan, ...cobrables.filter((i) => !vistos.has(i._k)).map((i) => pagoVacio(i._k))];
+    });
+    setPaso("cobro");
+  }
   const diferenciaPendiente = ventaRegalo ? 0 : diferenciaDeVenta(totalPrecio, totalPrecio - restante);
   // Rentabilidad en vivo con la diferencia ya restada (mismo reparto que hará
   // `createVenta`): si falta cobrar, la ganancia baja en ese monto.
   const rentabilidadFinal =
-    diferenciaPendiente > 0 && !errorAjusteMsg
+    diferenciaPendiente !== 0 && !errorAjusteMsg
       ? margenVenta(
           preciosConDiferencia(
             items.map((i) => ({ ...i, costoUsd: costoUnitarioItem(i, costoRepuesto) })),
@@ -3303,7 +3461,9 @@ function NuevaVentaDialog({
   }
 
   function addCatalogo(c: CatItem) {
-    setItems((p) => [...p, draftDeCatalogo(c, mayoristaDe(c), modalidad)]);
+    const draft = draftDeCatalogo(c, mayoristaDe(c), modalidad);
+    setItems((p) => [...p, draft]);
+    setPagos((p) => [...p, pagoVacio(draft._k)]);
   }
 
   /** Cambiar la modalidad re-precia los equipos que nadie tocó a mano
@@ -3362,29 +3522,27 @@ function NuevaVentaDialog({
   }
   const updItem = (k: string, patch: Partial<DraftItem>) =>
     setItems((p) => p.map((i) => (i._k === k ? { ...i, ...patch } : i)));
-  const rmItem = (k: string) => setItems((p) => p.filter((i) => i._k !== k));
+  const rmItem = (k: string) => {
+    setItems((p) => p.filter((i) => i._k !== k));
+    setPagos((p) => p.filter((x) => x.itemK !== k));
+  };
+  /** Moneda del precio final de un ítem: a pesos convierte el U$ actual con
+   * la cotización de la venta; a dólares deja el U$ que tenía. */
+  const cambiarMonedaPrecio = (it: DraftItem, moneda: "usd" | "ars") =>
+    updItem(it._k, {
+      precioArs: moneda === "ars" ? Math.round(it.precioUsd * dolarVenta) || undefined : undefined,
+      precioManual: true,
+    });
 
-  const destinos = modoDemo
-    ? cajasActivas.map((c) => c.id)
-    : ["cuenta_corriente", ...cajasActivas.map((c) => c.id), "canje"];
   const updPago = (k: string, patch: Partial<DraftPago>) =>
     setPagos((p) => p.map((x) => (x._k === k ? { ...x, ...patch } : x)));
-  const rmPago = (k: string) =>
-    setPagos((p) => (p.length > 1 ? p.filter((x) => x._k !== k) : p));
-  const addPago = () =>
-    setPagos((p) => {
-      const usados = p.map(destinoDe);
-      const destino = destinos.find((d) => !usados.includes(d)) ?? destinos[0];
-      return [
-        ...p,
-        {
-          _k: rid(),
-          ...destinoPago(destino),
-          montoUsd: restante > 0 ? restante : 0,
-        } as DraftPago,
-      ];
-    });
-  const saldar = () => setPagos((p) => saldarUltimoPago(p, restante));
+  const rmPago = (k: string) => setPagos((p) => p.filter((x) => x._k !== k));
+  /** Canje (equipo recibido como parte de pago): fila general de la venta. */
+  const addCanje = () => {
+    const k = rid();
+    setPagos((p) => [...p, { _k: k, ...medioAPago("canje"), montoUsd: 0 } as DraftPago]);
+    setCanjeModalKey(k);
+  };
 
   // ── Seña y vuelto (reportes de Mundo Phone, igual que sistema-update) ──
   // El medio dice cómo pagó / cómo se le devolvió; la caja puede ser
@@ -3398,7 +3556,7 @@ function NuevaVentaDialog({
     cajasSenaVuelto.find((c) => c.medioPago === medio) ??
     cajasSenaVuelto[0];
   const pagoSena = pagos.find((p) => p.sena);
-  const pagosNormales = pagos.filter((p) => !p.sena);
+  const pagosCanje = pagos.filter((p) => !p.itemK && !p.sena);
   // Fila «Seña» (siempre visible): «Sin seña» la saca; elegir un medio la
   // agrega o le cambia el medio.
   const elegirMedioSena = (medio: MedioPago | "") =>
@@ -3448,15 +3606,22 @@ function NuevaVentaDialog({
           tienda,
           procedencia,
           modalidad,
-          items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, reservado, estadoEquipo, precioArs, ...i }) => ({
+          items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, reservado, estadoEquipo, precioStockArs, precioArs, ...i }) => ({
             ...i,
-            // El server prorratea la diferencia: se manda el precio de lista.
+            // Precio final en pesos: el server lo vuelve a convertir con la
+            // cotización de la venta.
+            precioArs: i.regalo ? undefined : precioArs,
+            // El server prorratea la diferencia: se manda el precio final.
             costoUsd: costoUnitarioItem(i, costoRepuesto),
             categoria: origen,
           })),
           ajusteUsd: ajusteAplicado,
           totalUsd: totalPrecio,
-          pagos: pagosEfectivos.map(({ _k, ...p }) => p),
+          // Cada pago de un ítem lleva su índice (`Pago.item`).
+          pagos: pagosEfectivos.map(({ _k, itemK, ...p }) => {
+            const idx = itemK ? items.findIndex((i) => i._k === itemK) : -1;
+            return idx >= 0 ? { ...p, item: idx } : p;
+          }),
           vuelto: vueltoEfectivo
             ? {
                 cajaId: vueltoEfectivo.cajaId,
@@ -3479,10 +3644,190 @@ function NuevaVentaDialog({
     });
   }
 
+  /** Una fila de pago (Pago N de un ítem, Seña o Canje): medio · caja ·
+   * monto en la moneda de la caja · quitar. */
+  /** Piezas de un pago (medio · caja · quitar · monto): las usan la fila de
+   * seña/canje y la tabla de cobro (una fila por ítem). */
+  /** `enTabla`: en la tabla de cobro los textos de ayuda (≈ U$, recargo) van
+   * flotando debajo de la casilla, así no la corren del centro de la fila. */
+  function partesPago(p: DraftPago, etiqueta: string, enTabla = false) {
+    const recargoPct = p.recargoPct ?? 0;
+    const esCanje = p.medio === "canje";
+    // La seña puede ir a cualquier caja; un pago, a las de su medio.
+    const cajasMedio = p.sena
+      ? cajasSenaVuelto
+      : p.medio !== "cuenta_corriente" && !esCanje
+        ? cajasDeMedio(p.medio)
+        : [];
+    return {
+      medio: esCanje ? (
+          <span className={cn(MEDIO_FILA_PAGO, "text-center text-[13px] text-neutral-700")}>
+            {medioPagoCfg.canje.emoji} {medioPagoCfg.canje.label}
+          </span>
+        ) : (
+          <Select
+            value={p.medio}
+            onChange={(e) => {
+              const medio = e.target.value as MedioPagoVenta | "";
+              if (p.sena) return elegirMedioSena(medio as MedioPago | "");
+              if (!medio) return;
+              updPago(p._k, { ...medioAPago(medio), canje: undefined });
+            }}
+            className={MEDIO_FILA_PAGO}
+            aria-label={`Medio · ${etiqueta}`}
+          >
+            {p.sena && <option value="">Sin seña</option>}
+            {!modoDemo && !p.sena && (
+              <option value="cuenta_corriente">
+                {medioPagoCfg.cuenta_corriente.emoji} Cuenta corriente
+              </option>
+            )}
+            {(p.sena ? mediosCaja : mediosDisponibles.filter((m) => m !== "canje")).map((m) => (
+              <option key={m} value={m}>
+                {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
+              </option>
+            ))}
+            {!modoDemo &&
+              mediosSinCaja.map((m) => (
+                <option key={m} value={m} disabled>
+                  {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
+                </option>
+              ))}
+          </Select>
+        ),
+      caja: cajasMedio.length > 0 ? (
+          <Select
+            value={p.cajaId}
+            onChange={(e) => {
+              const caja = cajasMedio.find((c) => c.id === e.target.value);
+              if (caja)
+                updPago(p._k, {
+                  cajaId: caja.id,
+                  caja: caja.moneda,
+                  recargoPct: caja.recargoPct || undefined,
+                });
+            }}
+            className={cn(CAJA_FILA_PAGO, SELECT_CENTRADO)}
+            aria-label={`Caja · ${etiqueta}`}
+          >
+            {cajasMedio.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+              </option>
+            ))}
+          </Select>
+        ) : esCanje ? (
+          <span className={cn(CAJA_FILA_PAGO, "flex items-center justify-center gap-1 text-[11px] text-neutral-500")}>
+            <span className="truncate">📦 {p.canje ? resumenCanje(p.canje) : "Falta el equipo"}</span>
+            <button
+              type="button"
+              onClick={() => setCanjeModalKey(p._k)}
+              className="shrink-0 font-semibold text-accent hover:underline"
+            >
+              {p.canje ? "Editar" : "Completar"}
+            </button>
+          </span>
+        ) : (
+          <span className={cn(CAJA_FILA_PAGO, "text-center text-[11px] text-neutral-500")}>Sin caja</span>
+        ),
+      quitar: (
+        <IconButton
+          aria-label={`Quitar · ${etiqueta}`}
+          icon={Trash2}
+          variant="danger-ghost"
+          size="md"
+          className={QUITAR_FILA_PAGO}
+          onClick={() => (p.sena ? elegirMedioSena("") : rmPago(p._k))}
+        />
+      ),
+      monto: (
+        <div className={cn(MONTO_FILA_PAGO, enTabla && "relative")}>
+          {p.caja === "ars" ? (
+            <>
+            <Input
+              type="text"
+              inputMode="numeric"
+              placeholder={p.sena ? "Seña $" : "Cobrado $"}
+              aria-label={`Monto en pesos · ${etiqueta}`}
+              className="min-w-0 flex-1 !text-center tabular-nums"
+              value={p.montoUsd ? `$${fmtNum(Math.round(p.montoUsd * dolarVenta))}` : ""}
+              onChange={(e) => {
+                const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
+                updPago(p._k, { montoUsd: raw / dolarVenta });
+              }}
+            />
+            {p.montoUsd > 0 && (
+              <span className={enTabla ? "pointer-events-none absolute inset-x-0 top-full mt-0.5 whitespace-nowrap text-center text-[11px] text-neutral-500" : "shrink-0 whitespace-nowrap text-[11px] text-neutral-500"}>
+                ≈ {fmtUsd(p.montoUsd)}
+              </span>
+            )}
+            </>
+          ) : (
+            <Input
+              className="min-w-0 flex-1 !text-center tabular-nums"
+              type="text"
+              inputMode="numeric"
+              placeholder={esCanje ? "Precio del equipo" : p.sena ? "Seña U$" : "Cobrado U$"}
+              aria-label={esCanje ? "Precio del equipo en canje" : `Monto en dólares · ${etiqueta}`}
+              value={p.montoUsd ? `U$${fmtNum(Math.round(p.montoUsd))}` : ""}
+              // Canje: el monto es el precio de compra del equipo, se carga en su modal.
+              readOnly={esCanje}
+              onClick={esCanje ? () => setCanjeModalKey(p._k) : undefined}
+              title={esCanje ? "Se edita en el equipo del canje" : undefined}
+              onChange={(e) => {
+                if (esCanje) return;
+                const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
+                updPago(p._k, { montoUsd: raw });
+              }}
+            />
+          )}
+          {recargoPct > 0 && p.montoUsd > 0 && (
+            <span
+              className={
+                enTabla
+                  ? "pointer-events-none absolute inset-x-0 top-full mt-0.5 whitespace-nowrap text-center text-[11px] text-neutral-500 " + (p.caja === "ars" ? "translate-y-3.5" : "")
+                  : "shrink-0 whitespace-nowrap text-[11px] text-neutral-500"
+              }
+            >
+              +{recargoPct}% → {fmtUsd(montoConRecargo(p.montoUsd, recargoPct))}
+            </span>
+          )}
+        </div>
+      ),
+    };
+  }
+
+  function renderFilaPago(p: DraftPago, etiqueta: string, tono: TonoFilaPago) {
+    const x = partesPago(p, etiqueta);
+    return (
+      <div key={p._k} className={FILA_PAGO}>
+        <EtiquetaFilaPago tono={tono} className={ETIQUETA_FILA_PAGO}>
+          {etiqueta}
+        </EtiquetaFilaPago>
+        {x.medio}
+        {x.caja}
+        {x.quitar}
+        {x.monto}
+      </div>
+    );
+  }
+
+  /** Precio del stock de un ítem (referencia, no se edita). */
+  function precioStockTexto(it: DraftItem): string {
+    if (it.precioStockArs !== undefined) {
+      return `${fmtArs(it.precioStockArs)}${it.precioListaCat !== undefined ? ` (≈ ${usdPegado(it.precioListaCat)})` : ""}`;
+    }
+    if (it.precioListaCat === undefined) return "—";
+    return (
+      usdPegado(it.precioListaCat) +
+      (it.precioMayoristaCat != null ? ` · mayorista ${usdPegado(it.precioMayoristaCat)}` : "")
+    );
+  }
+
   function confirmarClick() {
-    // Falta cobrar: primero el cartel «¿Seguro…?»; si se acepta, la venta se
-    // guarda con esa diferencia.
-    if (diferenciaPendiente > 0) setConfirmMonto(true);
+    // Falta o sobra plata: primero el cartel «¿Seguro…?»; si se acepta, la
+    // venta se guarda con esa diferencia.
+    if (diferenciaPendiente !== 0) setConfirmMonto(true);
     else submit();
   }
 
@@ -3495,6 +3840,21 @@ function NuevaVentaDialog({
       formulario
       description="El número de venta se asigna al confirmar"
       footer={
+        paso === "datos" ? (
+          <>
+            {motivoDatos && (
+              <p aria-live="polite" className="mr-auto text-sm text-neutral-500">
+                {motivoDatos}
+              </p>
+            )}
+            <Button onClick={onClose} variant="outline" fullOnMobile>
+              Cancelar
+            </Button>
+            <Button disabled={!!motivoDatos} onClick={irACobro} variant="primary" fullOnMobile>
+              Siguiente: cobro
+            </Button>
+          </>
+        ) : (
         <>
           {errorCrear ? (
             <p aria-live="polite" className="mr-auto text-sm text-red-600">
@@ -3504,16 +3864,13 @@ function NuevaVentaDialog({
             <p aria-live="polite" className="mr-auto text-sm text-neutral-500">
               {motivo}
             </p>
-          ) : diferenciaPendiente > 0 ? (
-            <p aria-live="polite" className="mr-auto text-sm text-amber-700">
-              Faltan {fmtUsd(diferenciaPendiente)}: se va a guardar como diferencia
+          ) : diferenciaPendiente !== 0 ? (
+            <p aria-live="polite" className="mr-auto text-sm text-accent">
+              {textoDiferencia(diferenciaPendiente)}: se va a guardar como diferencia
             </p>
           ) : null}
-          <Button
-            onClick={onClose}
-            variant="outline" fullOnMobile
-          >
-            Cancelar
+          <Button onClick={() => setPaso("datos")} variant="outline" fullOnMobile disabled={pending}>
+            Volver
           </Button>
           <Button loading={pending}
             disabled={!valid || pending}
@@ -3523,10 +3880,36 @@ function NuevaVentaDialog({
             {pending ? "Confirmando…" : `Confirmar venta · ${fmtUsd(totalPrecio)}`}
           </Button>
         </>
+        )
       }
     >
+      {/* Pasos: 1 Datos de la venta · 2 Cobro. */}
+      <div className="mb-4 flex items-center justify-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant={paso === "datos" ? "primary" : "ghost"}
+          aria-current={paso === "datos" ? "step" : undefined}
+          onClick={() => setPaso("datos")}
+        >
+          1 · Datos de la venta
+        </Button>
+        <span aria-hidden className="h-px w-8 bg-neutral-300" />
+        <Button
+          type="button"
+          size="sm"
+          variant={paso === "cobro" ? "primary" : "ghost"}
+          aria-current={paso === "cobro" ? "step" : undefined}
+          disabled={!!motivoDatos}
+          onClick={irACobro}
+        >
+          2 · Cobro
+        </Button>
+      </div>
+
       <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
-        <div className="space-y-5">
+        {paso === "datos" && (
+        <>
         <Card className="p-4">
           <Eyebrow>Cliente</Eyebrow>
           <ClientePicker clientes={clientesOpciones} value={cliente} onChange={setCliente} />
@@ -3534,7 +3917,8 @@ function NuevaVentaDialog({
 
         <Card className="p-4">
           <Eyebrow>Datos de la venta</Eyebrow>
-          <GrillaCampos>
+          {/* Casillas centradas (el modo formulario las deja al principio). */}
+          <GrillaCampos className="sm:grid-cols-2 [&_input]:!text-center [&_select]:!text-center [&_select]:![text-align-last:center]">
             <Field label="Vendedor">
               {vendedorEsLibre ? (
                 <div className="flex items-center gap-1.5">
@@ -3562,21 +3946,48 @@ function NuevaVentaDialog({
                   />
                 </div>
               ) : (
-                <Select
-                  value={vendedorSel}
-                  onChange={(e) => {
-                    setVendedorSel(e.target.value);
-                    if (e.target.value === VENDEDOR_LIBRE) setVendedorLibre("");
-                  }}
-                  aria-label="Vendedor"
-                >
-                  {vendedores.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.nombre}
-                    </option>
-                  ))}
-                  <option value={VENDEDOR_LIBRE}>Otro (escribir a mano)</option>
-                </Select>
+                // Lápiz «Editar nombre de usuario» DENTRO de la casilla, a la
+                // derecha, al lado de la flecha del desplegable (que ocupa
+                // hasta ~1.6rem del borde, ver `globals.css`). Padding parejo
+                // de los dos lados para que el nombre quede centrado.
+                <>
+                <div className="relative">
+                  <Select
+                    className={puedeRenombrarVendedor ? "pl-[3.5rem] pr-[3.5rem]" : undefined}
+                    value={vendedorSel}
+                    onChange={(e) => {
+                      setVendedorSel(e.target.value);
+                      if (e.target.value === VENDEDOR_LIBRE) setVendedorLibre("");
+                    }}
+                    aria-label="Vendedor"
+                  >
+                    {vendedores.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.nombre}
+                      </option>
+                    ))}
+                    <option value={VENDEDOR_LIBRE}>Otro (escribir a mano)</option>
+                  </Select>
+                  {puedeRenombrarVendedor && (
+                    <IconButton
+                      aria-label="Editar nombre de usuario"
+                      title="Editar nombre de usuario"
+                      icon={Pencil}
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-[1.6rem] top-1/2 -translate-y-1/2"
+                      onClick={() =>
+                        setRenombrando(vendedores.find((v) => v.id === vendedorSel) ?? null)
+                      }
+                    />
+                  )}
+                </div>
+                {puedeRenombrarVendedor && (
+                  <p className="mt-1 text-[11px] text-neutral-500">
+                    Con el lápiz cambiás el nombre del usuario.
+                  </p>
+                )}
+                </>
               )}
             </Field>
             <Field label="Tienda / página">
@@ -3626,9 +4037,9 @@ function NuevaVentaDialog({
                 </Field>
               </GrillaCampos>
             </Card>
-        </div>
 
-        <Card className="p-4">
+        {/* Ítems a todo el ancho: cada uno con su precio y sus pagos. */}
+        <Card className="p-4 lg:col-span-2">
           <Eyebrow>Ítems</Eyebrow>
 
           <ItemBuscador
@@ -3651,7 +4062,7 @@ function NuevaVentaDialog({
                 {items.map((it) => (
                   <li key={it._k} className="flex items-center gap-2 px-3 py-2 text-sm">
                     <span className="shrink-0 tabular-nums text-neutral-500">{it.cantidad}x</span>
-                    <span className="min-w-0 flex-1 truncate uppercase text-neutral-900">
+                    <span className="min-w-0 flex-1 truncate text-start uppercase text-neutral-900">
                       {it.detalle}
                     </span>
                     {it.estadoEquipo && (
@@ -3662,42 +4073,12 @@ function NuevaVentaDialog({
                     {it.reservado && <ChipReservado />}
                     {it.regalo ? (
                       <ChipRegalo />
-                    ) : esAdmin ? (
-                      // Solo un admin cambia el precio de venta (ej. una venta
-                      // mayorista con un descuento distinto por equipo). El
-                      // server lo vuelve a validar por rol.
-                      <span className="flex shrink-0 items-center gap-1">
-                        {it.cantidad > 1 && (
-                          <span className="text-[11px] text-neutral-500">c/u</span>
-                        )}
-                        <span className="text-xs font-semibold text-neutral-500">U$</span>
-                        <input
-                          type="number"
-                          min={0}
-                          inputMode="decimal"
-                          value={it.precioUsd || ""}
-                          onChange={(e) =>
-                            updItem(it._k, {
-                              precioUsd: Math.max(0, Number(e.target.value) || 0),
-                              precioManual: true,
-                            })
-                          }
-                          aria-label={`Precio de venta de ${it.detalle}`}
-                          title={
-                            it.precioListaCat !== undefined
-                              ? `Lista ${usdPegado(it.precioListaCat)}${
-                                  it.precioMayoristaCat != null
-                                    ? ` · mayorista ${usdPegado(it.precioMayoristaCat)}`
-                                    : ""
-                                }`
-                              : undefined
-                          }
-                          className="!h-8 !w-24 !rounded-md !border !border-neutral-300 !bg-white !px-2 text-sm font-semibold !text-right tabular-nums outline-none focus:!border-accent"
-                        />
-                      </span>
                     ) : (
-                      <span className="shrink-0 font-semibold tabular-nums">
-                        {usdPegado(it.cantidad * it.precioUsd)}
+                      <span
+                        className="shrink-0 text-[13px] tabular-nums text-neutral-500"
+                        title="Precio del stock (el precio final se elige en el cobro)"
+                      >
+                        {precioStockTexto(it)}
                       </span>
                     )}
                     <IconButton
@@ -3724,6 +4105,122 @@ function NuevaVentaDialog({
                 listId="regalo-buscador-lista"
               />
 
+            </div>
+          )}
+        </Card>
+
+        </>
+        )}
+
+        {/* Paso 2 · Cobro: una fila por ítem (precio final, medio, caja y
+            cobrado), el total, lo general (seña, vuelto, canje, cotización) y
+            el aviso de si falta o sobra plata. */}
+        {paso === "cobro" && (
+        <Card className="p-4 lg:col-span-2">
+          <Eyebrow>Cobro</Eyebrow>
+          <div className="overflow-x-auto rounded-lg border border-neutral-200">
+            <table className="w-full min-w-[52rem] text-sm">
+              <thead>
+                <tr className="text-xs">
+                  <th className="px-3 py-2">Ítem</th>
+                  <th className="px-2 py-2">Precio del stock</th>
+                  <th className="px-2 py-2">Precio final</th>
+                  <th className="px-2 py-2">Medio</th>
+                  <th className="px-2 py-2">Caja</th>
+                  <th className="px-2 py-2">Cobrado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it) => {
+                  const pago = pagos.find((x) => x.itemK === it._k);
+                  const partes = pago && !it.regalo ? partesPago(pago, it.detalle, true) : null;
+                  const enPesos = it.precioArs !== undefined;
+                  return (
+                    <tr key={it._k}>
+                      <td className="max-w-[16rem] px-3 pb-5 pt-2" style={AL_PRINCIPIO}>
+                        <span className="block truncate text-[13px] uppercase text-neutral-900" title={it.detalle}>
+                          {it.cantidad > 1 ? `${it.cantidad}x ` : ""}
+                          {it.detalle}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap px-2 pb-5 pt-2 text-[12px] tabular-nums text-neutral-500">
+                        {precioStockTexto(it)}
+                      </td>
+                      {it.regalo ? (
+                        <td colSpan={4} className="px-2 pb-5 pt-2">
+                          <ChipRegalo /> <span className="text-[12px] text-neutral-500">no se cobra</span>
+                        </td>
+                      ) : (
+                        <>
+                          <td className="w-[13rem] px-2 pb-5 pt-2">
+                            <div className="relative">
+        <div className="mx-auto mt-0.5 flex h-9 max-w-[13rem] items-center rounded-lg border border-neutral-300 bg-white/70 pl-1 pr-2 transition-colors focus-within:border-accent">
+          <select
+            value={enPesos ? "ars" : "usd"}
+            onChange={(e) => cambiarMonedaPrecio(it, e.target.value as "usd" | "ars")}
+            className="!h-7 !w-14 shrink-0 cursor-pointer !rounded-md !border-0 !bg-neutral-100 !px-1 text-xs font-semibold text-neutral-800 !text-center ![text-align-last:center] outline-none"
+            aria-label={`Moneda del precio final de ${it.detalle}`}
+          >
+            <option value="usd">U$</option>
+            <option value="ars">$</option>
+          </select>
+          {enPesos ? (
+            <input
+              type="text"
+              inputMode="numeric"
+              value={it.precioArs ? fmtNum(it.precioArs) : ""}
+              placeholder="0"
+              onChange={(e) => {
+                const ars = Number(e.target.value.replace(/\D/g, "")) || 0;
+                updItem(it._k, {
+                  precioArs: ars,
+                  precioUsd: dolarVenta > 0 ? Math.round((ars / dolarVenta) * 100) / 100 : 0,
+                  precioManual: true,
+                });
+              }}
+              aria-label={`Precio final en pesos de ${it.detalle}`}
+              className="!h-7 min-w-0 flex-1 !border-0 !bg-transparent !px-2 text-sm font-semibold !text-center tabular-nums text-neutral-900 outline-none"
+            />
+          ) : (
+            <input
+              type="number"
+              min={0}
+              inputMode="decimal"
+              value={it.precioUsd || ""}
+              placeholder="0"
+              onChange={(e) =>
+                updItem(it._k, {
+                  precioUsd: Math.max(0, Number(e.target.value) || 0),
+                  precioManual: true,
+                })
+              }
+              aria-label={`Precio final en dólares de ${it.detalle}`}
+              className="!h-7 min-w-0 flex-1 !border-0 !bg-transparent !px-2 text-sm font-semibold !text-center tabular-nums text-neutral-900 outline-none"
+            />
+          )}
+        </div>
+        {enPesos && it.precioUsd > 0 && (
+          <p className="pointer-events-none absolute inset-x-0 top-full mt-0.5 whitespace-nowrap text-center text-[11px] tabular-nums text-neutral-500">
+            ≈ {fmtUsd(it.precioUsd)}
+          </p>
+        )}
+                            </div>
+                          </td>
+                          <td className="w-[11rem] px-2 pb-5 pt-2">{partes?.medio}</td>
+                          <td className="w-[11rem] px-2 pb-5 pt-2">{partes?.caja}</td>
+                          <td className="w-[11rem] px-2 pb-5 pt-2">
+                            {partes?.monto}
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-3 space-y-2">
               <div className="space-y-1.5 rounded-lg border border-neutral-200 px-4 py-2">
                 <div className="flex items-center justify-between gap-2 text-[13px] text-neutral-600">
                   <span>Subtotal</span>
@@ -3782,13 +4279,11 @@ function NuevaVentaDialog({
                   sinCosto={itemsConCosto.filter((i) => i.costoUsd === undefined).length}
                 />
               )}
-            </div>
-          )}
-        </Card>
+          </div>
 
-        {/* Pago a todo el ancho: cada método entra en una sola fila. */}
-        <Card className="p-4 lg:col-span-2">
-          <Eyebrow>Pago</Eyebrow>
+          <p className="mb-1.5 mt-4 text-center text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+            Seña, vuelto y canje
+          </p>
 
           {ventaRegalo ? (
             <p className="rounded-lg bg-neutral-50 px-3 py-2 text-center text-[13px] text-neutral-600">
@@ -3806,158 +4301,10 @@ function NuevaVentaDialog({
                     </p>
                   </div>
                 )}
-                {[...pagosNormales, ...(pagoSena ? [pagoSena] : [])].map((p, idx) => {
-                  const recargoPct = p.recargoPct ?? 0;
-                  // La seña puede ir a cualquier caja; un pago, a las de su medio.
-                  const cajasMedio = p.sena
-                    ? cajasSenaVuelto
-                    : p.medio !== "cuenta_corriente" && p.medio !== "canje"
-                      ? cajasDeMedio(p.medio)
-                      : [];
-                  return (
-                    <div key={p._k} className={FILA_PAGO}>
-                      <EtiquetaFilaPago tono={p.sena ? "sena" : "metodo"} className={ETIQUETA_FILA_PAGO}>
-                        {p.sena ? "Seña" : `Método ${idx + 1}`}
-                      </EtiquetaFilaPago>
-                      <Select
-                        value={p.medio}
-                        onChange={(e) => {
-                          const medio = e.target.value as MedioPagoVenta | "";
-                          if (p.sena) return elegirMedioSena(medio as MedioPago | "");
-                          if (!medio) return;
-                          updPago(p._k, { ...medioAPago(medio), canje: undefined });
-                          if (medio === "canje") setCanjeModalKey(p._k);
-                        }}
-                        className={MEDIO_FILA_PAGO}
-                        aria-label={p.sena ? "Medio de la seña" : `Medio del método ${idx + 1}`}
-                      >
-                        {p.sena && <option value="">Sin seña</option>}
-                        {!modoDemo && !p.sena && (
-                          <option value="cuenta_corriente">
-                            {medioPagoCfg.cuenta_corriente.emoji} Cuenta corriente
-                          </option>
-                        )}
-                        {(p.sena ? mediosCaja : mediosDisponibles).map((m) => (
-                          <option key={m} value={m}>
-                            {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
-                          </option>
-                        ))}
-                        {!modoDemo &&
-                          mediosSinCaja.map((m) => (
-                            <option key={m} value={m} disabled>
-                              {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
-                            </option>
-                          ))}
-                      </Select>
-                      {cajasMedio.length > 0 ? (
-                        <Select
-                          value={p.cajaId}
-                          onChange={(e) => {
-                            const caja = cajasMedio.find((c) => c.id === e.target.value);
-                            if (caja)
-                              updPago(p._k, {
-                                cajaId: caja.id,
-                                caja: caja.moneda,
-                                recargoPct: caja.recargoPct || undefined,
-                              });
-                          }}
-                          className={cn(CAJA_FILA_PAGO, SELECT_CENTRADO)}
-                          aria-label="Caja"
-                        >
-                          {cajasMedio.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
-                            </option>
-                          ))}
-                        </Select>
-                      ) : p.medio === "canje" ? (
-                        <span className={cn(CAJA_FILA_PAGO, "flex items-center justify-center gap-1 text-[11px] text-neutral-500")}>
-                          <span className="truncate">
-                            📦 {p.canje ? resumenCanje(p.canje) : "Falta el equipo"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setCanjeModalKey(p._k)}
-                            className="shrink-0 font-semibold text-accent hover:underline"
-                          >
-                            {p.canje ? "Editar" : "Completar"}
-                          </button>
-                        </span>
-                      ) : (
-                        <span className={cn(CAJA_FILA_PAGO, "text-center text-[11px] text-neutral-500")}>Sin caja</span>
-                      )}
-                      <IconButton
-                        aria-label={p.sena ? "Quitar la seña" : `Quitar el método ${idx + 1}`}
-                        icon={Trash2}
-                        variant="danger-ghost"
-                        size="md"
-                        className={QUITAR_FILA_PAGO}
-                        onClick={() => (p.sena ? elegirMedioSena("") : rmPago(p._k))}
-                        disabled={!p.sena && pagosNormales.length === 1}
-                      />
-                      <div className={MONTO_FILA_PAGO}>
-                        {p.caja === "ars" ? (
-                          <div className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm transition-colors focus-within:border-accent">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              placeholder={p.sena ? "Seña $" : "Cobrado $"}
-                              aria-label={p.sena ? "Monto de la seña en pesos" : "Monto cobrado en pesos"}
-                              className="min-w-0 flex-1 !text-center tabular-nums outline-none"
-                              value={
-                                p.montoUsd ? `$${fmtNum(Math.round(p.montoUsd * dolarVenta))}` : ""
-                              }
-                              onChange={(e) => {
-                                const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                                updPago(p._k, { montoUsd: raw / dolarVenta });
-                              }}
-                            />
-                            {p.montoUsd > 0 && (
-                              <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-500">
-                                ≈ {fmtUsd(p.montoUsd)}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <Input
-                            className="min-w-0 flex-1 !text-center tabular-nums"
-                            type="text"
-                            inputMode="numeric"
-                            placeholder={
-                              p.medio === "canje" ? "Precio del equipo" : p.sena ? "Seña U$" : "Cobrado U$"
-                            }
-                            aria-label={
-                              p.medio === "canje"
-                                ? "Precio del equipo en canje"
-                                : p.sena
-                                  ? "Monto de la seña en dólares"
-                                  : "Monto cobrado en dólares"
-                            }
-                            value={p.montoUsd ? `U$${fmtNum(Math.round(p.montoUsd))}` : ""}
-                            // Canje: el monto es el precio de compra del equipo, se carga en su modal.
-                            readOnly={p.medio === "canje"}
-                            onClick={
-                              p.medio === "canje" ? () => setCanjeModalKey(p._k) : undefined
-                            }
-                            title={
-                              p.medio === "canje" ? "Se edita en el equipo del canje" : undefined
-                            }
-                            onChange={(e) => {
-                              if (p.medio === "canje") return;
-                              const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                              updPago(p._k, { montoUsd: raw });
-                            }}
-                          />
-                        )}
-                        {recargoPct > 0 && p.montoUsd > 0 && (
-                          <span className="shrink-0 whitespace-nowrap text-[11px] text-amber-600">
-                            +{recargoPct}% → {fmtUsd(montoConRecargo(p.montoUsd, recargoPct))}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                {pagosCanje.map((p, i) =>
+                  renderFilaPago(p, pagosCanje.length > 1 ? `Canje ${i + 1}` : "Canje", "metodo"),
+                )}
+                {pagoSena && renderFilaPago(pagoSena, "Seña", "sena")}
                 {vuelto && (
                   <div className={FILA_PAGO}>
                     <EtiquetaFilaPago tono="vuelto" className={ETIQUETA_FILA_PAGO}>Vuelto</EtiquetaFilaPago>
@@ -3999,29 +4346,29 @@ function NuevaVentaDialog({
                     />
                     <div className={MONTO_FILA_PAGO}>
                       {vuelto.caja === "ars" ? (
-                        <div className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-sm transition-colors focus-within:border-accent">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            placeholder="Vuelto $"
-                            aria-label="Vuelto en pesos"
-                            className="min-w-0 flex-1 !text-center tabular-nums outline-none"
-                            value={
-                              vuelto.montoUsd
-                                ? `$${fmtNum(Math.round(vuelto.montoUsd * dolarVenta))}`
-                                : ""
-                            }
-                            onChange={(e) => {
-                              const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                              setVuelto({ ...vuelto, montoUsd: raw / dolarVenta });
-                            }}
-                          />
-                          {vuelto.montoUsd > 0 && (
-                            <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-500">
-                              ≈ {fmtUsd(vuelto.montoUsd)}
-                            </span>
-                          )}
-                        </div>
+                        <>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          placeholder="Vuelto $"
+                          aria-label="Vuelto en pesos"
+                          className="min-w-0 flex-1 !text-center tabular-nums"
+                          value={
+                            vuelto.montoUsd
+                              ? `$${fmtNum(Math.round(vuelto.montoUsd * dolarVenta))}`
+                              : ""
+                          }
+                          onChange={(e) => {
+                            const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
+                            setVuelto({ ...vuelto, montoUsd: raw / dolarVenta });
+                          }}
+                        />
+                        {vuelto.montoUsd > 0 && (
+                          <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-500">
+                            ≈ {fmtUsd(vuelto.montoUsd)}
+                          </span>
+                        )}
+                        </>
                       ) : (
                         <Input
                           className="min-w-0 flex-1 !text-center tabular-nums"
@@ -4042,16 +4389,11 @@ function NuevaVentaDialog({
               </div>
 
               <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  icon={Plus}
-                  onClick={addPago}
-                  disabled={pagos.length >= destinos.length}
-                >
-                  Agregar medio
-                </Button>
+                {!modoDemo && (
+                  <Button type="button" variant="ghost" size="sm" icon={Plus} onClick={addCanje}>
+                    Canje
+                  </Button>
+                )}
                 {!modoDemo && !pagoSena && (
                   <Button
                     type="button"
@@ -4113,22 +4455,35 @@ function NuevaVentaDialog({
                   <span className="text-neutral-500">blue de hoy</span>
                 )}
               </div>
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+              {/* Sin «Saldar» (21/12): si falta o sobra plata se avisa y la venta
+                  se puede confirmar igual (queda como diferencia). */}
+              <div
+                role="status"
+                aria-live="polite"
+                className={cn(
+                  "mt-3 rounded-lg px-4 py-2.5 text-center text-[13px]",
+                  Math.abs(restante) < 0.005
+                    ? "bg-accent-soft text-accent"
+                    : "border border-accent/30 bg-accent-soft text-accent",
+                )}
+              >
                 {Math.abs(restante) < 0.005 ? (
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                    <Check className="h-3.5 w-3.5" /> Pago completo
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <Check className="h-3.5 w-3.5" /> Pago completo: lo cobrado coincide con el total
                   </span>
                 ) : (
-                  <span className="flex items-center gap-2 text-xs font-semibold">
-                    <span className={cn("tabular-nums", restante > 0 ? "text-amber-600" : "text-red-500")}>
-                      {restante > 0 ? "Faltan " : "Sobran "}
-                      {fmtUsd(Math.abs(restante))}
-                      <span className="font-medium"> · {fmtArs(Math.round(Math.abs(restante) * dolarVenta))}</span>
-                    </span>
-                    <Button type="button" variant="outline" size="sm" onClick={saldar}>
-                      Saldar
-                    </Button>
-                  </span>
+                  <>
+                    <p className="font-semibold tabular-nums">
+                      {textoDiferencia(restante)}
+                      <span className="font-medium">
+                        {" "}· {fmtArs(Math.round(Math.abs(restante) * dolarVenta))}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[12px]">
+                      Total {fmtUsd(totalPrecio)} · cobrado {fmtUsd(totalPrecio - restante)}. Se puede
+                      confirmar igual: queda como diferencia y {restante > 0 ? "baja" : "sube"} la ganancia.
+                    </p>
+                  </>
                 )}
               </div>
             {!modoDemo && mediosSinCaja.length > 0 && (
@@ -4144,6 +4499,7 @@ function NuevaVentaDialog({
           </>
           )}
         </Card>
+        )}
       </div>
 
       <CanjeModal
@@ -4158,6 +4514,16 @@ function NuevaVentaDialog({
         }}
       />
 
+      <RenombrarUsuarioDialog
+        key={renombrando ? `renombrar-${renombrando.id}` : "renombrar-none"}
+        usuario={renombrando}
+        onClose={() => setRenombrando(null)}
+        onGuardado={(id, nombre) => {
+          setNombresEditados((m) => ({ ...m, [id]: nombre }));
+          setRenombrando(null);
+          routerVenta.refresh();
+        }}
+      />
       <Dialog
         open={tiendaModal}
         onClose={() => setTiendaModal(false)}
@@ -4198,7 +4564,7 @@ function NuevaVentaDialog({
       <Dialog
         open={confirmMonto}
         onClose={() => setConfirmMonto(false)}
-        title="Falta cobrar parte de la venta"
+        title={diferenciaPendiente > 0 ? "Falta cobrar parte de la venta" : "Se cobró de más"}
         footer={
           <>
             <Button
@@ -4222,8 +4588,10 @@ function NuevaVentaDialog({
       >
         <p className="text-sm text-neutral-700">
           ¿Seguro que querés pasar la venta con{" "}
-          <span className="font-semibold text-red-600">{fmtUsd(diferenciaPendiente)} menos</span>{" "}
-          del precio de venta?
+          <span className="font-semibold text-accent">
+            {fmtUsd(Math.abs(diferenciaPendiente))} {diferenciaPendiente > 0 ? "menos" : "más"}
+          </span>{" "}
+          que el precio de venta?
         </p>
         <p className="mt-2 text-xs text-neutral-500">
           Total {fmtUsd(totalPrecio)} · cobrado {fmtUsd(totalPrecio - restante)}. La
@@ -4680,6 +5048,81 @@ function CambioDialog({
         </div>
       </div>
       {error && <p className="mt-4 text-center text-sm text-red-600">{error}</p>}
+    </Dialog>
+  );
+}
+
+/** Modal del lápiz «Editar nombre de usuario» (Vendedor de Nueva venta). Le
+ * cambia el nombre al usuario en todo el sistema: el vendedor de las ventas
+ * nuevas y de las ya cargadas, y Configuración → Usuarios y roles. */
+function RenombrarUsuarioDialog({
+  usuario,
+  onClose,
+  onGuardado,
+}: {
+  usuario: PersonaOpcion | null;
+  onClose: () => void;
+  onGuardado: (id: string, nombre: string) => void;
+}) {
+  const [nombre, setNombre] = useState(usuario?.nombre ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const limpio = nombre.trim().replace(/\s+/g, " ");
+  const sinCambios = limpio === (usuario?.nombre ?? "");
+
+  function guardar() {
+    if (!usuario || limpio.length < 2 || sinCambios) return;
+    setError(null);
+    startTransition(async () => {
+      const r = await renombrarUsuarioAction(usuario.id, limpio);
+      if (r.error) setError(r.error);
+      else onGuardado(usuario.id, limpio);
+    });
+  }
+
+  return (
+    <Dialog
+      open={!!usuario}
+      onClose={onClose}
+      title="Editar nombre de usuario"
+      size="md"
+      formulario
+      description="Cambia en todo el sistema: ventas nuevas, ventas ya cargadas y Usuarios y roles."
+      footer={
+        <>
+          <Button onClick={onClose} variant="outline" fullOnMobile disabled={pending}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={guardar}
+            variant="primary"
+            fullOnMobile
+            loading={pending}
+            disabled={limpio.length < 2 || sinCambios}
+          >
+            {pending ? "Guardando…" : "Guardar"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          guardar();
+        }}
+        className="space-y-3"
+      >
+        <Field label="Nombre">
+          <Input
+            autoFocus
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            maxLength={60}
+            placeholder="Nombre y apellido"
+          />
+        </Field>
+        {error && <p className="text-[13px] text-red-600">{error}</p>}
+      </form>
     </Dialog>
   );
 }

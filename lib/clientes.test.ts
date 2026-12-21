@@ -78,15 +78,37 @@ describe("fecha de nacimiento DD/MM/AAAA", () => {
   });
 });
 
-import { BORRADOR_CLIENTE_VACIO, datosDeBorrador, validarBorradorCliente } from "./clientes";
+import {
+  BORRADOR_CLIENTE_VACIO,
+  datosDeBorrador,
+  errorClienteNuevo,
+  errorTelefonoCliente,
+  validarBorradorCliente,
+} from "./clientes";
 
 describe("borrador de cliente", () => {
-  it("solo el nombre es obligatorio", () => {
+  it("nombre y teléfono son obligatorios en el alta", () => {
     expect(validarBorradorCliente(BORRADOR_CLIENTE_VACIO).valido).toBe(false);
-    expect(validarBorradorCliente({ ...BORRADOR_CLIENTE_VACIO, nombre: "Ana" }).valido).toBe(true);
+    expect(validarBorradorCliente({ ...BORRADOR_CLIENTE_VACIO, nombre: "Ana" }).valido).toBe(false);
+    expect(
+      validarBorradorCliente({ ...BORRADOR_CLIENTE_VACIO, nombre: "Ana", telefono: "11 5555-1234" }).valido,
+    ).toBe(true);
+  });
+  it("vacío no muestra error (solo deshabilita); con pocos números sí", () => {
+    const vacio = validarBorradorCliente({ ...BORRADOR_CLIENTE_VACIO, nombre: "Ana" });
+    expect(vacio.errores.telefono).toBeNull();
+    const corto = validarBorradorCliente({ ...BORRADOR_CLIENTE_VACIO, nombre: "Ana", telefono: "123" });
+    expect(corto.valido).toBe(false);
+    expect(corto.errores.telefono).not.toBeNull();
+  });
+  it("al editar un cliente viejo sin teléfono, no se exige", () => {
+    const b = { ...BORRADOR_CLIENTE_VACIO, nombre: "Ana" };
+    expect(validarBorradorCliente(b, { telefonoObligatorio: false }).valido).toBe(true);
+    // pero si lo escribe, tiene que ser válido
+    expect(validarBorradorCliente({ ...b, telefono: "12" }, { telefonoObligatorio: false }).valido).toBe(false);
   });
   it("valida Instagram y fecha si se cargaron", () => {
-    const b = { ...BORRADOR_CLIENTE_VACIO, nombre: "Ana", instagram: "mal usuario", nacimiento: "15/05" };
+    const b = { ...BORRADOR_CLIENTE_VACIO, nombre: "Ana", telefono: "1155551234", instagram: "mal usuario", nacimiento: "15/05" };
     const r = validarBorradorCliente(b);
     expect(r.valido).toBe(false);
     expect(r.errores.instagram).not.toBeNull();
@@ -108,5 +130,22 @@ describe("borrador de cliente", () => {
       instagram: "ana.perez",
       fechaNacimiento: "2000-05-15",
     });
+  });
+});
+
+describe("teléfono de cliente nuevo", () => {
+  it("obligatorio y con al menos 6 dígitos", () => {
+    expect(errorTelefonoCliente("")).not.toBeNull();
+    expect(errorTelefonoCliente("   ")).not.toBeNull();
+    expect(errorTelefonoCliente(undefined)).not.toBeNull();
+    expect(errorTelefonoCliente("12-34")).not.toBeNull();
+    expect(errorTelefonoCliente("+54 9 11 5555-1234")).toBeNull();
+  });
+  it("errorClienteNuevo solo aplica a un cliente nuevo", () => {
+    expect(errorClienteNuevo({ tipo: "nuevo", nombre: "ANA" } as never)).not.toBeNull();
+    expect(errorClienteNuevo({ tipo: "nuevo", telefono: "1155551234" })).toBeNull();
+    expect(errorClienteNuevo({ tipo: "existente" })).toBeNull();
+    expect(errorClienteNuevo({ tipo: "libre" })).toBeNull();
+    expect(errorClienteNuevo(null)).toBeNull();
   });
 });

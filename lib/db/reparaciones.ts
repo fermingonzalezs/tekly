@@ -30,6 +30,7 @@ type TicketRow = {
   estado: TicketStatus;
   ingreso: string;
   entregado_at: string | null;
+  contabilizado_at?: string | null;
   tienda_id: string | null;
   tiendas: { nombre: string } | null;
   movs: MovTicketRow[] | null;
@@ -40,7 +41,7 @@ type TicketRow = {
 };
 
 const TICKET_COLS =
-  "id, cliente_id, clientes(nombre), marca, equipo, imei, falla, reparacion_solicitada, clave_codigo, descripcion_equipo, checklist_ingreso, checklist_egreso, tecnico_id, profiles(nombre), estado, ingreso, entregado_at, presupuesto_usd, servicios, pagos, nota, tienda_id, tiendas(nombre), movs:movimientos_caja(id, caja_id, monto, cotizacion, conciliacion_id, etiqueta, medio_pago, cajas(moneda))";
+  "id, cliente_id, clientes(nombre), marca, equipo, imei, falla, reparacion_solicitada, clave_codigo, descripcion_equipo, checklist_ingreso, checklist_egreso, tecnico_id, profiles(nombre), estado, ingreso, entregado_at, contabilizado_at, presupuesto_usd, servicios, pagos, nota, tienda_id, tiendas(nombre), movs:movimientos_caja(id, caja_id, monto, cotizacion, conciliacion_id, etiqueta, medio_pago, cajas(moneda))";
 
 function toTicket(row: TicketRow): Ticket {
   return {
@@ -71,6 +72,7 @@ function toTicket(row: TicketRow): Ticket {
     tiendaId: row.tienda_id ?? undefined,
     tienda: row.tiendas?.nombre ?? undefined,
     sena: senaDeTicket(row.movs),
+    contabilizado: !!row.contabilizado_at,
   };
 }
 
@@ -537,4 +539,14 @@ export async function getTicket(id: number): Promise<Ticket> {
   const { data, error } = await supabase.from("tickets").select(TICKET_COLS).eq("id", id).single();
   if (error) throw error;
   return toTicket(data as unknown as TicketRow);
+}
+
+/** Check «CONTAB» de la tabla de Reparaciones (`tickets.contabilizado_at`). */
+export async function setTicketContabilizado(id: number, contabilizado: boolean): Promise<void> {
+  const supabase = createServerClient();
+  const { error } = await supabase
+    .from("tickets")
+    .update({ contabilizado_at: contabilizado ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) throw error;
 }

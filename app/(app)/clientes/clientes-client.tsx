@@ -512,7 +512,10 @@ function ClienteFormDialog({
     instagram: cliente?.instagram ?? "",
     nacimiento: isoAFechaDDMMAAAA(cliente?.fechaNacimiento),
   });
-  const { valido } = validarBorradorCliente(borrador);
+  // Teléfono obligatorio en el alta; al editar, solo si el cliente ya lo
+  // tenía (los clientes viejos sin teléfono se pueden seguir editando).
+  const telefonoObligatorio = !cliente || !!(cliente.telefono && cliente.telefono !== "—");
+  const { valido } = validarBorradorCliente(borrador, { telefonoObligatorio });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -556,7 +559,11 @@ function ClienteFormDialog({
         </>
       }
     >
-      <CamposCliente value={borrador} onChange={setBorrador} />
+      <CamposCliente
+        value={borrador}
+        onChange={setBorrador}
+        telefonoObligatorio={telefonoObligatorio}
+      />
       {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
     </Dialog>
   );

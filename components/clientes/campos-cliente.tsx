@@ -18,12 +18,16 @@ export function CamposCliente({
   value,
   onChange,
   autoFocus,
+  telefonoObligatorio = true,
 }: {
   value: BorradorCliente;
   onChange: (b: BorradorCliente) => void;
   autoFocus?: boolean;
+  /** `false` solo al editar un cliente viejo (el teléfono es obligatorio en
+   * el alta, `validarBorradorCliente`). */
+  telefonoObligatorio?: boolean;
 }) {
-  const { errores } = validarBorradorCliente(value);
+  const { errores } = validarBorradorCliente(value, { telefonoObligatorio });
   const set = (k: keyof BorradorCliente, v: string) => onChange({ ...value, [k]: v });
   return (
     <GrillaCampos>
@@ -39,9 +43,13 @@ export function CamposCliente({
         <Input
           value={value.telefono}
           onChange={(e) => set("telefono", e.target.value)}
-          placeholder="+54 9 11 …"
+          placeholder={telefonoObligatorio ? "Obligatorio" : "+54 9 11 …"}
           inputMode="tel"
+          required={telefonoObligatorio}
+          aria-required={telefonoObligatorio}
+          aria-invalid={!!errores.telefono}
         />
+        {errores.telefono && <p className="mt-1 text-xs text-red-600">{errores.telefono}</p>}
       </Field>
       <Field label="Email" className="sm:col-span-2">
         <Input

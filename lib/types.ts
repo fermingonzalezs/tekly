@@ -252,6 +252,8 @@ export type Ticket = {
    * «Seña» (cargada en el alta, desde el detalle o traída del turno). Al
    * entregar se descuenta de lo que hay que cobrar. */
   sena?: TicketSena;
+  /** Check «CONTAB»: ya se pasó a la contabilidad (`tickets.contabilizado_at`). */
+  contabilizado?: boolean;
   /** Cuándo se entregó/retiró («10/12 18:05», hora AR; `tickets.entregado_at`).
    * `undefined` si no se entregó o no quedó registrado. */
   entregado?: string;
@@ -665,6 +667,10 @@ export type VentaItem = {
   /** Precio de lista, solo cuando el descuento de la venta cambió esta
    * línea (si no, `null`/ausente: el efectivo ES el de lista). */
   precioListaUsd?: number;
+  /** Precio final que se cargó **en pesos** en «Nueva venta» (snapshot,
+   * `venta_items.precio_ars`; nunca se recalcula). `precioUsd` es su
+   * equivalente con la cotización de la venta. Ausente = se cargó en U$. */
+  precioArs?: number;
   /** Ítem de regalo (plan 026): sale de la venta y de los recibos, no
    * suma al total y conserva su costo. */
   regalo?: boolean;
@@ -741,6 +747,11 @@ export type Pago = {
    * venta»): ya está en caja (movimiento con `turno_id`), así que cuenta
    * para lo cobrado pero **no** genera otro movimiento. Lo arma el server. */
   senaTurnoId?: string;
+  /** Pago cargado **en un ítem** de «Nueva venta» (21/12): índice del ítem
+   * en `Venta.items` (mismo orden). Solo informativo: lo cobrado se concilia
+   * contra el total de la venta, no por ítem. Ausente = pago general (seña,
+   * canje, ventas viejas). */
+  item?: number;
 };
 
 /** Vuelto que se le dio al cliente al cobrar una venta (tilde «Dio vuelto»
@@ -826,6 +837,8 @@ export type Venta = {
   cotizacion?: number;
   margenPct: number;
   tipo: "venta" | "reparacion";
+  /** Check «CONTAB»: ya se pasó a la contabilidad (`ventas.contabilizado_at`). */
+  contabilizada?: boolean;
   /** Si algún pago generó un movimiento de caja / cuenta corriente --
    * habilita el checkbox correspondiente al borrar (`lib/db/ventas.ts`). */
   tieneMovimientoCaja?: boolean;

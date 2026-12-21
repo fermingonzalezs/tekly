@@ -268,17 +268,20 @@ describe("motivoNoConfirmable", () => {
     );
   });
 
-  it("con permitirFaltante, lo que falta no bloquea (se confirma aparte); lo que sobra sí", () => {
+  it("con permitirDiferencia, ni lo que falta ni lo que sobra bloquean (se confirma aparte)", () => {
     expect(
-      motivoNoConfirmable({ ...base, permitirFaltante: true, pagos: [{ montoUsd: 380, medio: "pesos" }] }),
+      motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [{ montoUsd: 380, medio: "pesos" }] }),
     ).toBeNull();
     expect(
-      motivoNoConfirmable({ ...base, permitirFaltante: true, pagos: [{ montoUsd: 530, medio: "pesos" }] }),
-    ).toBe("Sobran U$ 30");
-    // Un pago en 0 sigue sin ser válido.
+      motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [{ montoUsd: 530, medio: "pesos" }] }),
+    ).toBeNull();
+    // Un pago en 0 sigue sin ser válido, y hace falta al menos un pago.
     expect(
-      motivoNoConfirmable({ ...base, permitirFaltante: true, pagos: [{ montoUsd: 0, medio: "pesos" }] }),
+      motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [{ montoUsd: 0, medio: "pesos" }] }),
     ).toBe("Completá el monto de cada pago");
+    expect(motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [] })).toBe(
+      "Cargá al menos un pago",
+    );
   });
 
   it("exige cargar el equipo del canje", () => {
@@ -553,7 +556,7 @@ describe("costoUnitarioItem", () => {
   });
 });
 
-describe("preciosConDiferencia (faltante de cobro aceptado)", () => {
+describe("preciosConDiferencia (diferencia de cobro aceptada)", () => {
   const items = [
     { cantidad: 1, precioUsd: 600, costoUsd: 400 },
     { cantidad: 1, precioUsd: 400, costoUsd: 300 },
@@ -585,8 +588,21 @@ describe("preciosConDiferencia (faltante de cobro aceptado)", () => {
     expect(descuentoSinDiferencia({ ajusteUsd: r.ajusteUsd, diferenciaUsd: r.diferenciaUsd })).toBe(50);
   });
 
-  it("pagos de más no generan diferencia", () => {
-    expect(preciosConDiferencia(items, 0, 1200).diferenciaUsd).toBe(0);
+  it("el sobrante se reparte como recargo: total = cobrado y la ganancia sube", () => {
+    const r = preciosConDiferencia(items, 0, 1200);
+    expect(r.diferenciaUsd).toBe(-200);
+    expect(r.totalUsd).toBe(1200);
+    expect(r.items.reduce((a, i) => a + i.precioUsd * i.cantidad, 0)).toBeCloseTo(1200, 2);
+    // Ganancia: 300 sin diferencia → 500 con los 200 cobrados de más.
+    expect(margenVenta(r.items).gananciaUsd).toBeCloseTo(500, 2);
+  });
+
+  it("sobrante con descuento propio: descuentoSinDiferencia lo separa", () => {
+    // 1000 − 50 de descuento = 950; se cobraron 1000 → sobran 50.
+    const r = preciosConDiferencia(items, 50, 1000);
+    expect(r.diferenciaUsd).toBe(-50);
+    expect(r.totalUsd).toBe(1000);
+    expect(descuentoSinDiferencia({ ajusteUsd: r.ajusteUsd, diferenciaUsd: r.diferenciaUsd })).toBe(50);
   });
 });
 

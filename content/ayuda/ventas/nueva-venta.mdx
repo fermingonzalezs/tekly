@@ -4,24 +4,24 @@ resumen: "Paso a paso del modal «Nueva venta»: cliente, vendedor, ítems del s
 seccion: ventas
 roles: []
 orden: 2
-actualizado: 2026-12-07
+actualizado: 2026-12-21
 ---
 
 El modal **«Nueva venta»** tiene cuatro bloques marcados con eyebrows: **Cliente**, **Datos de la venta**, **Ítems** y **Pago**. El número de venta (`V-…`) se asigna recién al confirmar.
 
 <Paso n={1} titulo="Cliente">
-Elegí uno existente o tocá «Crear cliente nuevo»: se abre un modal **encima de la venta** (no perdés lo cargado) con **nombre, teléfono, email, Instagram y fecha de nacimiento**, los mismos datos que en Clientes (solo el nombre es obligatorio). Si te equivocaste, «Editar datos» lo reabre. La creación es **diferida**: recién se guarda cuando confirmás la venta; si cancelás, no queda un cliente fantasma.
+Elegí uno existente o tocá «Crear cliente nuevo»: se abre un modal **encima de la venta** (no perdés lo cargado) con **nombre, teléfono, email, Instagram y fecha de nacimiento**, los mismos datos que en Clientes (nombre y teléfono son obligatorios). Si te equivocaste, «Editar datos» lo reabre. La creación es **diferida**: recién se guarda cuando confirmás la venta; si cancelás, no queda un cliente fantasma.
 </Paso>
 
 <Paso n={2} titulo="Datos de la venta">
-- **Vendedor**: elegí un **usuario del sistema** de la lista (arranca en vos) o **«Otro (escribir a mano)»**, y en ese caso el nombre se escribe **en la misma casilla** (por ejemplo, alguien por comisión). Una venta escrita a mano no aparece en el filtro de vendedor ni en las métricas «propias» de nadie.
+- **Vendedor**: elegí un **usuario del sistema** de la lista (arranca en vos) o **«Otro (escribir a mano)»**, y en ese caso el nombre se escribe **en la misma casilla** (por ejemplo, alguien por comisión). Una venta escrita a mano no aparece en el filtro de vendedor ni en las métricas «propias» de nadie. Si sos **admin**, el **lápiz** dentro de la casilla («Editar nombre de usuario») corrige el nombre del usuario elegido: cambia en todo el sistema, también en las ventas ya cargadas.
 - **Tienda / página** (opcional): si manejás más de una página desde la misma cuenta (por ejemplo Hellstore y Heavenstore), elegí de cuál salió la venta. Por defecto es la del negocio. **«+ Nueva tienda…»** abre un modal para escribir el nombre, y al guardar queda seleccionada en la misma casilla (se crea al confirmar la venta). La tienda se ve en el detalle de la venta y debajo del número en la lista.
 - **Procedencia**: de dónde vino el cliente (Local, WhatsApp, Instagram, MercadoLibre, Referido, Otro).
 - **Modalidad**: Minorista o Mayorista.
 </Paso>
 
 <Paso n={3} titulo="Ítems">
-Buscá en el catálogo por **nombre, color o IMEI/serial**: trae celulares y notebooks disponibles (los **usados** muestran su condición y batería, ej. «A · 🔋87%», sin tener que ir al stock), productos de «Otros» **con stock** (los serializados, unidad por unidad) y servicios activos. **Solo se vende lo que está en el stock** (o un servicio del catálogo): no hay ítems libres. Lo que se vende —también los regalos— **descuenta el stock**, y si borrás la venta lo podés devolver. Cantidad, costo y precio salen del catálogo (el costo solo lo ve admin/técnico). **Un admin puede cambiar el precio de venta** de cualquier ítem en la misma fila (por ejemplo, una venta mayorista con un descuento distinto por equipo); vendedores y técnicos no.
+Buscá en el catálogo por **nombre, color o IMEI/serial**: trae celulares y notebooks disponibles (los **usados** muestran su condición y batería, ej. «A · 🔋87%», sin tener que ir al stock), productos de «Otros» **con stock** (los serializados, unidad por unidad) y servicios activos. **Solo se vende lo que está en el stock** (o un servicio del catálogo): no hay ítems libres. Lo que se vende —también los regalos— **descuenta el stock**, y si borrás la venta lo podés devolver. Cantidad y costo salen del catálogo (el costo solo lo ve admin/técnico). Cada ítem muestra su **precio del stock** como referencia. El **precio final** se elige en el paso **Cobro** (ver abajo).
 
 **Venta mayorista**: con la modalidad **«Mayorista»**, cada celular y notebook entra con su **precio mayorista** (el del equipo o, si no tiene, el de su variante). Si no tiene ninguno cargado, entra con el precio de lista. Cambiar la modalidad vuelve a calcular los precios que nadie tocó a mano.
 
@@ -35,21 +35,28 @@ Buscá en el catálogo por **nombre, color o IMEI/serial**: trae celulares y not
 </Paso>
 
 <Paso n={4} titulo="Pago">
+La venta se carga en **dos pasos**. En **1 · Datos de la venta** elegís cliente, vendedor, tienda e ítems; con **«Siguiente: cobro»** pasás a **2 · Cobro** (con «Volver» regresás sin perder nada).
+
+En **Cobro** hay **una fila por ítem**: precio del stock (referencia), **precio final** (lo puede cambiar cualquier usuario, en **U$ o en $** con el selector chico de la casilla; en pesos, Tekly muestra el equivalente en dólares con la cotización de la venta y guarda los pesos tal cual), **medio**, **caja** y **cobrado**. Los montos **no se completan solos**: escribí lo que realmente se cobró. Debajo están el subtotal, el descuento y el total, y aparte la **seña**, el **vuelto** y el **canje**, porque son de la venta entera.
+
 Cada pago elige **medio** y **caja**. Si la caja es en pesos, escribís los **pesos cobrados** y Tekly muestra el equivalente en dólares a la cotización vigente. Ver [Pago dividido y cuenta corriente](/ayuda/ventas/pago-dividido).
 
 **Cada forma de cobro es una caja**: «transferencia en pesos», «transferencia en dólares», «USDT»… El selector muestra todos los medios; los que todavía no tienen caja salen **«(sin caja)»** y deshabilitados, con un aviso que lleva a **Cajas** para crearla con su medio y su moneda. Así siempre queda registrado adónde fue la plata.
 </Paso>
 
 <Aviso titulo="El botón no confirma: ¿por qué?" tono="warning">
-El footer te dice el motivo exacto, en este orden: «Elegí un cliente», «Agregá al menos un ítem», «Hay un ítem sin nombre», «Hay un ítem sin precio», «Un regalo no lleva pagos», «El descuento no puede cubrir todo el subtotal», «Sobran U$ …», «Falta cargar el equipo del canje», «Completá el monto de cada pago».
+El footer te dice el motivo exacto, en este orden: «Elegí un cliente», «Agregá al menos un ítem», «Hay un ítem sin nombre», «Hay un ítem sin precio», «Un regalo no lleva pagos», «El descuento no puede cubrir todo el subtotal», «Cargá al menos un pago», «Falta cargar el equipo del canje», «Completá el monto de la seña».
 </Aviso>
 
 <Aviso titulo="Armar la venta desde Inventario">
 En **Inventario**, cada celular o notebook **disponible** tiene un botón 🛒: tocalo para sumarlo a la «venta en armado» (otra vez, para sacarlo). El carrito está en el botón 🛒 de abajo a la derecha, al lado de la lupa: muestra los equipos y el total. **«Pasar a la venta»** abre Nueva venta con esos equipos ya cargados; si alguno se vendió mientras tanto, queda afuera con un aviso. El carrito se vacía al confirmar la venta (si la cancelás, queda) y vive en la pestaña del navegador.
 </Aviso>
 
-<Aviso titulo="Si falta cobrar una parte">
-Si los pagos no llegan al total, el footer avisa «Faltan U$ …: se va a guardar como diferencia». Al confirmar aparece el cartel **«¿Seguro que querés pasar la venta con U$ … menos del precio de venta?»**. Si aceptás, la venta se guarda por **lo que se cobró**: la diferencia **resta de la ganancia y del margen** (también en el dashboard y en Analíticas) y queda registrada como **«Diferencia sin cobrar»** en el detalle de la venta (y «−U$ … sin cobrar» debajo del total en la lista). En el recibo del cliente aparece dentro del descuento. Lo que **sobra** sigue sin poder guardarse.
+<Aviso titulo="Si falta o sobra plata">
+No hay saldado automático: si lo cobrado no coincide con el total, un cartel debajo de los pagos avisa **«Faltan U$ …»** o **«Sobran U$ …»** (también en pesos) y la venta **se puede confirmar igual**. Al confirmar aparece el cartel **«¿Seguro que querés pasar la venta con U$ … menos / más que el precio de venta?»**. Si aceptás, la venta se guarda por **lo que se cobró**:
+
+- **Si faltó**, la diferencia **resta de la ganancia y del margen** (también en el dashboard y en Analíticas) y queda como **«Diferencia sin cobrar»** en el detalle (y «−U$ … sin cobrar» debajo del total en la lista).
+- **Si sobró**, la diferencia **suma a la ganancia** y queda como **«Cobrado de más»** en el detalle (y «+U$ … cobrado de más» en la lista).
 </Aviso>
 
 ## Qué pasa después
@@ -66,9 +73,7 @@ Al confirmar, Tekly:
 ## Qué no se puede
 
 - No se eligen **celulares o notebooks no disponibles**: sólo aparece en el buscador lo que está en stock/disponible.
-- No se puede cobrar **de más**: si los pagos superan el total, el sistema te frena. Si falta, se guarda como diferencia (ver arriba).
 - No se puede **editar** después. Si te equivocaste, hay que eliminarla (admin) y recargarla.
-- Sólo un **admin** cambia el precio de un ítem; el descuento general es sobre el total de la venta.
 - El descuento no puede dejar el total en 0, y no hay recargo sobre el total (los recargos van por medio de pago).
 - Un medio sin caja activa aparece «(sin caja)» y no se puede elegir (salvo «Cuenta corriente» y «Mercadería»): creá la caja en Cajas.
 

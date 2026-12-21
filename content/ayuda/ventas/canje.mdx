@@ -4,13 +4,13 @@ resumen: "Cuando el cliente paga con un equipo en parte de pago: cómo cargarlo 
 seccion: ventas
 roles: []
 orden: 4
-actualizado: 2026-11-25
+actualizado: 2026-12-21
 ---
 
 Un **canje** es cuando el cliente entrega un equipo (por ejemplo su iPhone viejo) como parte del pago. Tekly **registra el equipo recibido** como una compra de canje, pero **no lo ingresa al stock** en ese momento: lo pasás al inventario después, cuando lo revisás.
 
-<Paso n={1} titulo="Elegí el medio «Mercadería» (canje)">
-En el pago, elegí **Mercadería**. **No pide caja** (el canje no es dinero) y se carga en dólares. Se abre el modal **«Celular recibido en canje»**.
+<Paso n={1} titulo="Agregá el canje («Mercadería»)">
+En el bloque **«Seña, vuelto y canje»**, tocá **«+ Canje»** (el canje es de la venta entera, no de un ítem). **No pide caja** (el canje no es dinero) y se carga en dólares. Se abre el modal **«Celular recibido en canje»**.
 </Paso>
 
 <Paso n={2} titulo="Cargá el equipo">
@@ -39,7 +39,7 @@ En **Compras**, abrí la compra del canje y usá **«Imprimir recibo de canje»*
 ## Qué no se puede
 
 - No se puede confirmar la venta si elegiste **Mercadería** y **no cargaste el equipo**.
-- «Saldar» nunca cambia el precio del canje: ajusta el otro medio de pago.
+- El precio del canje solo se cambia en el equipo recibido: si con el canje y los demás pagos falta o sobra plata, se avisa y la venta se puede confirmar igual.
 - El canje **no genera movimiento de caja**: no entró dinero, entró mercadería.
 - Al eliminar la venta podés borrar la compra de canje; si el equipo **ya se pasó al stock**, se da de baja solo si sigue «En revisión» o «Disponible» (si ya se vendió o se movió, se conserva y se avisa).
 
