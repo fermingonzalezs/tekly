@@ -15,10 +15,10 @@ import { cn } from "@/lib/utils";
 /** Margen del dock con el costado derecho (px). */
 const MARGEN = 4;
 
-/** En reposo el dock queda corrido a la derecha, con un poco menos de la
- * mitad de la píldora (45 %) fuera de la pantalla: se ve que está, sin tapar
- * casi nada. Con el margen incluido, queda pegado al borde. */
-const APARTADO = `translateX(calc(45% + ${MARGEN}px))`;
+/** En reposo el dock queda corrido a la derecha, con el 65 % de la píldora
+ * fuera de la pantalla: lo que asoma entra en el margen de la página (24 px)
+ * y no tapa el borde de las tablas (el menú ⋯). */
+const APARTADO = `translateX(calc(65% + ${MARGEN}px))`;
 
 /** Botones flotantes de la app, en una sola píldora vertical abajo a la
  * derecha: "Reportar un problema" (chico, arriba), el carrito y "Buscar o
@@ -93,7 +93,7 @@ export function FabDock({ roles }: { roles: Rol[] }) {
             {carrito.length > 0 && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold tabular-nums text-white"
+                className="pointer-events-none absolute -left-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold tabular-nums text-white"
               >
                 {carrito.length}
               </span>

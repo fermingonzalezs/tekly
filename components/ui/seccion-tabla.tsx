@@ -1,6 +1,7 @@
 "use client";
 
 import { Eye, EyeOff } from "lucide-react";
+import { AyudaSeccion } from "@/components/ayuda-seccion";
 import { useVisibilidadBloques } from "@/components/ui/use-visibilidad-bloques";
 import { cn } from "@/lib/utils";
 import type { BloqueVisible } from "@/lib/visibilidad-bloques";
@@ -8,7 +9,7 @@ import type { BloqueVisible } from "@/lib/visibilidad-bloques";
 const GRID_TARJETAS: Record<number, string> = {
   4: "grid-cols-2 gap-3 lg:grid-cols-4",
   5: "grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5",
-  8: "grid-cols-2 gap-3 sm:grid-cols-4 min-[1440px]:grid-cols-8",
+  8: "grid-cols-2 gap-3 sm:grid-cols-4 min-[1440px]:grid-cols-8 min-[1440px]:[&_p:first-child]:text-[10px] min-[1440px]:[&_p:first-child]:tracking-normal",
 };
 
 function BotonBloque({
@@ -31,7 +32,7 @@ function BotonBloque({
       aria-pressed={!visible}
       aria-controls={visible ? `${id}-${bloque}` : undefined}
       className={cn(
-        "flex h-9 items-center gap-1.5 rounded-full border border-neutral-900/10 px-3.5 text-sm font-semibold transition-colors",
+        "flex h-7 items-center gap-1.5 rounded-full border border-neutral-900/10 px-2.5 text-xs font-semibold transition-colors",
         "text-neutral-600 hover:border-neutral-900/20 hover:text-neutral-900",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1",
       )}
@@ -82,11 +83,11 @@ export function SeccionTabla({
   const hayBloques = hayGraficos || hayTarjetas;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       {tabs}
 
       {hayBloques && (
-        <div className="flex items-center justify-end gap-2">
+        <div data-ayuda-en-fila className="-mb-1 flex items-center justify-end gap-2">
           {hayGraficos && (
             <BotonBloque
               id={id}
@@ -105,11 +106,12 @@ export function SeccionTabla({
               onToggle={() => toggle("tarjetas")}
             />
           )}
+          <AyudaSeccion />
         </div>
       )}
 
       {hayGraficos && verGraficos && (
-        <div id={`${id}-graficos`} className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-2">
+        <div id={`${id}-graficos`} className="grid grid-cols-[minmax(0,1fr)] gap-3 xl:grid-cols-2">
           {graficos}
         </div>
       )}

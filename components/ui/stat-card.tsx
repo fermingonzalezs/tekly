@@ -65,7 +65,7 @@ export function StatCard({
     <Card
       onClick={onClick}
       className={cn(
-        "overflow-hidden p-3 sm:p-4",
+        "overflow-hidden px-3 py-2.5 sm:px-3.5",
         center && "text-center",
         onClick && "cursor-pointer transition duration-150 hover:border-neutral-300 active:scale-[0.97]",
         active && "border-accent bg-accent-soft",
@@ -77,7 +77,7 @@ export function StatCard({
       </p>
       <p
         className={cn(
-          "mt-1 whitespace-nowrap font-grotesk text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-3xl",
+          "mt-0.5 whitespace-nowrap font-grotesk text-xl font-semibold leading-7 tracking-tight tabular-nums sm:text-[22px]",
           valueClassName,
         )}
       >
@@ -86,7 +86,7 @@ export function StatCard({
       {delta !== undefined ? (
         <div
           className={cn(
-            "mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5",
+            "mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5",
             center && "justify-center",
           )}
         >
@@ -94,7 +94,7 @@ export function StatCard({
           <span className="text-[11px] text-neutral-500">{deltaHint}</span>
         </div>
       ) : hint ? (
-        <p className="mt-1 text-[11px] text-neutral-500">{hint}</p>
+        <p className="mt-0.5 text-[11px] text-neutral-500">{hint}</p>
       ) : null}
     </Card>
   );

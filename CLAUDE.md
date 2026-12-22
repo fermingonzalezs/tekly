@@ -192,7 +192,7 @@ Rutas: `app/ayuda/` (home buscable + `[seccion]/[slug]` con
 `sitemap.ts`). **Capturas con datos demo, nunca de una organización real.**
 
 Ayuda contextual: `Section` acepta `ayuda={<seccion>}` y muestra un `?`
-(`aria-label`) en el `Topbar` que abre `/ayuda/<seccion>` en una pestaña
+(`AyudaSeccion`, `aria-label`) que abre `/ayuda/<seccion>` en una pestaña
 nueva. Regla: si una guía es solo-admin, el link no debe ofrecerse a un
 vendedor/técnico (`articuloDeSeccion` filtra por rol). Videos ≤ 90 s con
 `<video preload="metadata">`; si se agrega un reproductor de terceros, hay
@@ -771,7 +771,8 @@ para columnas de tabla.
 
 | Clase | px | Uso |
 |---|---|---|
-| `text-3xl` | 30 | valor grande de `StatCard`, número hero de un gráfico |
+| `text-[22px]` | 22 | valor de `StatCard` (compacto, 22/12) |
+| `text-3xl` | 30 | número hero de un gráfico |
 | `text-lg` | 18 | contadores medianos / encabezados grandes de card (el `Topbar` ya **no** tiene h1) |
 | `text-sm` | 14 | body, celdas de tabla, cuerpo de card |
 | `text-[13px]` | 13 | texto secundario denso (listas, filas compactas) |
@@ -804,10 +805,12 @@ modal de Nueva venta). Va en línea con `ChartTitle` y los headers de tabla.
 
 - Card: `p-4` (stats / compacto) · `p-5` (gráficos y paneles).
 - Grillas: `gap-4` para filas de stats · `gap-6` para bloques de sección.
-- Contenedor de sección: `space-y-5` o `space-y-6`. `<main>` (`Section`,
-  `components/section.tsx`) usa `p-4 md:p-8` por defecto — compacto en mobile,
-  el `p-8` fijo dejaba mucho aire a los costados en pantallas chicas; una
-  página puede pasar su propio `mainClassName` (el Dashboard fija alto de
+- Contenedor de sección: `space-y-5` o `space-y-6` (`SeccionTabla`: `space-y-3`). `<main>` (`Section`,
+  `components/section.tsx`) usa `px-4 pb-6 pt-3 md:px-6` por defecto (**compacto en todas las pantallas**,
+  22/12: en una notebook FHD al 125-150 % quedan 585-730 px de alto y la tabla
+  tiene que verse sin scrollear; no volver a sumar barras ni aire arriba de la
+  tabla). La `Topbar` solo se dibuja si hay `toolbar` (Dashboard); el `?` va en la
+  fila de Gráficos/Tarjetas o suelto arriba a la derecha. Una página puede pasar su propio `mainClassName` (el Dashboard fija alto de
   ventana + padding propio).
 - Navegación: **no hay sidebar fijo** (`components/sidebar.tsx` existe pero
   no se usa en ningún layout — no reintroducirlo sin borrar antes el que ya
@@ -1930,7 +1933,7 @@ sección existente. Para una sección nueva:
   `components/ventas/carrito-venta.tsx`; lógica pura en `lib/carrito-venta.ts`,
   con test) y se abre desde el botón 🛒 del `FabDock` (píldora flotante abajo
   a la derecha, a 4 px del borde; **en reposo queda medio escondida**: corrida
-  a la derecha con el 45 % fuera de la pantalla, y se muestra entera al pasar
+  a la derecha con el 65 % fuera de la pantalla, y se muestra entera al pasar
   el mouse, al enfocarla con Tab o con el carrito abierto), junto a la lupa
   (`PanelCarrito`, con contador). «Pasar a la venta» →
   `/ventas?accion=nueva-venta&carrito=1`: `VentasClient` filtra lo que sigue

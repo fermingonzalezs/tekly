@@ -1,30 +1,39 @@
+import { AyudaProvider, AyudaSeccion } from "@/components/ayuda-seccion";
 import { Topbar } from "@/components/topbar";
 import type { SeccionAyuda } from "@/lib/ayuda-secciones";
 
 export function Section({
   title: _title,
   children,
-  mainClassName = "p-4 md:p-8",
+  mainClassName = "px-4 pb-6 pt-3 md:px-6",
   toolbar,
   ayuda,
 }: {
   /** Ya no se muestra en la Topbar; se mantiene por compatibilidad. */
   title: string;
   children: React.ReactNode;
-  /** Reemplaza las clases del <main>. Default `p-4 md:p-8` (el `p-8` fijo
-   *  dejaba mucho aire arriba/a los costados en mobile). El dashboard pasa
-   *  el suyo propio para fijar el alto a la ventana y compactar el padding. */
+  /** Reemplaza las clases del <main>. El default es compacto a propósito:
+   *  en una notebook el alto útil es de 585-730 px. */
   mainClassName?: string;
   /** Control opcional que se muestra en la Topbar (ej. selector de período). */
   toolbar?: React.ReactNode;
-  /** Ayuda contextual: sección del centro de ayuda que abre el `?` de la
-   * Topbar (`/ayuda/<seccion>`), plan 013. */
+  /** Ayuda contextual (plan 013): sección que abre el `?`. Va en la Topbar si
+   * hay `toolbar`, en la fila de Gráficos/Tarjetas si hay `SeccionTabla`, y si
+   * no, suelto arriba a la derecha. */
   ayuda?: SeccionAyuda;
 }) {
   return (
-    <>
-      <Topbar toolbar={toolbar} ayuda={ayuda} />
-      <main className={mainClassName}>{children}</main>
-    </>
+    <AyudaProvider value={ayuda}>
+      {toolbar && <Topbar toolbar={toolbar} />}
+      <main className={mainClassName}>
+        {!toolbar && ayuda && (
+          // Se oculta solo si la página ya dibuja su propio `?` (SeccionTabla).
+          <div className="mb-1 flex justify-end [main:has([data-ayuda-en-fila])>&]:hidden">
+            <AyudaSeccion />
+          </div>
+        )}
+        {children}
+      </main>
+    </AyudaProvider>
   );
 }
