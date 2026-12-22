@@ -23,6 +23,10 @@ import {
   Store,
   Repeat,
   X,
+  ArrowRight,
+  DollarSign,
+  Smartphone,
+  Undo2,
 } from "lucide-react";
 import { registrarCambioAction } from "./actions";
 import {
@@ -67,10 +71,11 @@ import {
   ALMACENAMIENTOS_CELULAR,
 } from "@/lib/status";
 import { erroresCanje, resumenCanje } from "@/lib/canje";
-import { fmtUsd, fmtUsd1, fmtArs, fmtNum, fmtDateSlash } from "@/lib/format";
+import { fmtUsd, fmtUsd1, fmtArs, fmtNum, fmtDateSlash, fmtPorc } from "@/lib/format";
 import { coincideSerie, otroCostoPromedio } from "@/lib/otros";
 import {
-  ajusteDesdePct,
+  descuentoEnUsd,
+  type DescuentoTipo,
   esVentaRegalo,
   aplicarAjusteVenta,
   calcularMargenPct,
@@ -93,6 +98,7 @@ import {
   categoriaDe,
   motivoNoConfirmable,
   VENDEDOR_LIBRE_MAX,
+  OBSERVACIONES_VENTA_MAX,
   RUBRO_ORDEN,
   rubroLabels,
   MODALIDAD_LABEL,
@@ -161,10 +167,12 @@ import {
 } from "@/components/ui/check-contable";
 import {
   diferenciaDeVenta,
+  montoDeTexto,
   precioMayoristaDe,
   precioOtroUsd,
   precioSegunModalidad,
   textoDiferencia,
+  textoDeMonto,
 } from "@/lib/precios";
 import { filtrarDisponibles, vendible } from "@/lib/carrito-venta";
 import { useCategorias } from "@/components/categorias-provider";
@@ -203,7 +211,7 @@ function ventaMargenLabel(v: Venta): string {
   // Una venta en 0 (regalo) no tiene margen porcentual.
   if (v.totalUsd <= 0) return "—";
   const m = margenVenta(v.items);
-  return m.margenPct === null ? "—" : `${m.margenPct.toFixed(1)}%`;
+  return m.margenPct === null ? "—" : fmtPorc(m.margenPct, 1);
 }
 
 function itemGananciaLabel(i: VentaItem): string {
@@ -214,7 +222,7 @@ function itemMargenLabel(i: VentaItem): string {
   // Un regalo (precio 0) no tiene margen: mostrar 0 % mentiría.
   if (i.precioUsd <= 0) return "—";
   return i.costoUsd !== undefined
-    ? `${calcularMargenPct(i.precioUsd, i.costoUsd).toFixed(1)}%`
+    ? `${fmtPorc(calcularMargenPct(i.precioUsd, i.costoUsd), 1)}`
     : "—";
 }
 
@@ -303,7 +311,7 @@ function DiferenciaLinea({ venta }: { venta: Venta }) {
       )}
       {diferencia < 0 && (
         <span
-          className="block text-[11px] font-medium text-emerald-600"
+          className="block text-[11px] font-medium text-emerald-700"
           title="Se cobró este monto de más y se aceptó al confirmar la venta: suma a la ganancia"
         >
           +{fmtUsd(-diferencia)} cobrado de más
@@ -321,11 +329,11 @@ function pagoResumen(pagos: Pago[]): string {
 
 /** Pagos de una venta en la tabla: **uno abajo del otro**, de mayor a menor
  * monto, cada uno con su chip (el monto queda en el `title`). */
-function PagoChip({ pagos }: { pagos: Pago[] }) {
+function PagoChip({ pagos, className }: { pagos: Pago[]; className?: string }) {
   if (pagos.length === 0) return <span className="text-xs text-neutral-500">—</span>;
   const orden = [...pagos].sort((a, b) => b.montoUsd - a.montoUsd);
   return (
-    <span className="inline-flex flex-col items-center gap-1">
+    <span className={cn("inline-flex flex-col items-center gap-1", className)}>
       {orden.map((p, k) => (
         <span
           key={k}
@@ -371,7 +379,9 @@ export type CrearVentaInput = {
   vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago };
   /** «Pasar a venta» desde un turno: el server toma su seña y su reserva. */
   turnoId?: string;
-  /** Faltante de cobro aceptado en el cartel «¿Seguro…?» (U$, 0 = completo). */
+  /** Aclaraciones libres (uso interno). */
+  observaciones?: string;
+  /** Lo que sobró, aceptado en el cartel «¿Seguro…?» (U$, < 0; 0 = completo). */
   diferenciaAceptadaUsd?: number;
   margenPct: number;
   tipo: "venta" | "reparacion";
@@ -899,7 +909,7 @@ export function VentasClient({
               <StatCard
                 align="left"
                 label="Margen promedio"
-                value={resumen.margenPct !== null ? `${resumen.margenPct.toFixed(1)}%` : "—"}
+                value={resumen.margenPct !== null ? fmtPorc(resumen.margenPct, 1) : "—"}
                 hint={resumen.margenPct === null ? "sin costos cargados" : undefined}
                 delta={margenDelta}
                 deltaHint={deltaHint}
@@ -931,7 +941,7 @@ export function VentasClient({
               <Tabs
                 value={filtros.vista}
                 onChange={(v) => actualizar({ vista: v })}
-                className="w-full justify-between md:w-auto md:justify-start"
+                className="w-full md:w-auto"
                 options={[
                   { value: "ventas", label: "Ventas", count: totalVentas },
                   { value: "items", label: "Ítems vendidos", count: totalItems },
@@ -944,7 +954,7 @@ export function VentasClient({
                 <Input
                   value={qInput}
                   onChange={(e) => setQInput(e.target.value)}
-                  placeholder="Buscar por cliente, serie o producto…"
+                  placeholder="Cliente, serie o producto…"
                   className={cn("w-full pl-9", filterPill)}
                   aria-label="Buscar ventas"
                 />
@@ -971,7 +981,7 @@ export function VentasClient({
                   <Select
                     value={filtros.vendedor}
                     onChange={(e) => actualizar({ vendedor: e.target.value })}
-                    className={cn("w-full md:w-44", filterPill)}
+                    className={cn("w-full md:w-52", filterPill)}
                     aria-label="Filtrar por vendedor"
                   >
                     <option value="">Todos los vendedores</option>
@@ -1427,7 +1437,7 @@ function ThSort({
   const activo = filtros.sort === col;
   return (
     <th
-      className={cn("px-5 py-3", thDivider, className)}
+      className={cn("px-3 py-3", thDivider, className)}
       aria-sort={
         activo ? (filtros.dir === "asc" ? "ascending" : "descending") : "none"
       }
@@ -1435,7 +1445,7 @@ function ThSort({
       <button
         type="button"
         onClick={() => onSort(col)}
-        className="inline-flex items-center gap-1 uppercase transition-colors hover:text-white/80"
+        className="-my-2 inline-flex min-h-8 items-center gap-1 uppercase transition-colors hover:text-white/80"
       >
         {label}
         {activo &&
@@ -1513,11 +1523,11 @@ function VentasTabla({
                 <th className={cn("w-px whitespace-nowrap px-3 py-3", thDivider)}>Contab</th>
               )}
               <ThSort label="Venta" col="numero" filtros={filtros} onSort={onSort} />
-              <th className={cn("px-5 py-3", thDivider)}>Cliente</th>
-              <th className={cn("px-5 py-3", thDivider)}>Detalle</th>
-              <th className={cn("px-5 py-3", thDivider)}>Pago</th>
+              <th className={cn("px-3 py-3", thDivider)}>Cliente</th>
+              <th className={cn("px-3 py-3", thDivider)}>Detalle</th>
+              <th className={cn("px-3 py-3", thDivider)}>Pago</th>
               {puedeVerCosto && (
-                <th className={cn("px-5 py-3", COL_MONTO, thDivider)}>Ganancia</th>
+                <th className={cn("px-3 py-3", COL_MONTO, thDivider)}>Ganancia</th>
               )}
               {puedeVerCosto && (
                 <ThSort
@@ -1535,7 +1545,7 @@ function VentasTabla({
                 onSort={onSort}
                 className={COL_MONTO}
               />
-              <th className="w-px whitespace-nowrap px-5 py-3 text-center">Acciones</th>
+              <th className="w-px px-3 py-3" aria-label="Acciones" />
             </tr>
           </thead>
           <tbody>
@@ -1562,38 +1572,38 @@ function VentasTabla({
                     />
                   </td>
                 )}
-                <td className="w-px whitespace-nowrap px-4 py-2 font-medium text-neutral-700">
+                <td className="w-px whitespace-nowrap px-3 py-2 font-medium text-neutral-700">
                   {v.id}
                   <span className="block text-xs font-normal text-neutral-500">
                     {v.fecha}
                   </span>
                 </td>
-                <td className="w-[160px] min-w-[160px] max-w-[160px] px-3 py-2 text-center text-[13px]">
+                <td className="w-[150px] min-w-[150px] max-w-[150px] px-3 py-2 text-center text-[13px]">
                   <ClienteConTienda cliente={v.cliente} tienda={tiendaDe(v)} />
                 </td>
                 {/* Ancho acotado: trunca con «…» (el texto entero va en el
                     flotante) en vez de quedarse con todo el espacio. */}
-                <td className="w-[360px] min-w-[260px] max-w-[360px] px-5 py-2 text-neutral-600" style={AL_PRINCIPIO}>
+                <td className="w-[320px] min-w-[220px] max-w-[320px] px-3 py-2 text-neutral-600" style={AL_PRINCIPIO}>
                   <ItemsConSerie items={v.items} flotante />
                 </td>
-                <td className="w-[170px] px-3 py-2">
+                <td className="w-px px-3 py-2">
                   <PagoChip pagos={v.pagos} />
                 </td>
                 {puedeVerCosto && (
-                  <td className={cn("whitespace-nowrap px-5 py-2 text-center tabular-nums text-neutral-700", COL_MONTO)}>
+                  <td className={cn("whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-700", COL_MONTO)}>
                     {ventaGananciaLabel(v)}
                   </td>
                 )}
                 {puedeVerCosto && (
-                  <td className={cn("whitespace-nowrap px-5 py-2 text-center tabular-nums text-neutral-500", COL_MONTO)}>
+                  <td className={cn("whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-500", COL_MONTO)}>
                     {ventaMargenLabel(v)}
                   </td>
                 )}
-                <td className={cn("whitespace-nowrap px-5 py-2 text-center font-semibold tabular-nums", COL_MONTO)}>
-                  {fmtUsd(v.totalUsd)}
+                <td className={cn("px-3 py-2 text-center font-semibold tabular-nums", COL_MONTO)}>
+                  <span className="whitespace-nowrap">{fmtUsd(v.totalUsd)}</span>
                   <DiferenciaLinea venta={v} />
                 </td>
-                <td className="w-px whitespace-nowrap px-5 py-2 text-center">
+                <td className="w-px whitespace-nowrap px-3 py-2 text-center">
                   <MenuAcciones
                     label={`Imprimir documentos de ${v.id}`}
                     acciones={accionesImpresion((tipo) => onImprimir(v, tipo))}
@@ -1749,7 +1759,7 @@ function ItemsVendidosTabla({
                 onClick={() => onOpen(v.id)}
                 className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
               >
-                <td className="px-5 py-2 font-medium text-neutral-700">
+                <td className="whitespace-nowrap px-5 py-2 font-medium text-neutral-700">
                   {v.id}
                   <span className="block text-xs font-normal text-neutral-500">
                     {v.fecha}
@@ -1848,7 +1858,7 @@ function ClienteConTienda({ cliente, tienda }: { cliente: string; tienda: string
 const AL_PRINCIPIO = { textAlign: "left" } as const;
 
 /** Ganancia, Margen y Total de la tabla de Ventas: el mismo ancho las tres. */
-const COL_MONTO = "w-[130px] min-w-[130px]";
+const COL_MONTO = "w-[104px] min-w-[104px]";
 
 function IconoItem({ item }: { item: VentaItem }) {
   return <IconoCategoria categoria={item.categoria} regalo={item.regalo} />;
@@ -1998,7 +2008,7 @@ function VentaCardMobile({
           </div>
           {tienda && <TiendaTag nombre={tienda} className="mt-1.5" />}
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5">
-            <PagoChip pagos={v.pagos} />
+            <PagoChip pagos={v.pagos} className="flex-row flex-wrap" />
             {puedeVerCosto && (
               <span className="text-[11px] text-neutral-500">
                 Ganancia {ventaGananciaLabel(v)} · Margen {ventaMargenLabel(v)}
@@ -2227,7 +2237,7 @@ function VentaDetalle({
                 <div
                   className={cn(
                     "flex items-center justify-between gap-2 px-3 py-1.5 text-[13px]",
-                    venta.diferenciaUsd > 0 ? "text-red-600" : "text-emerald-600",
+                    venta.diferenciaUsd > 0 ? "text-red-600" : "text-emerald-700",
                   )}
                 >
                   <span>{venta.diferenciaUsd > 0 ? "Diferencia sin cobrar" : "Cobrado de más"}</span>
@@ -2339,7 +2349,7 @@ function VentaDetalle({
                     <tr
                       className={cn(
                         "border-t border-neutral-100",
-                        venta.diferenciaUsd > 0 ? "text-red-600" : "text-emerald-600",
+                        venta.diferenciaUsd > 0 ? "text-red-600" : "text-emerald-700",
                       )}
                     >
                       <td
@@ -2534,7 +2544,7 @@ function VentaDetalle({
                 <MontoDoble
                   monto={montoDobleVuelto(venta.vuelto)}
                   negativo
-                  className="shrink-0 text-sm font-semibold text-red-500"
+                  className="shrink-0 text-sm font-semibold text-red-600"
                 />
               </div>
             </div>
@@ -2563,6 +2573,17 @@ function VentaDetalle({
         )}
       </div>
 
+      {venta.observaciones && (
+        <div>
+          <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+            Observaciones
+          </p>
+          <p className="whitespace-pre-line text-sm text-neutral-700 [overflow-wrap:anywhere]">
+            {venta.observaciones}
+          </p>
+        </div>
+      )}
+
       {puedeVerCosto && (
         <div>
           <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
@@ -2582,7 +2603,7 @@ function VentaDetalle({
             <StatCard
               align="left"
               label="Margen"
-              value={m.margenPct === null ? "—" : `${m.margenPct.toFixed(1)}%`}
+              value={m.margenPct === null ? "—" : fmtPorc(m.margenPct, 1)}
             />
           </div>
         </div>
@@ -2625,15 +2646,19 @@ function RentabilidadEnVivo({
   gananciaUsd,
   margenPct,
   sinCosto,
+  estimada = false,
 }: {
   costoUsd: number;
   gananciaUsd: number;
   margenPct: number | null;
   sinCosto: number;
+  /** Todavía falta cobrar: la ganancia es la que quedaría si se cobra el
+   * total. */
+  estimada?: boolean;
 }) {
   const sinDato = margenPct === null;
   return (
-    <div className="rounded-lg border border-neutral-200 px-4 py-2.5">
+    <div className="rounded-2xl border border-neutral-200 bg-white/70 px-4 py-2.5">
       <div className="grid grid-cols-3 gap-2 text-center">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Costo</p>
@@ -2642,7 +2667,9 @@ function RentabilidadEnVivo({
           </p>
         </div>
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Ganancia</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
+            {estimada ? "Ganancia estimada" : "Ganancia"}
+          </p>
           <p
             className={cn(
               "text-sm font-semibold tabular-nums",
@@ -2655,7 +2682,7 @@ function RentabilidadEnVivo({
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Margen</p>
           <p className="text-sm font-semibold tabular-nums text-neutral-900">
-            {sinDato ? "—" : `${margenPct.toFixed(1)}%`}
+            {sinDato ? "—" : fmtPorc(margenPct, 1)}
           </p>
         </div>
       </div>
@@ -2672,55 +2699,119 @@ function RentabilidadEnVivo({
 type DraftPago = Pago & { _k: string; canje?: CanjeEquipo; itemK?: string };
 type DraftVuelto = { medio: MedioPago; cajaId: string; caja: "usd" | "ars"; montoUsd: number };
 
-type TonoFilaPago = "metodo" | "sena" | "vuelto";
-const TONO_FILA_PAGO: Record<TonoFilaPago, string> = {
-  metodo: "bg-neutral-100 text-neutral-700",
-  sena: "bg-accent-soft text-accent",
-  vuelto: "bg-neutral-200 text-neutral-700",
-};
+/** Selects de la tabla de cobro: centrados, letra 13px y poco relleno para que
+ * «💳 Tarjeta de crédito» o el nombre de la caja entren. */
+const SELECT_COBRO =
+  "w-full min-w-0 !text-center ![text-align-last:center] !pl-3 !pr-7 !text-[13px]";
+/** Fila de la tabla de cobro: desde `lg` es una fila de tabla; en pantallas más
+ * chicas, una grilla de 2 columnas (no hay scroll horizontal). */
+const FILA_COBRO =
+  "relative grid grid-cols-2 gap-x-2.5 gap-y-2 px-3.5 pb-2 pt-3 lg:table-row lg:p-0";
+const TD_COBRO = "block min-w-0 align-top lg:table-cell lg:px-1.5 lg:pb-1.5 lg:pt-2.5";
+const TD_ITEM = TD_COBRO + " col-span-2 pr-9 lg:!pl-3.5 lg:pr-1.5 lg:pt-3";
+/** Renglón chico bajo una casilla; alto fijo para que la fila no salte. */
+const SUB_COBRO = "mt-0.5 block min-h-[1rem] text-[11px] leading-4 tabular-nums text-neutral-500";
 
-/** Etiqueta al inicio de cada fila del bloque «Pago» (Método N / Seña /
- * Vuelto). Ancho fijo para que las filas queden alineadas. */
-function EtiquetaFilaPago({
-  tono,
-  children,
-  className,
-}: {
-  tono: TonoFilaPago;
-  children: string;
-  className?: string;
-}) {
+/** Nombre de la columna arriba de la casilla, solo cuando no se ve el thead. */
+function LabelCobro({ children }: { children: string }) {
   return (
     <span
-      className={cn(
-        className,
-        "shrink-0 whitespace-nowrap rounded-md px-2 py-1 sm:w-full sm:px-1 text-center text-[11px] font-semibold uppercase tracking-wide",
-        TONO_FILA_PAGO[tono],
-      )}
+      aria-hidden
+      className="mb-1 block text-center text-[11px] font-semibold uppercase tracking-wider text-neutral-500 lg:hidden"
     >
       {children}
     </span>
   );
 }
 
-/** Fila del bloque «Pago» (Método N / Seña / Vuelto), sin scroll horizontal
- * y sin textos cortados. Desde `md` (el bloque va a todo el ancho del modal)
- * es una sola fila: etiqueta · medio · caja · monto · quitar. En mobile, dos
- * columnas: etiqueta | quitar, y abajo medio, caja y monto a todo el ancho. */
-const FILA_PAGO =
-  "grid grid-cols-2 items-center gap-x-2 gap-y-1.5 rounded-lg border border-neutral-200 p-1.5 md:grid-cols-[4.75rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]";
-const ETIQUETA_FILA_PAGO = "justify-self-start md:justify-self-stretch";
-// Selects de la fila: letra 13px y poco relleno (la flecha nativa ya ocupa
-// su lugar) para que «💳 Tarjeta de crédito» o el nombre de la caja entren.
-const SELECT_FILA_PAGO = "!pl-2 !pr-7 !text-[13px]";
-const MEDIO_FILA_PAGO =
-  "row-start-2 col-start-1 col-span-2 w-full min-w-0 !text-center ![text-align-last:center] md:col-span-1 md:row-start-1 md:col-start-2 " +
-  SELECT_FILA_PAGO;
-const CAJA_FILA_PAGO = "row-start-3 col-start-1 col-span-2 w-full min-w-0 md:col-span-1 md:row-start-1 md:col-start-3";
-const SELECT_CENTRADO = "!text-center ![text-align-last:center] " + SELECT_FILA_PAGO;
-const QUITAR_FILA_PAGO = "row-start-1 col-start-2 justify-self-end md:col-start-5";
-const MONTO_FILA_PAGO =
-  "col-span-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 md:col-span-1 md:row-start-1 md:col-start-4";
+/** Casilla con la moneda (o %) elegible adentro: botones + monto. */
+function CasillaMoneda<T extends string>({
+  valor,
+  opciones,
+  onCambiar,
+  etiqueta,
+  className,
+  children,
+}: {
+  valor: T;
+  opciones: { valor: T; texto: string; nombre: string }[];
+  onCambiar: (v: T) => void;
+  etiqueta: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex h-[42px] items-center rounded-[14px] border border-neutral-300 bg-white/70 pl-1 transition-colors focus-within:border-accent",
+        className,
+      )}
+    >
+      <div role="group" aria-label={etiqueta} className="flex shrink-0 gap-0.5">
+        {opciones.map((o) => (
+          <button
+            key={o.valor}
+            type="button"
+            aria-label={o.nombre}
+            aria-pressed={o.valor === valor}
+            onClick={() => onCambiar(o.valor)}
+            className={cn(
+              "h-8 w-9 rounded-[10px] text-[13px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40",
+              o.valor === valor
+                ? "bg-accent-soft text-accent"
+                : "text-neutral-500 hover:text-neutral-800",
+            )}
+          >
+            {o.texto}
+          </button>
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}
+const MONEDAS_PRECIO: { valor: "usd" | "ars"; texto: string; nombre: string }[] = [
+  { valor: "usd", texto: "U$", nombre: "Dólares" },
+  { valor: "ars", texto: "$", nombre: "Pesos" },
+];
+const TIPOS_DESCUENTO: { valor: DescuentoTipo; texto: string; nombre: string }[] = [
+  ...MONEDAS_PRECIO,
+  { valor: "pct", texto: "%", nombre: "Porcentaje" },
+];
+const INPUT_CASILLA =
+  "!h-full w-full min-w-0 flex-1 !rounded-[14px] !border-0 !bg-transparent text-sm tabular-nums text-neutral-900 outline-none";
+
+/** Monto en dólares con miles al salir de la casilla; mientras se escribe
+ * muestra lo tipeado (acepta coma decimal). */
+function InputUsd({
+  valor,
+  onCambiar,
+  className,
+  ...props
+}: {
+  valor: number;
+  onCambiar: (n: number) => void;
+  className?: string;
+  "aria-label": string;
+}) {
+  const [texto, setTexto] = useState<string | null>(null);
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      placeholder="0"
+      value={texto ?? textoDeMonto(valor)}
+      onChange={(e) => {
+        const limpio = e.target.value.replace(/[^\d.,]/g, "");
+        setTexto(limpio);
+        onCambiar(montoDeTexto(limpio));
+      }}
+      onBlur={() => setTexto(null)}
+      className={className}
+      {...props}
+    />
+  );
+}
 
 type CatItem = {
   key: string;
@@ -2884,7 +2975,7 @@ function ItemBuscador({
   onAdd,
   onLibre,
   repuestos = [],
-  placeholder = "Buscar por nombre, color o IMEI/serial…",
+  placeholder = "Buscar por nombre o IMEI/serie…",
   listId = "item-buscador-lista",
   dolar,
 }: {
@@ -3308,9 +3399,11 @@ function NuevaVentaDialog({
     );
     setCotizacion(nueva);
   }
-  // Descuento sobre el total: monto fijo (U$) o porcentaje. Solo descuenta.
-  const [descuentoTipo, setDescuentoTipo] = useState<"usd" | "pct">("usd");
+  // Descuento sobre el total: monto fijo en U$, en $ (se convierte con la
+  // cotización de la venta) o porcentaje. Solo descuenta.
+  const [descuentoTipo, setDescuentoTipo] = useState<DescuentoTipo>("usd");
   const [descuentoValor, setDescuentoValor] = useState("");
+  const [observaciones, setObservaciones] = useState("");
   const [tiendaModal, setTiendaModal] = useState(false);
   const [tiendaModalNombre, setTiendaModalNombre] = useState("");
   const [canjeModalKey, setCanjeModalKey] = useState<string | null>(null);
@@ -3329,9 +3422,26 @@ function NuevaVentaDialog({
   const subtotalPrecio = items.reduce((a, i) => a + i.cantidad * i.precioUsd, 0);
   // Los regalos (ítems de regalo, del stock) no suman al subtotal ni
   // reciben descuento; conservan su costo, que baja la ganancia.
-  const valorDescuento = Number(descuentoValor.replace(",", ".")) || 0;
-  const ajustePedido =
-    descuentoTipo === "pct" ? ajusteDesdePct(subtotalPrecio, valorDescuento) : valorDescuento;
+  const ajustePedido = descuentoEnUsd(
+    descuentoTipo,
+    montoDeTexto(descuentoValor),
+    subtotalPrecio,
+    dolarVenta,
+  );
+  /** U$ ↔ $ convierte lo cargado; entrar o salir de % lo vacía (un «50» en
+   * dólares no puede terminar siendo 50 %). */
+  function cambiarTipoDescuento(tipo: DescuentoTipo) {
+    if (tipo === descuentoTipo) return;
+    const monto = montoDeTexto(descuentoValor);
+    setDescuentoValor(
+      tipo === "pct" || descuentoTipo === "pct" || !monto
+        ? ""
+        : tipo === "ars"
+          ? fmtNum(Math.round(monto * dolarVenta))
+          : textoDeMonto(ajustePedido),
+    );
+    setDescuentoTipo(tipo);
+  }
   const errorAjusteMsg = errorAjuste(subtotalPrecio, ajustePedido);
   const resultadoAjuste = aplicarAjusteVenta(
     items.map((i) => ({ cantidad: i.cantidad, precioUsd: i.precioUsd, regalo: i.regalo })),
@@ -3372,6 +3482,37 @@ function NuevaVentaDialog({
     .filter(Boolean);
   const vueltoEfectivo = ventaRegalo ? null : vuelto;
   const restante = calcularRestante(totalPrecio, pagosConSenaTurno, vueltoEfectivo?.montoUsd ?? 0);
+  // Resumen del cobro: subtotales según la moneda del precio final y lo
+  // cobrado (menos el vuelto) por moneda, como entró a cada caja.
+  const cobrables = items.filter((i) => !i.regalo);
+  const itemsEnPesos = cobrables.filter((i) => i.precioArs !== undefined);
+  const itemsEnDolares = cobrables.filter((i) => i.precioArs === undefined);
+  const subtotalArs = itemsEnPesos.reduce((a, i) => a + i.cantidad * (i.precioArs ?? 0), 0);
+  const subtotalUsd = itemsEnDolares.reduce((a, i) => a + i.cantidad * i.precioUsd, 0);
+  const movimientosCobro = [
+    ...pagosEfectivos.map((p) => ({ ars: p.caja === "ars", usd: p.montoUsd })),
+    { ars: false, usd: senaTurnoUsd },
+    ...(vueltoEfectivo
+      ? [{ ars: vueltoEfectivo.caja === "ars", usd: -vueltoEfectivo.montoUsd }]
+      : []),
+  ];
+  const cobradoEn = (ars: boolean) =>
+    movimientosCobro.filter((m) => m.ars === ars).reduce((a, m) => a + m.usd, 0);
+  const cobradoUsd = cobradoEn(false);
+  const cobradoArs = Math.round(cobradoEn(true) * dolarVenta);
+  const cobradoTexto =
+    [cobradoUsd ? fmtUsd(cobradoUsd) : "", cobradoArs ? fmtArs(cobradoArs) : ""]
+      .filter(Boolean)
+      .join(" + ") || fmtUsd(0);
+  const hayCobro = senaTurnoUsd > 0 || pagosEfectivos.some((p) => p.montoUsd > 0);
+  const pagoCompleto = hayCobro && Math.abs(restante) < 0.005;
+  const avanceCobro =
+    totalPrecio > 0
+      ? Math.max(0, Math.min(100, ((totalPrecio - restante) / totalPrecio) * 100))
+      : 0;
+  const hayExtras =
+    !ventaRegalo &&
+    (senaTurnoUsd > 0 || !!vueltoEfectivo || pagos.some((p) => p.sena || p.medio === "canje"));
   const clienteNombre = cliente?.nombre ?? "";
 
   const motivo = errorClienteNuevo(cliente) ?? motivoNoConfirmable({
@@ -3394,9 +3535,9 @@ function NuevaVentaDialog({
     subtotalUsd: subtotalPrecio,
     ajusteUsd: ajustePedido,
     totalPrecio,
-    // Lo que falta o sobra no bloquea (21/12, sin «Saldar»): se avisa, se
-    // confirma con el cartel y queda como diferencia (`Venta.diferenciaUsd`).
-    permitirDiferencia: !ventaRegalo,
+    // Lo que falta bloquea (se cobra o se pasa a descuento); lo que sobra se
+    // confirma con el cartel y queda como `Venta.diferenciaUsd`.
+    permitirSobrante: !ventaRegalo,
   });
   const valid = motivo === null;
   // Dos pasos (21/12): «Datos de la venta» (cliente, datos, ítems) y «Cobro»
@@ -3433,9 +3574,17 @@ function NuevaVentaDialog({
     });
     setPaso("cobro");
   }
-  const diferenciaPendiente = ventaRegalo ? 0 : diferenciaDeVenta(totalPrecio, totalPrecio - restante);
-  // Rentabilidad en vivo con la diferencia ya restada (mismo reparto que hará
-  // `createVenta`): si falta cobrar, la ganancia baja en ese monto.
+  // Solo lo que sobra: con un faltante la venta no se confirma.
+  const diferenciaPendiente = ventaRegalo
+    ? 0
+    : Math.min(0, diferenciaDeVenta(totalPrecio, totalPrecio - restante));
+  /** Lo que falta cobrar pasa a ser descuento (en U$, sumado al que haya). */
+  function pasarADescuento() {
+    setDescuentoTipo("usd");
+    setDescuentoValor(textoDeMonto(ajustePedido + restante));
+  }
+  // Rentabilidad en vivo con lo cobrado de más ya sumado (mismo reparto que
+  // hará `createVenta`).
   const rentabilidadFinal =
     diferenciaPendiente !== 0 && !errorAjusteMsg
       ? margenVenta(
@@ -3630,6 +3779,7 @@ function NuevaVentaDialog({
               }
             : undefined,
           diferenciaAceptadaUsd: diferenciaPendiente,
+          observaciones: observaciones.trim() || undefined,
           turnoId: precarga.turno?.id,
           margenPct: Math.round(margenPct * 10) / 10,
           tipo: items.some((i) => i.origen === "celular" || i.origen === "notebook")
@@ -3644,15 +3794,12 @@ function NuevaVentaDialog({
     });
   }
 
-  /** Una fila de pago (Pago N de un ítem, Seña o Canje): medio · caja ·
-   * monto en la moneda de la caja · quitar. */
-  /** Piezas de un pago (medio · caja · quitar · monto): las usan la fila de
-   * seña/canje y la tabla de cobro (una fila por ítem). */
-  /** `enTabla`: en la tabla de cobro los textos de ayuda (≈ U$, recargo) van
-   * flotando debajo de la casilla, así no la corren del centro de la fila. */
-  function partesPago(p: DraftPago, etiqueta: string, enTabla = false) {
+  /** Piezas de un pago (medio · caja · quitar · monto en la moneda de la
+   * caja), para la tabla de cobro: ítems, seña y canje. */
+  function partesPago(p: DraftPago, etiqueta: string) {
     const recargoPct = p.recargoPct ?? 0;
     const esCanje = p.medio === "canje";
+    const esArs = p.caja === "ars";
     // La seña puede ir a cualquier caja; un pago, a las de su medio.
     const cajasMedio = p.sena
       ? cajasSenaVuelto
@@ -3661,171 +3808,181 @@ function NuevaVentaDialog({
         : [];
     return {
       medio: esCanje ? (
-          <span className={cn(MEDIO_FILA_PAGO, "text-center text-[13px] text-neutral-700")}>
-            {medioPagoCfg.canje.emoji} {medioPagoCfg.canje.label}
-          </span>
-        ) : (
-          <Select
-            value={p.medio}
-            onChange={(e) => {
-              const medio = e.target.value as MedioPagoVenta | "";
-              if (p.sena) return elegirMedioSena(medio as MedioPago | "");
-              if (!medio) return;
-              updPago(p._k, { ...medioAPago(medio), canje: undefined });
-            }}
-            className={MEDIO_FILA_PAGO}
-            aria-label={`Medio · ${etiqueta}`}
-          >
-            {p.sena && <option value="">Sin seña</option>}
-            {!modoDemo && !p.sena && (
-              <option value="cuenta_corriente">
-                {medioPagoCfg.cuenta_corriente.emoji} Cuenta corriente
-              </option>
-            )}
-            {(p.sena ? mediosCaja : mediosDisponibles.filter((m) => m !== "canje")).map((m) => (
-              <option key={m} value={m}>
-                {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
-              </option>
-            ))}
-            {!modoDemo &&
-              mediosSinCaja.map((m) => (
-                <option key={m} value={m} disabled>
-                  {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
-                </option>
-              ))}
-          </Select>
-        ),
-      caja: cajasMedio.length > 0 ? (
-          <Select
-            value={p.cajaId}
-            onChange={(e) => {
-              const caja = cajasMedio.find((c) => c.id === e.target.value);
-              if (caja)
-                updPago(p._k, {
-                  cajaId: caja.id,
-                  caja: caja.moneda,
-                  recargoPct: caja.recargoPct || undefined,
-                });
-            }}
-            className={cn(CAJA_FILA_PAGO, SELECT_CENTRADO)}
-            aria-label={`Caja · ${etiqueta}`}
-          >
-            {cajasMedio.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+        <span className="flex h-[42px] items-center justify-center text-[13px] text-neutral-700">
+          {medioPagoCfg.canje.emoji} {medioPagoCfg.canje.label}
+        </span>
+      ) : (
+        <Select
+          value={p.medio}
+          onChange={(e) => {
+            const medio = e.target.value as MedioPagoVenta;
+            if (p.sena) return elegirMedioSena(medio as MedioPago);
+            updPago(p._k, { ...medioAPago(medio), canje: undefined });
+          }}
+          className={SELECT_COBRO}
+          aria-label={`Medio · ${etiqueta}`}
+        >
+          {!modoDemo && !p.sena && (
+            <option value="cuenta_corriente">
+              {medioPagoCfg.cuenta_corriente.emoji} Cuenta corriente
+            </option>
+          )}
+          {(p.sena ? mediosCaja : mediosDisponibles.filter((m) => m !== "canje")).map((m) => (
+            <option key={m} value={m}>
+              {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
+            </option>
+          ))}
+          {!modoDemo &&
+            !p.sena &&
+            mediosSinCaja.map((m) => (
+              <option key={m} value={m} disabled>
+                {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
               </option>
             ))}
-          </Select>
-        ) : esCanje ? (
-          <span className={cn(CAJA_FILA_PAGO, "flex items-center justify-center gap-1 text-[11px] text-neutral-500")}>
-            <span className="truncate">📦 {p.canje ? resumenCanje(p.canje) : "Falta el equipo"}</span>
-            <button
-              type="button"
-              onClick={() => setCanjeModalKey(p._k)}
-              className="shrink-0 font-semibold text-accent hover:underline"
-            >
-              {p.canje ? "Editar" : "Completar"}
-            </button>
-          </span>
-        ) : (
-          <span className={cn(CAJA_FILA_PAGO, "text-center text-[11px] text-neutral-500")}>Sin caja</span>
-        ),
-      quitar: (
-        <IconButton
-          aria-label={`Quitar · ${etiqueta}`}
-          icon={Trash2}
-          variant="danger-ghost"
-          size="md"
-          className={QUITAR_FILA_PAGO}
-          onClick={() => (p.sena ? elegirMedioSena("") : rmPago(p._k))}
-        />
+        </Select>
       ),
+      caja: cajasMedio.length > 0 ? (
+        <Select
+          value={p.cajaId}
+          onChange={(e) => {
+            const caja = cajasMedio.find((c) => c.id === e.target.value);
+            if (caja)
+              updPago(p._k, {
+                cajaId: caja.id,
+                caja: caja.moneda,
+                recargoPct: caja.recargoPct || undefined,
+              });
+          }}
+          className={SELECT_COBRO}
+          aria-label={`Caja · ${etiqueta}`}
+        >
+          {cajasMedio.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <span className="flex h-[42px] items-center justify-center text-[13px] text-neutral-500">
+          {esCanje ? (
+            <Button type="button" variant="link" size="sm" onClick={() => setCanjeModalKey(p._k)}>
+              {p.canje ? "Editar equipo" : "Completar equipo"}
+            </Button>
+          ) : (
+            "Sin caja"
+          )}
+        </span>
+      ),
+      quitar: () => (p.sena ? elegirMedioSena("") : rmPago(p._k)),
       monto: (
-        <div className={cn(MONTO_FILA_PAGO, enTabla && "relative")}>
-          {p.caja === "ars" ? (
-            <>
-            <Input
-              type="text"
-              inputMode="numeric"
-              placeholder={p.sena ? "Seña $" : "Cobrado $"}
-              aria-label={`Monto en pesos · ${etiqueta}`}
-              className="min-w-0 flex-1 !text-center tabular-nums"
-              value={p.montoUsd ? `$${fmtNum(Math.round(p.montoUsd * dolarVenta))}` : ""}
-              onChange={(e) => {
-                const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                updPago(p._k, { montoUsd: raw / dolarVenta });
-              }}
-            />
-            {p.montoUsd > 0 && (
-              <span className={enTabla ? "pointer-events-none absolute inset-x-0 top-full mt-0.5 whitespace-nowrap text-center text-[11px] text-neutral-500" : "shrink-0 whitespace-nowrap text-[11px] text-neutral-500"}>
-                ≈ {fmtUsd(p.montoUsd)}
+        <>
+          <Input
+            type="text"
+            inputMode="numeric"
+            className="!text-center tabular-nums"
+            placeholder={esArs ? "$ 0" : "U$ 0"}
+            aria-label={
+              esCanje
+                ? "Precio del equipo en canje"
+                : `${esArs ? "Monto en pesos" : "Monto en dólares"} · ${etiqueta}`
+            }
+            value={montoCasilla(p.montoUsd, esArs)}
+            // Canje: el monto es el precio de compra del equipo, se carga en su modal.
+            readOnly={esCanje}
+            onClick={esCanje ? () => setCanjeModalKey(p._k) : undefined}
+            title={esCanje ? "Se edita en el equipo del canje" : undefined}
+            onChange={(e) => {
+              if (esCanje) return;
+              updPago(p._k, { montoUsd: usdDeCasilla(e.target.value, esArs) });
+            }}
+          />
+          <span className={SUB_COBRO}>
+            {otraMoneda(p.montoUsd, esArs)}
+            {recargoPct > 0 && p.montoUsd > 0 && (
+              <span className="block whitespace-nowrap">
+                +{recargoPct}% → {fmtUsd(montoConRecargo(p.montoUsd, recargoPct))}
               </span>
             )}
-            </>
-          ) : (
-            <Input
-              className="min-w-0 flex-1 !text-center tabular-nums"
-              type="text"
-              inputMode="numeric"
-              placeholder={esCanje ? "Precio del equipo" : p.sena ? "Seña U$" : "Cobrado U$"}
-              aria-label={esCanje ? "Precio del equipo en canje" : `Monto en dólares · ${etiqueta}`}
-              value={p.montoUsd ? `U$${fmtNum(Math.round(p.montoUsd))}` : ""}
-              // Canje: el monto es el precio de compra del equipo, se carga en su modal.
-              readOnly={esCanje}
-              onClick={esCanje ? () => setCanjeModalKey(p._k) : undefined}
-              title={esCanje ? "Se edita en el equipo del canje" : undefined}
-              onChange={(e) => {
-                if (esCanje) return;
-                const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                updPago(p._k, { montoUsd: raw });
-              }}
-            />
-          )}
-          {recargoPct > 0 && p.montoUsd > 0 && (
-            <span
-              className={
-                enTabla
-                  ? "pointer-events-none absolute inset-x-0 top-full mt-0.5 whitespace-nowrap text-center text-[11px] text-neutral-500 " + (p.caja === "ars" ? "translate-y-3.5" : "")
-                  : "shrink-0 whitespace-nowrap text-[11px] text-neutral-500"
-              }
-            >
-              +{recargoPct}% → {fmtUsd(montoConRecargo(p.montoUsd, recargoPct))}
-            </span>
-          )}
-        </div>
+          </span>
+        </>
       ),
     };
   }
 
-  function renderFilaPago(p: DraftPago, etiqueta: string, tono: TonoFilaPago) {
-    const x = partesPago(p, etiqueta);
+  /** Monto (U$ internos) escrito en la moneda de la caja, y al revés. */
+  const montoCasilla = (usd: number, ars: boolean) =>
+    !usd ? "" : ars ? `$ ${fmtNum(Math.round(usd * dolarVenta))}` : `U$ ${fmtNum(Math.round(usd))}`;
+  const usdDeCasilla = (texto: string, ars: boolean) => {
+    const n = Number(texto.replace(/\D/g, "")) || 0;
+    return ars ? n / dolarVenta : n;
+  };
+  /** «≈ …» en la moneda contraria a la de la casilla. */
+  const otraMoneda = (usd: number, ars: boolean) =>
+    usd > 0 ? `≈ ${ars ? fmtUsd(usd) : fmtArs(Math.round(usd * dolarVenta))}` : "";
+
+  /** Fila de la venta entera (seña, vuelto o canje) en la tabla de cobro. */
+  function filaExtra(x: {
+    key: string;
+    icono: typeof DollarSign;
+    titulo: string;
+    detalle: string;
+    medio: React.ReactNode;
+    caja: React.ReactNode;
+    monto: React.ReactNode;
+    labelMonto: string;
+    quitar?: () => void;
+  }) {
+    const Icono = x.icono;
     return (
-      <div key={p._k} className={FILA_PAGO}>
-        <EtiquetaFilaPago tono={tono} className={ETIQUETA_FILA_PAGO}>
-          {etiqueta}
-        </EtiquetaFilaPago>
-        {x.medio}
-        {x.caja}
-        {x.quitar}
-        {x.monto}
-      </div>
+      <tr key={x.key} className={FILA_COBRO}>
+        <td colSpan={2} className={TD_ITEM} style={AL_PRINCIPIO}>
+          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-900">
+            <Icono aria-hidden className="h-4 w-4 shrink-0 text-accent" />
+            {x.titulo}
+          </span>
+          <span className={SUB_COBRO}>{x.detalle}</span>
+        </td>
+        <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
+          <LabelCobro>Medio</LabelCobro>
+          {x.medio}
+        </td>
+        <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
+          <LabelCobro>Caja</LabelCobro>
+          {x.caja}
+        </td>
+        <td className={TD_COBRO + " col-span-2"}>
+          <LabelCobro>{x.labelMonto}</LabelCobro>
+          {x.monto}
+        </td>
+        <td className="absolute right-2 top-2 block lg:static lg:table-cell lg:pr-2 lg:pt-3 lg:align-top">
+          {x.quitar && (
+            <IconButton
+              aria-label={`Quitar · ${x.titulo}`}
+              icon={Trash2}
+              variant="danger-ghost"
+              size="md"
+              onClick={x.quitar}
+            />
+          )}
+        </td>
+      </tr>
     );
   }
 
   /** Precio del stock de un ítem (referencia, no se edita). */
   function precioStockTexto(it: DraftItem): string {
     if (it.precioStockArs !== undefined) {
-      return `${fmtArs(it.precioStockArs)}${it.precioListaCat !== undefined ? ` (≈ ${usdPegado(it.precioListaCat)})` : ""}`;
+      return `${fmtArs(it.precioStockArs)}${it.precioListaCat !== undefined ? ` (≈ ${fmtUsd(it.precioListaCat)})` : ""}`;
     }
     if (it.precioListaCat === undefined) return "—";
     return (
-      usdPegado(it.precioListaCat) +
-      (it.precioMayoristaCat != null ? ` · mayorista ${usdPegado(it.precioMayoristaCat)}` : "")
+      fmtUsd(it.precioListaCat) +
+      (it.precioMayoristaCat != null ? ` · mayorista ${fmtUsd(it.precioMayoristaCat)}` : "")
     );
   }
 
   function confirmarClick() {
-    // Falta o sobra plata: primero el cartel «¿Seguro…?»; si se acepta, la
+    // Sobra plata: primero el cartel «¿Seguro…?»; si se acepta, la
     // venta se guarda con esa diferencia.
     if (diferenciaPendiente !== 0) setConfirmMonto(true);
     else submit();
@@ -3838,7 +3995,8 @@ function NuevaVentaDialog({
       size="4xl"
       title="Nueva venta"
       formulario
-      description="El número de venta se asigna al confirmar"
+      compacto
+      description="El número se asigna al confirmar"
       footer={
         paso === "datos" ? (
           <>
@@ -3883,28 +4041,67 @@ function NuevaVentaDialog({
         )
       }
     >
-      {/* Pasos: 1 Datos de la venta · 2 Cobro. */}
-      <div className="mb-4 flex items-center justify-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant={paso === "datos" ? "primary" : "ghost"}
-          aria-current={paso === "datos" ? "step" : undefined}
-          onClick={() => setPaso("datos")}
-        >
-          1 · Datos de la venta
-        </Button>
-        <span aria-hidden className="h-px w-8 bg-neutral-300" />
-        <Button
-          type="button"
-          size="sm"
-          variant={paso === "cobro" ? "primary" : "ghost"}
-          aria-current={paso === "cobro" ? "step" : undefined}
-          disabled={!!motivoDatos}
-          onClick={irACobro}
-        >
-          2 · Cobro
-        </Button>
+      {/* Pasos (al centro) y cotización de la venta (a la derecha). */}
+      <div className="mb-4 grid items-center gap-x-4 gap-y-2.5 lg:grid-cols-[1fr_auto_1fr]">
+        <div className="flex items-center justify-center gap-1.5 lg:col-start-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={paso === "datos" ? "primary" : "ghost"}
+            icon={paso === "cobro" ? Check : undefined}
+            aria-current={paso === "datos" ? "step" : undefined}
+            onClick={() => setPaso("datos")}
+          >
+            {paso === "datos" ? "1 · Datos de la venta" : "Datos de la venta"}
+          </Button>
+          <ArrowRight aria-hidden className="h-5 w-5 shrink-0 text-accent" />
+          <Button
+            type="button"
+            size="sm"
+            variant={paso === "cobro" ? "primary" : "ghost"}
+            aria-current={paso === "cobro" ? "step" : undefined}
+            disabled={!!motivoDatos}
+            onClick={irACobro}
+          >
+            2 · Cobro
+          </Button>
+        </div>
+        {paso === "cobro" && !ventaRegalo && (
+          <div className="flex items-center justify-center gap-2 text-[13px] text-neutral-700 lg:justify-end">
+            <label htmlFor="cotizacion-venta" className="font-medium">
+              Dólar
+            </label>
+            <Input
+              id="cotizacion-venta"
+              type="text"
+              inputMode="numeric"
+              className="!h-9 !w-28 !text-center tabular-nums"
+              value={`$ ${fmtNum(Math.round(dolarVenta))}`}
+              onChange={(e) => {
+                const n = Number(e.target.value.replace(/\D/g, "")) || 0;
+                if (n > 0) {
+                  setCotizacionManual(true);
+                  cambiarCotizacion(n);
+                }
+              }}
+            />
+            {cotizacionManual && Math.round(dolarVenta) !== Math.round(dolarVentaApi) ? (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => {
+                  setCotizacionManual(false);
+                  cambiarCotizacion(dolarVentaApi);
+                }}
+              >
+                Usar {fmtArs(dolarVentaApi)}
+              </Button>
+            ) : (
+              <span className="text-xs text-neutral-500">blue de hoy</span>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
@@ -4062,7 +4259,7 @@ function NuevaVentaDialog({
                 {items.map((it) => (
                   <li key={it._k} className="flex items-center gap-2 px-3 py-2 text-sm">
                     <span className="shrink-0 tabular-nums text-neutral-500">{it.cantidad}x</span>
-                    <span className="min-w-0 flex-1 truncate text-start uppercase text-neutral-900">
+                    <span className="min-w-0 flex-1 break-words text-start uppercase text-neutral-900 sm:truncate">
                       {it.detalle}
                     </span>
                     {it.estadoEquipo && (
@@ -4116,389 +4313,425 @@ function NuevaVentaDialog({
             cobrado), el total, lo general (seña, vuelto, canje, cotización) y
             el aviso de si falta o sobra plata. */}
         {paso === "cobro" && (
-        <Card className="p-4 lg:col-span-2">
-          <Eyebrow>Cobro</Eyebrow>
-          <div className="overflow-x-auto rounded-lg border border-neutral-200">
-            <table className="w-full min-w-[52rem] text-sm">
-              <thead>
+        <div className="space-y-3 lg:col-span-2">
+          <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white/70">
+            <table className="block w-full text-sm lg:table lg:table-fixed">
+              <colgroup className="hidden lg:table-column-group">
+                <col />
+                <col className="w-[11.5rem] xl:w-[13rem]" />
+                <col className="w-[11.5rem] xl:w-[13rem]" />
+                <col className="w-[9.5rem] xl:w-[10.5rem]" />
+                <col className="w-[8.5rem] xl:w-[10rem]" />
+                {hayExtras && <col className="w-12" />}
+              </colgroup>
+              <thead className="hidden lg:table-header-group">
                 <tr className="text-xs">
-                  <th className="px-3 py-2">Ítem</th>
-                  <th className="px-2 py-2">Precio del stock</th>
-                  <th className="px-2 py-2">Precio final</th>
-                  <th className="px-2 py-2">Medio</th>
-                  <th className="px-2 py-2">Caja</th>
-                  <th className="px-2 py-2">Cobrado</th>
+                  <th className="px-3 py-2.5">Ítem</th>
+                  <th className="px-2 py-2.5">Precio final</th>
+                  <th className="px-2 py-2.5">Medio</th>
+                  <th className="px-2 py-2.5">Caja</th>
+                  <th className="px-2 py-2.5">Cobrado</th>
+                  {hayExtras && <th />}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="block lg:table-row-group">
                 {items.map((it) => {
                   const pago = pagos.find((x) => x.itemK === it._k);
-                  const partes = pago && !it.regalo ? partesPago(pago, it.detalle, true) : null;
+                  const partes = pago && !it.regalo ? partesPago(pago, it.detalle) : null;
                   const enPesos = it.precioArs !== undefined;
                   return (
-                    <tr key={it._k}>
-                      <td className="max-w-[16rem] px-3 pb-5 pt-2" style={AL_PRINCIPIO}>
-                        <span className="block truncate text-[13px] uppercase text-neutral-900" title={it.detalle}>
+                    <tr key={it._k} className={FILA_COBRO}>
+                      <td className={TD_ITEM} style={AL_PRINCIPIO}>
+                        <span className="block text-[13px] font-medium uppercase leading-snug text-neutral-900 [overflow-wrap:anywhere]" title={it.detalle}>
                           {it.cantidad > 1 ? `${it.cantidad}x ` : ""}
                           {it.detalle}
                         </span>
-                      </td>
-                      <td className="whitespace-nowrap px-2 pb-5 pt-2 text-[12px] tabular-nums text-neutral-500">
-                        {precioStockTexto(it)}
+                        {!it.regalo && (
+                          <span className={SUB_COBRO}>Stock {precioStockTexto(it)}</span>
+                        )}
                       </td>
                       {it.regalo ? (
-                        <td colSpan={4} className="px-2 pb-5 pt-2">
+                        <td colSpan={hayExtras ? 5 : 4} className={TD_COBRO + " col-span-2"}>
                           <ChipRegalo /> <span className="text-[12px] text-neutral-500">no se cobra</span>
                         </td>
                       ) : (
                         <>
-                          <td className="w-[13rem] px-2 pb-5 pt-2">
-                            <div className="relative">
-        <div className="mx-auto mt-0.5 flex h-9 max-w-[13rem] items-center rounded-lg border border-neutral-300 bg-white/70 pl-1 pr-2 transition-colors focus-within:border-accent">
-          <select
-            value={enPesos ? "ars" : "usd"}
-            onChange={(e) => cambiarMonedaPrecio(it, e.target.value as "usd" | "ars")}
-            className="!h-7 !w-14 shrink-0 cursor-pointer !rounded-md !border-0 !bg-neutral-100 !px-1 text-xs font-semibold text-neutral-800 !text-center ![text-align-last:center] outline-none"
-            aria-label={`Moneda del precio final de ${it.detalle}`}
-          >
-            <option value="usd">U$</option>
-            <option value="ars">$</option>
-          </select>
-          {enPesos ? (
-            <input
-              type="text"
-              inputMode="numeric"
-              value={it.precioArs ? fmtNum(it.precioArs) : ""}
-              placeholder="0"
-              onChange={(e) => {
-                const ars = Number(e.target.value.replace(/\D/g, "")) || 0;
-                updItem(it._k, {
-                  precioArs: ars,
-                  precioUsd: dolarVenta > 0 ? Math.round((ars / dolarVenta) * 100) / 100 : 0,
-                  precioManual: true,
-                });
-              }}
-              aria-label={`Precio final en pesos de ${it.detalle}`}
-              className="!h-7 min-w-0 flex-1 !border-0 !bg-transparent !px-2 text-sm font-semibold !text-center tabular-nums text-neutral-900 outline-none"
-            />
-          ) : (
-            <input
-              type="number"
-              min={0}
-              inputMode="decimal"
-              value={it.precioUsd || ""}
-              placeholder="0"
-              onChange={(e) =>
-                updItem(it._k, {
-                  precioUsd: Math.max(0, Number(e.target.value) || 0),
-                  precioManual: true,
-                })
-              }
-              aria-label={`Precio final en dólares de ${it.detalle}`}
-              className="!h-7 min-w-0 flex-1 !border-0 !bg-transparent !px-2 text-sm font-semibold !text-center tabular-nums text-neutral-900 outline-none"
-            />
-          )}
-        </div>
-        {enPesos && it.precioUsd > 0 && (
-          <p className="pointer-events-none absolute inset-x-0 top-full mt-0.5 whitespace-nowrap text-center text-[11px] tabular-nums text-neutral-500">
-            ≈ {fmtUsd(it.precioUsd)}
-          </p>
-        )}
-                            </div>
+                          <td className={TD_COBRO + " col-span-2"}>
+                            <LabelCobro>Precio final</LabelCobro>
+                            <CasillaMoneda
+                              valor={enPesos ? "ars" : "usd"}
+                              opciones={MONEDAS_PRECIO}
+                              onCambiar={(m) => {
+                                if ((m === "ars") !== enPesos) cambiarMonedaPrecio(it, m);
+                              }}
+                              etiqueta={`Moneda del precio final de ${it.detalle}`}
+                            >
+                              {enPesos ? (
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  value={it.precioArs ? fmtNum(it.precioArs) : ""}
+                                  placeholder="0"
+                                  onChange={(e) => {
+                                    const ars = Number(e.target.value.replace(/\D/g, "")) || 0;
+                                    updItem(it._k, {
+                                      precioArs: ars,
+                                      precioUsd: dolarVenta > 0 ? Math.round((ars / dolarVenta) * 100) / 100 : 0,
+                                      precioManual: true,
+                                    });
+                                  }}
+                                  aria-label={`Precio final en pesos de ${it.detalle}`}
+                                  className={INPUT_CASILLA + " px-2 font-semibold !text-center"}
+                                />
+                              ) : (
+                                <InputUsd
+                                  valor={it.precioUsd}
+                                  onCambiar={(n) => updItem(it._k, { precioUsd: n, precioManual: true })}
+                                  aria-label={`Precio final en dólares de ${it.detalle}`}
+                                  className={INPUT_CASILLA + " px-2 font-semibold !text-center"}
+                                />
+                              )}
+                            </CasillaMoneda>
+                            <span className={SUB_COBRO}>{otraMoneda(it.precioUsd, enPesos)}</span>
                           </td>
-                          <td className="w-[11rem] px-2 pb-5 pt-2">{partes?.medio}</td>
-                          <td className="w-[11rem] px-2 pb-5 pt-2">{partes?.caja}</td>
-                          <td className="w-[11rem] px-2 pb-5 pt-2">
+                          <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
+                            <LabelCobro>Medio</LabelCobro>
+                            {partes?.medio}
+                          </td>
+                          <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
+                            <LabelCobro>Caja</LabelCobro>
+                            {partes?.caja}
+                          </td>
+                          <td className={TD_COBRO + " col-span-2"}>
+                            <LabelCobro>Cobrado</LabelCobro>
                             {partes?.monto}
                           </td>
+                          {hayExtras && <td className="hidden lg:table-cell" />}
                         </>
                       )}
                     </tr>
                   );
                 })}
+                {senaTurnoUsd > 0 &&
+                  filaExtra({
+                    key: "sena-turno",
+                    icono: DollarSign,
+                    titulo: "Seña del turno",
+                    detalle: "Ya está en caja",
+                    medio: <span className="flex h-[42px] items-center justify-center text-neutral-500">—</span>,
+                    caja: <span className="flex h-[42px] items-center justify-center text-neutral-500">—</span>,
+                    labelMonto: "Seña",
+                    monto: (
+                      <span className="flex h-[42px] items-center justify-center font-semibold tabular-nums">
+                        {fmtUsd(senaTurnoUsd)}
+                      </span>
+                    ),
+                  })}
+                {pagoSena &&
+                  !ventaRegalo &&
+                  filaExtra({
+                    key: pagoSena._k,
+                    icono: DollarSign,
+                    titulo: "Seña",
+                    detalle: "Lo que dejó el cliente",
+                    labelMonto: "Seña",
+                    ...partesPago(pagoSena, "Seña"),
+                  })}
+                {vueltoEfectivo &&
+                  filaExtra({
+                    key: "vuelto",
+                    icono: Undo2,
+                    titulo: "Vuelto",
+                    detalle: "Lo que le devolvés",
+                    labelMonto: "Devuelto",
+                    quitar: () => elegirMedioVuelto(""),
+                    medio: (
+                      <Select
+                        value={vueltoEfectivo.medio}
+                        onChange={(e) => elegirMedioVuelto(e.target.value as MedioPago)}
+                        className={SELECT_COBRO}
+                        aria-label="Medio del vuelto"
+                      >
+                        {mediosCaja.map((m) => (
+                          <option key={m} value={m}>
+                            {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
+                          </option>
+                        ))}
+                      </Select>
+                    ),
+                    caja: (
+                      <Select
+                        value={vueltoEfectivo.cajaId}
+                        onChange={(e) => {
+                          const caja = cajasSenaVuelto.find((c) => c.id === e.target.value);
+                          if (caja) setVuelto({ ...vueltoEfectivo, cajaId: caja.id, caja: caja.moneda });
+                        }}
+                        className={SELECT_COBRO}
+                        aria-label="Caja de la que sale el vuelto"
+                      >
+                        {cajasSenaVuelto.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+                          </option>
+                        ))}
+                      </Select>
+                    ),
+                    monto: (
+                      <>
+                        <Input
+                          type="text"
+                          inputMode="numeric"
+                          className="!text-center tabular-nums"
+                          placeholder={vueltoEfectivo.caja === "ars" ? "$ 0" : "U$ 0"}
+                          aria-label={vueltoEfectivo.caja === "ars" ? "Vuelto en pesos" : "Vuelto en dólares"}
+                          value={montoCasilla(vueltoEfectivo.montoUsd, vueltoEfectivo.caja === "ars")}
+                          onChange={(e) =>
+                            setVuelto({
+                              ...vueltoEfectivo,
+                              montoUsd: usdDeCasilla(e.target.value, vueltoEfectivo.caja === "ars"),
+                            })
+                          }
+                        />
+                        <span className={SUB_COBRO}>
+                          {otraMoneda(vueltoEfectivo.montoUsd, vueltoEfectivo.caja === "ars")}
+                        </span>
+                      </>
+                    ),
+                  })}
+                {!ventaRegalo &&
+                  pagosCanje.map((p, i) => {
+                    const titulo = pagosCanje.length > 1 ? `Canje ${i + 1}` : "Canje";
+                    return filaExtra({
+                      key: p._k,
+                      icono: Smartphone,
+                      titulo,
+                      detalle: p.canje ? resumenCanje(p.canje) : "Falta completar el equipo",
+                      labelMonto: "Valor del equipo",
+                      ...partesPago(p, titulo),
+                    });
+                  })}
               </tbody>
             </table>
-          </div>
-
-          <div className="mt-3 space-y-2">
-              <div className="space-y-1.5 rounded-lg border border-neutral-200 px-4 py-2">
-                <div className="flex items-center justify-between gap-2 text-[13px] text-neutral-600">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums">{usdPegado(subtotalPrecio)}</span>
-                </div>
-                {!ventaRegalo && (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-neutral-600">
-                  <span>Descuento</span>
-                  {/* Una sola casilla de ancho fijo: tipo (U$ / %), valor y, con %,
-                      el monto resultante adentro. Así no se mueve al escribir. Los
-                      «!» le ganan al estilo de casillas del modo formulario. */}
-                  <div className="flex h-9 w-56 items-center rounded-lg border border-neutral-300 bg-white/70 pl-1 pr-3 transition-colors focus-within:border-accent">
-                    <select
-                      value={descuentoTipo}
-                      onChange={(e) => setDescuentoTipo(e.target.value as "usd" | "pct")}
-                      className="!h-7 !w-14 shrink-0 cursor-pointer !rounded-md !border-0 !bg-neutral-100 !px-1 text-xs font-semibold text-neutral-800 !text-center ![text-align-last:center] outline-none"
-                      aria-label="Tipo de descuento"
-                    >
-                      <option value="usd">U$</option>
-                      <option value="pct">%</option>
-                    </select>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={descuentoValor}
-                      onChange={(e) => setDescuentoValor(e.target.value.replace(/[^\d.,]/g, ""))}
-                      placeholder="0"
-                      className="!h-7 min-w-0 flex-1 !border-0 !bg-transparent !px-2 text-sm !text-center tabular-nums text-neutral-900 outline-none"
-                      aria-label={descuentoTipo === "pct" ? "Descuento en porcentaje" : "Descuento en dólares"}
-                    />
-                    <span className="w-16 shrink-0 text-right text-xs font-medium tabular-nums text-neutral-800">
-                      {ajusteAplicado > 0 ? "−" + usdPegado(ajusteAplicado) : ""}
-                    </span>
-                  </div>
-                </div>
-                )}
-                {!ventaRegalo && errorAjusteMsg && (
-                  <p className="text-[11px] text-red-600">{errorAjusteMsg}</p>
-                )}
-              </div>
-              <div
-                className="flex items-center justify-between gap-2 rounded-lg px-5 py-2"
-                style={{ backgroundColor: "var(--accent-soft)" }}
-              >
-                <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-neutral-900">
-                  Total
-                  {ventaRegalo && <ChipRegalo />}
-                </span>
-                <span className="text-sm font-semibold tabular-nums">{usdPegado(totalPrecio)}</span>
-              </div>
-              {puedeVerCosto && (
-                <RentabilidadEnVivo
-                  costoUsd={rentabilidadFinal.costoUsd}
-                  gananciaUsd={rentabilidadFinal.gananciaUsd}
-                  margenPct={rentabilidadFinal.margenPct}
-                  sinCosto={itemsConCosto.filter((i) => i.costoUsd === undefined).length}
-                />
-              )}
-          </div>
-
-          <p className="mb-1.5 mt-4 text-center text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Seña, vuelto y canje
-          </p>
-
-          {ventaRegalo ? (
-            <p className="rounded-lg bg-neutral-50 px-3 py-2 text-center text-[13px] text-neutral-600">
-              Venta de regalo: todos los ítems son regalo, no se cobra (U$0) y no lleva pagos.
-            </p>
-          ) : (
-          <>
-              <div className="space-y-1.5">
-                {senaTurnoUsd > 0 && (
-                  <div className="flex items-center gap-2 rounded-lg border border-neutral-200 p-1.5">
-                    <EtiquetaFilaPago tono="sena" className="!w-[4.75rem]">Seña</EtiquetaFilaPago>
-                    <p className="min-w-0 flex-1 text-center text-[13px] text-neutral-700">
-                      Del turno · <span className="font-semibold tabular-nums">{fmtUsd(senaTurnoUsd)}</span>{" "}
-                      <span className="text-neutral-500">(ya está en caja)</span>
-                    </p>
-                  </div>
-                )}
-                {pagosCanje.map((p, i) =>
-                  renderFilaPago(p, pagosCanje.length > 1 ? `Canje ${i + 1}` : "Canje", "metodo"),
-                )}
-                {pagoSena && renderFilaPago(pagoSena, "Seña", "sena")}
-                {vuelto && (
-                  <div className={FILA_PAGO}>
-                    <EtiquetaFilaPago tono="vuelto" className={ETIQUETA_FILA_PAGO}>Vuelto</EtiquetaFilaPago>
-                    <Select
-                      value={vuelto.medio}
-                      onChange={(e) => elegirMedioVuelto(e.target.value as MedioPago | "")}
-                      className={MEDIO_FILA_PAGO}
-                      aria-label="Medio del vuelto"
-                    >
-                      <option value="">Sin vuelto</option>
-                      {mediosCaja.map((m) => (
-                        <option key={m} value={m}>
-                          {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
-                        </option>
-                      ))}
-                    </Select>
-                    <Select
-                      value={vuelto.cajaId}
-                      onChange={(e) => {
-                        const caja = cajasSenaVuelto.find((c) => c.id === e.target.value);
-                        if (caja) setVuelto({ ...vuelto, cajaId: caja.id, caja: caja.moneda });
-                      }}
-                      className={cn(CAJA_FILA_PAGO, SELECT_CENTRADO)}
-                      aria-label="Caja de la que sale el vuelto"
-                    >
-                      {cajasSenaVuelto.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
-                        </option>
-                      ))}
-                    </Select>
-                    <IconButton
-                      aria-label="Quitar el vuelto"
-                      icon={Trash2}
-                      variant="danger-ghost"
-                      size="md"
-                      className={QUITAR_FILA_PAGO}
-                      onClick={() => elegirMedioVuelto("")}
-                    />
-                    <div className={MONTO_FILA_PAGO}>
-                      {vuelto.caja === "ars" ? (
-                        <>
-                        <Input
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="Vuelto $"
-                          aria-label="Vuelto en pesos"
-                          className="min-w-0 flex-1 !text-center tabular-nums"
-                          value={
-                            vuelto.montoUsd
-                              ? `$${fmtNum(Math.round(vuelto.montoUsd * dolarVenta))}`
-                              : ""
-                          }
-                          onChange={(e) => {
-                            const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                            setVuelto({ ...vuelto, montoUsd: raw / dolarVenta });
-                          }}
-                        />
-                        {vuelto.montoUsd > 0 && (
-                          <span className="shrink-0 whitespace-nowrap text-[11px] text-neutral-500">
-                            ≈ {fmtUsd(vuelto.montoUsd)}
-                          </span>
-                        )}
-                        </>
-                      ) : (
-                        <Input
-                          className="min-w-0 flex-1 !text-center tabular-nums"
-                          type="text"
-                          inputMode="numeric"
-                          placeholder="Vuelto U$"
-                          aria-label="Vuelto en dólares"
-                          value={vuelto.montoUsd ? `U$${fmtNum(Math.round(vuelto.montoUsd))}` : ""}
-                          onChange={(e) => {
-                            const raw = Number(e.target.value.replace(/\D/g, "")) || 0;
-                            setVuelto({ ...vuelto, montoUsd: raw });
-                          }}
-                        />
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-                {!modoDemo && (
-                  <Button type="button" variant="ghost" size="sm" icon={Plus} onClick={addCanje}>
-                    Canje
-                  </Button>
-                )}
-                {!modoDemo && !pagoSena && (
+            {!modoDemo && !ventaRegalo && (
+              <div className="flex flex-wrap items-center justify-center gap-2 border-t border-neutral-200 px-3.5 py-2.5">
+                <span className="text-[13px] text-neutral-500">Agregar</span>
+                {!pagoSena && (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="tonal"
                     size="sm"
-                    icon={Plus}
+                    icon={DollarSign}
                     onClick={() => mediosCaja[0] && elegirMedioSena(mediosCaja[0])}
                     disabled={mediosCaja.length === 0}
                   >
                     Seña
                   </Button>
                 )}
-                {!modoDemo && !vuelto && (
+                {!vuelto && (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="tonal"
                     size="sm"
-                    icon={Plus}
+                    icon={Undo2}
                     onClick={() => mediosCaja[0] && elegirMedioVuelto(mediosCaja[0])}
                     disabled={mediosCaja.length === 0}
                   >
                     Vuelto
                   </Button>
                 )}
+                <Button type="button" variant="tonal" size="sm" icon={Smartphone} onClick={addCanje}>
+                  Canje
+                </Button>
               </div>
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-neutral-600">
-                <label htmlFor="cotizacion-venta" className="font-medium">
-                  Cotización del dólar
-                </label>
-                <div className="flex h-8 w-32 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2 focus-within:border-accent">
-                  <span className="text-neutral-500">$</span>
-                  <input
-                    id="cotizacion-venta"
-                    type="text"
-                    inputMode="numeric"
-                    className="min-w-0 flex-1 !text-center tabular-nums outline-none"
-                    value={fmtNum(Math.round(dolarVenta))}
-                    onChange={(e) => {
-                      const n = Number(e.target.value.replace(/\D/g, "")) || 0;
-                      if (n > 0) {
-                        setCotizacionManual(true);
-                        cambiarCotizacion(n);
-                      }
-                    }}
-                  />
-                </div>
-                {cotizacionManual && Math.round(dolarVenta) !== Math.round(dolarVentaApi) ? (
-                  <button
-                    type="button"
-                    className="font-semibold text-accent hover:underline"
-                    onClick={() => {
-                      setCotizacionManual(false);
-                      cambiarCotizacion(dolarVentaApi);
-                    }}
-                  >
-                    Usar la del día ({fmtArs(dolarVentaApi)})
-                  </button>
-                ) : (
-                  <span className="text-neutral-500">blue de hoy</span>
-                )}
-              </div>
-              {/* Sin «Saldar» (21/12): si falta o sobra plata se avisa y la venta
-                  se puede confirmar igual (queda como diferencia). */}
-              <div
-                role="status"
-                aria-live="polite"
-                className={cn(
-                  "mt-3 rounded-lg px-4 py-2.5 text-center text-[13px]",
-                  Math.abs(restante) < 0.005
-                    ? "bg-accent-soft text-accent"
-                    : "border border-accent/30 bg-accent-soft text-accent",
-                )}
-              >
-                {Math.abs(restante) < 0.005 ? (
-                  <span className="inline-flex items-center gap-1 font-semibold">
-                    <Check className="h-3.5 w-3.5" /> Pago completo: lo cobrado coincide con el total
-                  </span>
-                ) : (
-                  <>
-                    <p className="font-semibold tabular-nums">
-                      {textoDiferencia(restante)}
-                      <span className="font-medium">
-                        {" "}· {fmtArs(Math.round(Math.abs(restante) * dolarVenta))}
-                      </span>
-                    </p>
-                    <p className="mt-0.5 text-[12px]">
-                      Total {fmtUsd(totalPrecio)} · cobrado {fmtUsd(totalPrecio - restante)}. Se puede
-                      confirmar igual: queda como diferencia y {restante > 0 ? "baja" : "sube"} la ganancia.
-                    </p>
-                  </>
-                )}
-              </div>
-            {!modoDemo && mediosSinCaja.length > 0 && (
-              <p className="mt-3 text-center text-[11px] text-neutral-500">
-                ¿No aparece cómo te pagaron (ej. transferencia en dólares o USDT)? Cada forma de
-                cobro es una caja: creala en{" "}
-                <a href="/cajas" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
-                  Cajas
-                </a>{" "}
-                con su medio y su moneda, y recargá esta pantalla.
-              </p>
             )}
-          </>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
+            <div className="rounded-2xl border border-neutral-200 bg-white/70 px-4 py-3 text-[13px] text-neutral-700">
+              {(itemsEnDolares.length > 0 || itemsEnPesos.length === 0) && (
+                <div className="flex min-h-[30px] items-center justify-between gap-3">
+                  <span>Subtotal en dólares</span>
+                  <span className="font-medium tabular-nums text-neutral-900">{fmtUsd(subtotalUsd)}</span>
+                </div>
+              )}
+              {itemsEnPesos.length > 0 && (
+                <div className="flex min-h-[30px] items-center justify-between gap-3">
+                  <span>Subtotal en pesos</span>
+                  <span className="font-medium tabular-nums text-neutral-900">{fmtArs(subtotalArs)}</span>
+                </div>
+              )}
+              {!ventaRegalo && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-start">
+                    Descuento
+                    {ajusteAplicado > 0 && (
+                      <span className="block text-[11px] leading-4 tabular-nums text-neutral-500">
+                        −{fmtUsd(ajusteAplicado)}
+                        {descuentoTipo !== "ars" && (
+                          <span className="hidden sm:inline">
+                            {" "}· −{fmtArs(Math.round(ajusteAplicado * dolarVenta))}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  <CasillaMoneda
+                    valor={descuentoTipo}
+                    opciones={TIPOS_DESCUENTO}
+                    onCambiar={cambiarTipoDescuento}
+                    etiqueta="Tipo de descuento"
+                    className="w-[13rem] shrink-0 sm:w-64"
+                  >
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={descuentoValor}
+                      onChange={(e) =>
+                        setDescuentoValor(
+                          descuentoTipo === "ars"
+                            ? textoDeMonto(Number(e.target.value.replace(/\D/g, "")) || 0)
+                            : e.target.value.replace(/[^\d.,]/g, ""),
+                        )
+                      }
+                      placeholder="0"
+                      className={INPUT_CASILLA + " pl-2 pr-3.5 !text-end"}
+                      aria-label={
+                        descuentoTipo === "pct"
+                          ? "Descuento en porcentaje"
+                          : descuentoTipo === "ars"
+                            ? "Descuento en pesos"
+                            : "Descuento en dólares"
+                      }
+                    />
+                  </CasillaMoneda>
+                </div>
+              )}
+              {!ventaRegalo && errorAjusteMsg && (
+                <p className="mt-1 text-end text-[11px] text-red-600">{errorAjusteMsg}</p>
+              )}
+              <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-neutral-200 pt-2.5">
+                <span className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
+                  Total
+                  {ventaRegalo && <ChipRegalo />}
+                </span>
+                <span className="text-end tabular-nums">
+                  <span className="block font-grotesk text-2xl font-semibold leading-tight text-neutral-900">
+                    {fmtUsd(totalPrecio)}
+                  </span>
+                  {totalPrecio > 0 && (
+                    <span className="text-xs text-neutral-500">{otraMoneda(totalPrecio, false)}</span>
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              {ventaRegalo ? (
+                <p className="flex flex-1 items-center justify-center rounded-2xl bg-accent-soft px-4 py-3 text-[13px] text-neutral-700">
+                  Venta de regalo: todos los ítems son regalo, no se cobra y no lleva pagos.
+                </p>
+              ) : (
+                /* Si falta plata no se puede confirmar: se cobra o se pasa a
+                   descuento. Si sobra, se confirma con aviso. */
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex-1 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-start"
+                >
+                  {pagoCompleto ? (
+                    <p className="flex items-center gap-2 text-sm font-semibold text-accent">
+                      <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-white">
+                        <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={3} />
+                      </span>
+                      Pago completo
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-end justify-between gap-x-3 tabular-nums text-accent">
+                      <span>
+                        <span className="block text-[13px] font-semibold">
+                          {restante >= 0 ? "Falta cobrar" : "Sobra"}
+                        </span>
+                        <span className="block font-grotesk text-2xl font-semibold leading-tight">
+                          U$ {textoDeMonto(Math.abs(restante)) || "0"}
+                        </span>
+                      </span>
+                      <span className="font-grotesk text-base font-semibold">
+                        {otraMoneda(Math.abs(restante), false)}
+                      </span>
+                    </div>
+                  )}
+                  <div aria-hidden className="mb-1.5 mt-2.5 h-2 overflow-hidden rounded-full bg-white">
+                    <div
+                      className="h-full rounded-full bg-accent transition-all duration-150"
+                      style={{ width: `${avanceCobro}%` }}
+                    />
+                  </div>
+                  <p className="text-xs tabular-nums text-neutral-600">Cobrado {cobradoTexto}</p>
+                  {hayCobro && !pagoCompleto && (
+                    <p className="mt-1 text-xs text-neutral-700">
+                      {restante > 0
+                        ? "Para confirmar la venta, cobralo o pasalo a descuento."
+                        : "Podés confirmar igual: lo que sobra suma a la ganancia."}
+                      {restante > 0 && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="ml-1.5"
+                          onClick={pasarADescuento}
+                        >
+                          Pasar a descuento
+                        </Button>
+                      )}
+                      {restante < 0 && !vuelto && !modoDemo && mediosCaja.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="ml-1.5"
+                          onClick={() => elegirMedioVuelto(mediosCaja[0])}
+                        >
+                          Agregar vuelto
+                        </Button>
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+              {puedeVerCosto && (
+                <RentabilidadEnVivo
+                  {...rentabilidadFinal}
+                  estimada={!ventaRegalo && (!hayCobro || restante > 0)}
+                  sinCosto={itemsConCosto.filter((i) => i.costoUsd === undefined).length}
+                />
+              )}
+            </div>
+          </div>
+
+          <Field label="Observaciones">
+            <Textarea
+              rows={2}
+              value={observaciones}
+              maxLength={OBSERVACIONES_VENTA_MAX}
+              onChange={(e) => setObservaciones(e.target.value)}
+              placeholder="Opcional: cualquier aclaración sobre la venta"
+              aria-label="Observaciones de la venta"
+            />
+            <p className="mt-1 text-[11px] text-neutral-500">
+              Se ven en el detalle de la venta. No salen en el recibo.
+            </p>
+          </Field>
+
+          {!modoDemo && !ventaRegalo && mediosSinCaja.length > 0 && (
+            <p className="text-center text-xs text-neutral-500">
+              ¿Falta una forma de cobro? Creala en{" "}
+              <a href="/cajas" target="_blank" rel="noopener noreferrer" className="font-semibold text-accent hover:underline">
+                Cajas
+              </a>{" "}
+              con su medio y su moneda, y recargá esta pantalla.
+            </p>
           )}
-        </Card>
+        </div>
         )}
       </div>
 
@@ -4564,7 +4797,7 @@ function NuevaVentaDialog({
       <Dialog
         open={confirmMonto}
         onClose={() => setConfirmMonto(false)}
-        title={diferenciaPendiente > 0 ? "Falta cobrar parte de la venta" : "Se cobró de más"}
+        title="Se cobró de más"
         footer={
           <>
             <Button
@@ -4589,7 +4822,7 @@ function NuevaVentaDialog({
         <p className="text-sm text-neutral-700">
           ¿Seguro que querés pasar la venta con{" "}
           <span className="font-semibold text-accent">
-            {fmtUsd(Math.abs(diferenciaPendiente))} {diferenciaPendiente > 0 ? "menos" : "más"}
+            U$ {textoDeMonto(-diferenciaPendiente)} más
           </span>{" "}
           que el precio de venta?
         </p>

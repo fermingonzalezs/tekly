@@ -10,19 +10,19 @@ actualizado: 2026-12-21
 Una venta puede cobrarse con **varios medios** al mismo tiempo: un poco en efectivo, otro en transferencia, el resto a cuenta corriente.
 
 <Paso n={1} titulo="Un medio por ítem">
-En el paso **Cobro**, cada ítem es **una fila** con su **medio**, su **caja** (si el medio tiene cajas activas) y el **monto cobrado**: por ejemplo, el celular en transferencia y la funda en efectivo. Si además el cliente dejó una seña o entregó un equipo, van en «Seña, vuelto y canje».
+En el paso **Cobro**, cada ítem es **una fila** con su **medio**, su **caja** (si el medio tiene cajas activas) y el **monto cobrado**: por ejemplo, el celular en transferencia y la funda en efectivo. Si además el cliente dejó una seña o entregó un equipo, sumalos con **Agregar**, al pie de la tabla.
 </Paso>
 
 <Paso n={2} titulo="Fijate si falta o sobra">
-Los montos **no se completan solos**. Abajo un cartel muestra el total de la venta: «Pago completo», «Faltan U$ …» o «Sobran U$ …». Si falta o sobra, la venta **se puede confirmar igual**: lo que falta resta de la ganancia y lo que sobra la suma (ver [Cómo cargar una venta](/ayuda/ventas/nueva-venta)).
+Los montos **no se completan solos**. Abajo un panel muestra cuánto va cobrado: «Pago completo», «Falta cobrar» o «Sobra», con el monto en dólares y en pesos. Si sobra, podés tocar **Agregar vuelto**. **Si falta, la venta no se puede confirmar**: cobrá el resto o tocá **Pasar a descuento** y lo que falta queda como descuento. Si sobra, se puede confirmar igual y suma a la ganancia (ver [Cómo cargar una venta](/ayuda/ventas/nueva-venta)).
 </Paso>
 
 <Paso n={3} titulo="Cobrá en pesos si hace falta">
-Si la caja elegida es en **pesos**, escribís los pesos cobrados en «Cobrado $» y debajo Tekly muestra el equivalente en USD a la cotización del momento. Es el único lugar de la app donde se tipea en ARS en vez de USD.
+Si la caja elegida es en **pesos**, escribís los pesos en «Cobrado» y debajo Tekly muestra el equivalente en USD a la cotización del momento. Es el único lugar de la app donde se tipea en ARS en vez de USD.
 </Paso>
 
 <Paso n={4} titulo="Seña y vuelto">
-La seña, el vuelto y el canje son de la venta entera: van en el bloque **«Seña, vuelto y canje»**, con los botones **+ Seña**, **+ Vuelto** y **+ Canje**. la seña y el vuelto solo aparecen si los agregás (y se quitan con el tachito). En **Seña** cargás lo que dejó el cliente (caja y monto): es un pago más, suma a lo cobrado y entra a la caja con el concepto «Seña · Venta V-…». Elegí un medio en **Vuelto** para indicar de qué caja salió la plata que le devolviste y cuánto (en pesos si la caja es en pesos). El vuelto **se resta** de lo cobrado: si el cliente pagó U$1.000 por una venta de U$850 y le diste U$150 de vuelto, el pago queda completo. Al confirmar, el vuelto genera un **egreso** en esa caja.
+La seña, el vuelto y el canje son de la venta entera: cada uno es una fila más de la tabla, que se suma con los botones **Seña**, **Vuelto** y **Canje** de **Agregar**. La seña y el vuelto solo aparecen si los agregás (y se quitan con el tachito). En **Seña** cargás lo que dejó el cliente (caja y monto): es un pago más, suma a lo cobrado y entra a la caja con el concepto «Seña · Venta V-…». Elegí un medio en **Vuelto** para indicar de qué caja salió la plata que le devolviste y cuánto (en pesos si la caja es en pesos). El vuelto **se resta** de lo cobrado: si el cliente pagó U$1.000 por una venta de U$850 y le diste U$150 de vuelto, el pago queda completo. Al confirmar, el vuelto genera un **egreso** en esa caja.
 </Paso>
 
 <Aviso titulo="Cuenta corriente" tono="info">
@@ -30,7 +30,7 @@ El medio **Cuenta corriente** no entra a ninguna caja: genera una **deuda** del 
 </Aviso>
 
 <Aviso titulo="Si el monto no coincide exacto" tono="warning">
-Si cobrás una cifra distinta al total (por un redondeo o un descuento de último momento), Tekly te pide una confirmación aparte antes de guardar.
+Si cobrás **de menos** (un redondeo o una rebaja de último momento), pasá la diferencia a descuento para poder confirmar. Si cobrás **de más**, Tekly te pide una confirmación aparte antes de guardar.
 </Aviso>
 
 ## Qué pasa después

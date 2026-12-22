@@ -16,7 +16,6 @@ import { MenuAcciones } from "@/components/ui/menu-acciones";
 import {
   Plus,
   Wrench,
-  ArrowRight,
   Check,
   FileText,
   Receipt,
@@ -51,7 +50,7 @@ import {
   ReciboFirmas,
 } from "@/components/recibos/recibo";
 import { TICKET_FLOW, nextTicketStatus, ticketStatus, dotClass, chipTonoClass, medioPago as medioPagoCfg, MEDIOS_CAJA } from "@/lib/status";
-import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, nombrePropio } from "@/lib/format";
+import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, nombrePropio, fmtPorc } from "@/lib/format";
 import { GHOST_STRIPES } from "@/lib/chart";
 import { calcularRestante, saldarUltimoPago, montoConRecargo, montoDoblePago } from "@/lib/ventas";
 import { MontoDoble } from "@/components/ui/monto-doble";
@@ -466,7 +465,7 @@ export function ReparacionesClient({
               onChange={(e) =>
                 setEstFilter(e.target.value as "todos" | TicketStatus)
               }
-              className={cn("col-span-2 w-full sm:hidden", filterPill)}
+              className={cn("col-span-2 w-full sm:hidden", vista !== "tickets" && "hidden", filterPill)}
               aria-label="Filtrar por estado"
             >
               <option value="todos">Todos los estados ({list.length})</option>
@@ -501,7 +500,7 @@ export function ReparacionesClient({
               <Tabs
                 value={vista}
                 onChange={setVista}
-                className="w-full justify-between md:w-auto md:justify-start"
+                className="w-full md:w-auto"
                 options={[
                   { value: "tickets", label: "Tickets", count: list.length },
                   { value: "servicios", label: "Servicios" },
@@ -515,7 +514,7 @@ export function ReparacionesClient({
                   <Input
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
-                    placeholder="Buscar por cliente, equipo o IMEI…"
+                    placeholder="Cliente, equipo o IMEI…"
                     className={cn("w-full pl-9", filterPill)}
                     aria-label="Buscar tickets"
                   />
@@ -577,7 +576,7 @@ export function ReparacionesClient({
                         inputClassName={filterPill}
                         aria-label="Desde"
                       />
-                      <span className="text-xs text-neutral-400">a</span>
+                      <span className="text-xs text-neutral-500">a</span>
                       <InputFecha
                         value={hasta}
                         onChange={(v) => setHasta(v)}
@@ -594,7 +593,7 @@ export function ReparacionesClient({
                         setDesde("");
                         setHasta("");
                       }}
-                      className="text-xs text-neutral-400 hover:text-neutral-600"
+                      className="text-xs text-neutral-500 hover:text-neutral-600"
                     >
                       limpiar fecha
                     </button>
@@ -645,7 +644,7 @@ export function ReparacionesClient({
                     {t.equipo} · {t.falla}
                   </p>
 
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
                     <span>{t.tecnico ?? "Sin asignar"}</span>
                     <ChipEstadoTicket estado={t.estado} />
                   </div>
@@ -660,7 +659,7 @@ export function ReparacionesClient({
             </Card>
           ))}
           {filtered.length === 0 && (
-            <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+            <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
               No hay tickets con estos filtros.
             </p>
           )}
@@ -668,7 +667,7 @@ export function ReparacionesClient({
         <Card className="hidden overflow-hidden md:block">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+              <tr className="border-b border-neutral-100 text-xs text-neutral-500">
                 <th className={cn("w-px whitespace-nowrap px-3 py-3 text-center", thDivider)}>
                   Contab
                 </th>
@@ -678,7 +677,7 @@ export function ReparacionesClient({
                 <th className={cn("w-[170px] px-3 py-3 text-center", thDivider)}>
                   Cliente
                 </th>
-                <th className={cn("px-5 py-3 text-center", thDivider)}>
+                <th className={cn("min-w-[170px] px-3 py-3 lg:px-5", thDivider)}>
                   Equipo
                 </th>
                 <th className={cn("w-[110px] px-3 py-3 text-center", thDivider)}>
@@ -710,7 +709,7 @@ export function ReparacionesClient({
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-center font-medium text-neutral-500">
                     #{t.id}
-                    <span className="block text-xs font-normal text-neutral-400">
+                    <span className="block text-xs font-normal text-neutral-500">
                       {t.ingreso}
                     </span>
                   </td>
@@ -749,7 +748,7 @@ export function ReparacionesClient({
                   </td>
                   <td className="max-w-[110px] truncate px-3 py-2 text-center text-[13px]" title={t.tecnico ?? undefined}>
                     {t.tecnico ?? (
-                      <span className="text-neutral-400">Sin asignar</span>
+                      <span className="text-neutral-500">Sin asignar</span>
                     )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
@@ -764,7 +763,7 @@ export function ReparacionesClient({
                 <tr>
                   <td
                     colSpan={7}
-                    className="px-5 py-10 text-center text-sm text-neutral-400"
+                    className="px-5 py-10 text-center text-sm text-neutral-500"
                   >
                     No hay tickets con estos filtros.
                   </td>
@@ -863,9 +862,7 @@ export function ReparacionesClient({
                     <>Marcar listo</>
                   ) : (
                     <>
-                      Avanzar a{" "}
-                      {ticketStatus[nextTicketStatus(open.estado)!]?.label}
-                      <ArrowRight className="h-4 w-4" />
+                      Avanzar a {ticketStatus[nextTicketStatus(open.estado)!]?.label}
                     </>
                   )}
                 </Button>
@@ -875,7 +872,7 @@ export function ReparacionesClient({
                   onClick={() => setEntregando(open)}
                   variant="primary" fullOnMobile
                 >
-                  Entregar equipo <ArrowRight className="h-4 w-4" />
+                  Entregar equipo
                 </Button>
               )}
             </>
@@ -895,7 +892,7 @@ export function ReparacionesClient({
                   <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                     IMEI
                   </p>
-                  <p className="flex flex-1 items-center justify-center pt-1.5 text-sm font-normal text-neutral-600"><span className="truncate">
+                  <p className="flex flex-1 items-center justify-center pt-1.5 text-[13px] font-normal sm:text-sm text-neutral-600"><span className="break-all">
                     {open.imei}
                   </span></p>
                 </Card>
@@ -912,7 +909,7 @@ export function ReparacionesClient({
                     <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                       Clave / código
                     </p>
-                    <p className="flex flex-1 items-center justify-center pt-1.5 text-sm font-normal text-neutral-600"><span className="truncate">
+                    <p className="flex flex-1 items-center justify-center pt-1.5 text-[13px] font-normal sm:text-sm text-neutral-600"><span className="truncate">
                       {open.claveCodigo}
                     </span></p>
                   </Card>
@@ -974,7 +971,7 @@ export function ReparacionesClient({
                       />
                     </div>
                     <p className="mt-1 text-center text-[11px] tabular-nums text-neutral-500">
-                      Paso {cur + 1} de {TICKET_FLOW.length} · {pct} %
+                      Paso {cur + 1} de {TICKET_FLOW.length} · {pct}%
                     </p>
                   </div>
                 );
@@ -988,9 +985,9 @@ export function ReparacionesClient({
                       key={s}
                       className={cn(
                         "rounded-md px-2 py-1 text-[11px] font-medium",
-                        idx < cur && "bg-emerald-50 text-emerald-600",
+                        idx < cur && "bg-emerald-50 text-emerald-700",
                         idx === cur && "bg-accent text-white",
-                        idx > cur && "bg-neutral-100 text-neutral-400",
+                        idx > cur && "bg-neutral-100 text-neutral-500",
                       )}
                     >
                       {ticketStatus[s].label}
@@ -1016,7 +1013,7 @@ export function ReparacionesClient({
                 </button>
               </div>
               {open.servicios.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-6 text-center text-sm text-neutral-400">
+                <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-6 text-center text-sm text-neutral-500">
                   Sin servicios cargados todavía.
                 </p>
               ) : (
@@ -1476,17 +1473,17 @@ function RentabilidadTicket({
       valor: fmtUsd(r.gananciaUsd),
       clase: r.gananciaUsd < 0 ? "text-red-600" : "text-emerald-700",
     },
-    { label: "Margen", valor: r.margenPct === null ? "—" : `${r.margenPct.toFixed(1)}%` },
+    { label: "Margen", valor: r.margenPct === null ? "—" : fmtPorc(r.margenPct, 1) },
   ];
   return (
     <div className="mt-4">
       <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
         Rentabilidad
       </p>
-      <div className="grid grid-cols-4 divide-x divide-neutral-100 rounded-xl border border-neutral-200 bg-white">
+      <div className="grid grid-cols-2 rounded-xl border border-neutral-200 bg-white sm:grid-cols-4 sm:divide-x sm:divide-neutral-100">
         {celdas.map((c) => (
           <div key={c.label} className="px-2 py-2.5 text-center">
-            <p className="truncate text-[9px] font-semibold uppercase tracking-wider text-neutral-500">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
               {c.label}
             </p>
             <p className={cn("mt-1 font-grotesk text-sm font-semibold tabular-nums text-neutral-900", c.clase)}>
@@ -1855,7 +1852,7 @@ function AgregarItemDialog({
               cotizacion={dolarVenta}
             />
             {repuestoSel && cantidad > repuestoSel.stock && (
-              <p className="text-xs text-red-500 sm:col-span-3">
+              <p className="text-xs text-red-600 sm:col-span-3">
                 No hay stock suficiente (quedan {repuestoSel.stock}).
               </p>
             )}
@@ -2065,25 +2062,25 @@ function NuevoTicketDialog({
               placeholder="iPhone 13 Pro 128GB"
             />
           </Field>
-          <Field label="Serial / IMEI (opcional)">
-            <Input value={imei} onChange={(e) => setImei(e.target.value)} />
+          <Field label="Serial / IMEI">
+            <Input value={imei} onChange={(e) => setImei(e.target.value)} placeholder="Opcional" />
           </Field>
-          <Field label="Color (opcional)">
+          <Field label="Color">
             <Input
               value={checklist.color}
               onChange={(e) => setChecklist((c) => ({ ...c, color: e.target.value }))}
               placeholder="Ej: Negro"
             />
           </Field>
-          <Field label="Reparación solicitada (opcional)">
+          <Field label="Reparación solicitada">
             <Input
               value={reparacionSolicitada}
               onChange={(e) => setReparacionSolicitada(e.target.value)}
               placeholder="Ej: Cambio de pantalla"
             />
           </Field>
-          <Field label="Clave / código de desbloqueo (opcional)" className="sm:col-span-3">
-            <Input value={claveCodigo} onChange={(e) => setClaveCodigo(e.target.value)} />
+          <Field label="Clave / código de desbloqueo" className="sm:col-span-3">
+            <Input value={claveCodigo} onChange={(e) => setClaveCodigo(e.target.value)} placeholder="Opcional" />
           </Field>
           <Field label="Falla reportada" className="sm:col-span-2">
             <Textarea
@@ -2093,7 +2090,7 @@ function NuevoTicketDialog({
               placeholder="Descripción de la falla…"
             />
           </Field>
-          <Field label="Técnico (opcional)">
+          <Field label="Técnico">
             <Select value={tecnicoId} onChange={(e) => setTecnicoId(e.target.value)}>
               <option value="">Sin asignar</option>
               {tecnicos.map((t) => (
@@ -2103,7 +2100,7 @@ function NuevoTicketDialog({
               ))}
             </Select>
           </Field>
-          <Field label="Descripción del equipo (opcional)" className="sm:col-span-3">
+          <Field label="Descripción del equipo" className="sm:col-span-3">
             <Textarea
               rows={2}
               value={descripcionEquipo}
@@ -2419,8 +2416,8 @@ function EntregarEquipoDialog({
 
           <div className="space-y-2">
             {pagos.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center text-[13px] text-neutral-400">
-                Reparación sin costo -- no se registra ningún pago.
+              <p className="rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center text-[13px] text-neutral-500">
+                Reparación sin costo — no se registra ningún pago.
               </p>
             ) : (
               pagos.map((p) => {
@@ -2488,7 +2485,7 @@ function EntregarEquipoDialog({
                               }}
                             />
                             {p.montoUsd > 0 && (
-                              <span className="shrink-0 text-[11px] text-neutral-400">
+                              <span className="shrink-0 text-[11px] text-neutral-500">
                                 ≈ {fmtUsd(p.montoUsd)}
                               </span>
                             )}
@@ -2510,7 +2507,7 @@ function EntregarEquipoDialog({
                       </div>
                     </div>
                     {recargoPct > 0 && p.montoUsd > 0 && (
-                      <p className="pl-1 text-[11px] text-amber-600">
+                      <p className="pl-1 text-[11px] text-amber-700">
                         + {recargoPct}% recargo → cobra{" "}
                         {fmtUsd(montoConRecargo(p.montoUsd, recargoPct))}
                       </p>
@@ -2531,12 +2528,12 @@ function EntregarEquipoDialog({
               + Agregar medio
             </button>
             {Math.abs(restante) < 0.005 ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
                 <Check className="h-3.5 w-3.5" /> Pago completo
               </span>
             ) : (
               <span className="flex items-center gap-2 text-xs font-semibold">
-                <span className={restante > 0 ? "text-amber-600" : "text-red-500"}>
+                <span className={restante > 0 ? "text-amber-700" : "text-red-600"}>
                   {restante > 0 ? "Faltan " : "Sobran "}
                   {fmtUsd(Math.abs(restante))}
                 </span>

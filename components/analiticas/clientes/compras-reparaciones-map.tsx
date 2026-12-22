@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, plural } from "@/lib/format";
 import { SIN_PROCEDENCIA, type ClienteIntel } from "@/lib/clientes-inteligencia";
 import { TooltipBox } from "./tooltip";
 
@@ -63,41 +63,29 @@ export function ComprasReparacionesMap({
           Sin clientes con operaciones todavía.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="relative h-64">
             {/* divisiones de zona: medianas de compras y reparaciones */}
             <div
               className="absolute inset-y-0 border-l border-dashed border-neutral-200"
               style={{ left: `${xToPct(medCompras)}%` }}
             />
-            <span
-              className="absolute -translate-x-1/2 whitespace-nowrap bg-white px-1 text-[10px] tabular-nums text-neutral-500"
-              style={{ left: `${xToPct(medCompras)}%`, top: -2 }}
-            >
-              mediana {medCompras}
-            </span>
             <div
               className="absolute inset-x-0 border-t border-dashed border-neutral-200"
               style={{ bottom: `${yToPct(medReparaciones)}%` }}
             />
-            <span
-              className="absolute -translate-y-1/2 whitespace-nowrap bg-white px-1 text-[10px] tabular-nums text-neutral-500"
-              style={{ bottom: `${yToPct(medReparaciones)}%`, left: 2 }}
-            >
-              mediana {medReparaciones}
-            </span>
 
             {/* zonas: guías visuales, no clasificación */}
-            <span className="absolute bottom-1.5 left-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-300">
+            <span className="absolute bottom-1.5 left-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
               ocasionales
             </span>
-            <span className="absolute bottom-1.5 right-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-300">
+            <span className="absolute bottom-1.5 right-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
               compradores
             </span>
-            <span className="absolute left-1.5 top-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-300">
+            <span className="absolute left-1.5 top-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
               técnicos
             </span>
-            <span className="absolute right-1.5 top-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-300">
+            <span className="absolute right-1.5 top-1.5 text-[10px] font-medium uppercase tracking-wide text-neutral-500">
               completos
             </span>
 
@@ -111,6 +99,7 @@ export function ComprasReparacionesMap({
                 <Link
                   key={c.id}
                   href={`/clientes?open=${c.id}`}
+                  aria-label={`Ver la ficha de ${c.nombre}`}
                   onMouseEnter={() => setHover({ cliente: c, left, bottom, d })}
                   onMouseLeave={() => setHover((h) => (h?.cliente.id === c.id ? null : h))}
                   className={cn(
@@ -154,12 +143,13 @@ export function ComprasReparacionesMap({
             )}
           </div>
 
-          <div className="relative mt-1 border-t border-neutral-200 pt-1 text-[10px] tabular-nums text-neutral-500">
+          <div className="relative mt-1 h-5 border-t border-neutral-200 pt-1 text-[10px] tabular-nums text-neutral-500">
             <span className="absolute left-1">0 compras</span>
-            <span className="absolute right-1">{maxX} compras</span>
+            <span className="absolute right-1">{plural(maxX, "compra")}</span>
           </div>
           <p className="mt-1.5 text-[11px] text-neutral-500">
-            Arriba = más reparaciones{ocultos > 0 && ` · +${ocultos} de menor gasto no mostrados`}
+            Arriba = más reparaciones · línea punteada = mediana ({plural(medCompras, "compra")},{" "}
+            {plural(medReparaciones, "reparación", "reparaciones")}){ocultos > 0 && ` · +${ocultos} de menor gasto no mostrados`}
           </p>
         </div>
       )}

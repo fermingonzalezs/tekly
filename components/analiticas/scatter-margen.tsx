@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
 import { chartColor } from "@/lib/chart";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import type { MargenPorTipo } from "@/lib/analiticas";
 
 /** Scatter margen vs facturación: un punto por rubro -- X = facturación
@@ -51,7 +51,7 @@ export function ScatterMargen({
           Sin ventas con costo cargado en el período filtrado.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="relative h-56">
             {/* grilla horizontal con labels de margen % */}
             {[0.25, 0.5, 0.75].map((f) => {
@@ -101,7 +101,7 @@ export function ScatterMargen({
                       height: d,
                       background: chartColor(p.i),
                     }}
-                    title={`${p.tipo}: facturación ${fmtUsd(p.facturacionUsd)} · margen ${p.margenPct.toFixed(1)}% · ganancia ${fmtUsd(p.gananciaUsd)} · ${p.operaciones} operaciones`}
+                    title={`${p.tipo}: facturación ${fmtUsd(p.facturacionUsd)} · margen ${fmtPorc(p.margenPct, 1)} · ganancia ${fmtUsd(p.gananciaUsd)} · ${p.operaciones} operaciones`}
                   />
                   <span
                     className="absolute -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-neutral-600"

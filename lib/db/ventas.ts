@@ -15,6 +15,7 @@ import {
   celularCanjeBorrable,
   cobradoNeto,
   errorVuelto,
+  OBSERVACIONES_VENTA_MAX,
   errorAjuste,
   errorItemsVenta,
   esVentaRegalo,
@@ -132,6 +133,7 @@ type VentaRow = {
   pagos: Pago[];
   vuelto?: VueltoVenta | null;
   cotizacion?: number | string | null;
+  observaciones?: string | null;
   margen_pct: number | null;
   cambios_venta?: CambioRow[] | null;
   tipo: "venta" | "reparacion";
@@ -139,7 +141,7 @@ type VentaRow = {
 };
 
 const VENTA_COLS =
-  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, detalle, cantidad, precio_usd, precio_lista_usd, precio_ars, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, margen_pct, tipo, contabilizado_at, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
+  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, detalle, cantidad, precio_usd, precio_lista_usd, precio_ars, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, observaciones, margen_pct, tipo, contabilizado_at, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
 
 function toVentaItem(row: VentaItemRow): VentaItem {
   return {
@@ -194,6 +196,7 @@ function toVenta(
     pagos: row.pagos ?? [],
     vuelto: row.vuelto ?? undefined,
     cotizacion: Number(row.cotizacion) > 0 ? Number(row.cotizacion) : undefined,
+    observaciones: row.observaciones ?? undefined,
     margenPct: row.margen_pct ?? 0,
     cambios: (row.cambios_venta ?? [])
       .slice()
@@ -690,9 +693,11 @@ export type CreateVentaInput = {
   /** Diferencia total pedida, firmada (U$): >0 descuenta, <0 recarga. */
   ajusteUsd?: number;
   /** Diferencia de cobro que el usuario aceptó en el cartel de confirmación
-   * (U$, firmada: >0 faltó, <0 sobró). Se revalida contra el total
+   * (U$, solo puede sobrar: < 0). Se revalida contra el total
    * recalculado: tiene que coincidir con total − cobrado (`errorDiferencia`). */
   diferenciaAceptadaUsd?: number;
+  /** Aclaraciones libres (uso interno). */
+  observaciones?: string;
   /** La venta entera es un regalo (total 0, sin pagos). */
   regalo?: boolean;
   /** Ignorados: el server recalcula total y margen desde los ítems. */
@@ -802,8 +807,8 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   let ajusteUsd = 0;
   let diferenciaUsd = 0;
   // Lo cobrado (sin recargo: el recargo infla lo que se mueve, no la
-  // conciliación) contra el total recalculado. Un faltante o un sobrante
-  // solo pasan si se aceptaron en el cartel (exactamente ese monto).
+  // conciliación) contra el total recalculado. Un faltante se rechaza; un
+  // sobrante solo pasa si se aceptó en el cartel (exactamente ese monto).
   // El vuelto se resta: Σ pagos − vuelto es lo que realmente quedó.
   const cobradoUsd = cobradoNeto(pagosConSenaTurno, vuelto?.montoUsd ?? 0);
   if (esRegalo) {
@@ -895,6 +900,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
       // Una sola cotización por venta: la misma con la que se calcularon
       // los pesos de cada pago/vuelto y los movimientos de caja.
       cotizacion: data.dolarVenta > 0 ? data.dolarVenta : null,
+      observaciones: data.observaciones?.trim().slice(0, OBSERVACIONES_VENTA_MAX) || null,
       margen_pct: margenPct,
       tipo: data.tipo,
     })

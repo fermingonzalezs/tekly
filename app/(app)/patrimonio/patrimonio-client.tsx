@@ -6,7 +6,7 @@ import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
 import { ButtonLink } from "@/components/ui/button";
 import { GraficoDona, GraficoRanking } from "@/components/seccion/graficos";
-import { fmtArs, fmtDateSlash, fmtUsd } from "@/lib/format";
+import { fmtArs, fmtDateSlash, fmtUsd, fmtPorc, plural } from "@/lib/format";
 import { EvolucionPatrimonio } from "@/components/patrimonio/evolucion-chart";
 import type { Patrimonio, PatrimonioCategoria } from "@/lib/patrimonio";
 import type { PuntoMensual, VariacionPatrimonio } from "@/lib/patrimonio-historial";
@@ -62,16 +62,16 @@ export function PatrimonioClient({
         <p className="text-neutral-600">
           Valuación al{" "}
           <span className="font-medium text-neutral-900">{fmtDateSlash(hoyIso)}</span>
-          <span className="text-neutral-400"> · balance gerencial, no reemplaza al de tu contador</span>
+          <span className="text-neutral-500"> · balance gerencial, no reemplaza al de tu contador</span>
         </p>
         <p className="text-neutral-500">
           Cotización blue{" "}
-          {dolar.fuente === "fallback" && <span className="text-amber-600">(referencia)</span>}:{" "}
+          {dolar.fuente === "fallback" && <span className="text-amber-700">(referencia)</span>}:{" "}
           <span className="font-semibold tabular-nums text-neutral-900">
             {fmtArs(dolar.venta)}
           </span>
           {dolar.actualizado ? (
-            <span className="text-neutral-400"> · actualizada {dolar.actualizado.slice(11, 16)}</span>
+            <span className="text-neutral-500"> · actualizada {dolar.actualizado.slice(11, 16)}</span>
           ) : null}
         </p>
       </div>
@@ -91,7 +91,7 @@ export function PatrimonioClient({
           {...(variacion?.patrimonio != null
             ? { delta: variacion.patrimonio, deltaHint }
             : { hint: "activo − pasivo" })}
-          valueClassName={p.patrimonioNeto < 0 ? "text-red-500" : undefined}
+          valueClassName={p.patrimonioNeto < 0 ? "text-red-600" : undefined}
         />
         <StatCard
           label="Activo total"
@@ -109,7 +109,7 @@ export function PatrimonioClient({
         />
         <StatCard
           label="Liquidez"
-          value={liquidez === null ? "—" : `${liquidez.toFixed(0)}%`}
+          value={liquidez === null ? "—" : fmtPorc(liquidez)}
           hint={
             liquidez === null
               ? "sin activo"
@@ -122,7 +122,7 @@ export function PatrimonioClient({
       <EvolucionPatrimonio puntos={historial} desdeFoto={desdeFoto} />
 
       {/* Gráficos */}
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <GraficoDona
           title="Composición del activo"
           sub={`Total ${fmtUsd(p.activo.total)}`}
@@ -149,7 +149,7 @@ export function PatrimonioClient({
             Ver cajas
           </ButtonLink>
         </div>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Tabla de patrimonio" className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr>
@@ -185,7 +185,7 @@ export function PatrimonioClient({
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-center tabular-nums">
                       {c.enUsd === null ? (
-                        <span className="text-amber-600">sin cotización</span>
+                        <span className="text-amber-700">sin cotización</span>
                       ) : (
                         fmtUsd(c.enUsd)
                       )}
@@ -211,10 +211,10 @@ export function PatrimonioClient({
       </Card>
 
       {/* Créditos y saldos a favor */}
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card className="overflow-hidden">
           <div className="flex items-start justify-between gap-3 p-4">
-            <ChartTitle align="left" divider sub={`${p.activo.creditos.cantidadClientes} clientes · ${fmtUsd(p.activo.creditos.total)}`}>
+            <ChartTitle align="left" divider sub={`${plural(p.activo.creditos.cantidadClientes, "cliente")} · ${fmtUsd(p.activo.creditos.total)}`}>
               Clientes que deben
             </ChartTitle>
             <ButtonLink href="/cuentas-corrientes" variant="tonal" size="sm">
@@ -232,7 +232,7 @@ export function PatrimonioClient({
             <ChartTitle
               align="left"
               divider
-              sub={`${p.pasivo.saldosAFavor.cantidadClientes} clientes · ${fmtUsd(p.pasivo.total)}`}
+              sub={`${plural(p.pasivo.saldosAFavor.cantidadClientes, "cliente")} · ${fmtUsd(p.pasivo.total)}`}
             >
               Saldos a favor de clientes
             </ChartTitle>
@@ -247,7 +247,7 @@ export function PatrimonioClient({
           <ChartTitle
             align="left"
             divider
-            sub={`a costo · ${fmtUsd(p.activo.inventario.total)}${sinCosto > 0 ? ` · ${sinCosto} ítems sin costo` : ""}`}
+            sub={`a costo · ${fmtUsd(p.activo.inventario.total)}${sinCosto > 0 ? ` · ${plural(sinCosto, "ítem")} sin costo` : ""}`}
           >
             Inventario
           </ChartTitle>
@@ -255,7 +255,7 @@ export function PatrimonioClient({
             Ver inventario
           </ButtonLink>
         </div>
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Tabla de patrimonio" className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr>
@@ -299,7 +299,7 @@ export function PatrimonioClient({
         <ul className="space-y-1.5 text-sm text-neutral-600">
           {p.memo.trabajosEnCurso.cantidad > 0 && (
             <li>
-              • <strong>Trabajos en curso:</strong> {p.memo.trabajosEnCurso.cantidad} tickets abiertos
+              • <strong>Trabajos en curso:</strong> {plural(p.memo.trabajosEnCurso.cantidad, "ticket abierto", "tickets abiertos")}
               por {fmtUsd(p.memo.trabajosEnCurso.total)} (se cobran al entregar, no son un derecho
               todavía).
             </li>

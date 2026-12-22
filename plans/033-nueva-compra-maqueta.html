@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta nueva compra</title>
+<meta name="claude:search" content="Maqueta interactiva del modal Nueva compra en dos pasos: qué compraste y pago. Se elige si es mercadería o un gasto, se agregan productos de muestra, se carga el envío y la caja, y un resumen dice qué va a pasar al guardar. Prototipo de formulario de compras en índigo y blanco.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@600&display=swap">
+<style>
+:root{color-scheme:light;--accent:#4f49bd;--head:#352f86;--soft:#edecf8;--ink:#171717;--mut:#6b6b6b;--line:#e5e5e5;--field:#d4d4d4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dcdbe8;color:var(--ink);font:14px/1.45 Sora,system-ui,sans-serif;padding:0 16px 40px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+p{margin:0}
+.lab,.modal,.nota{max-width:1080px;margin-inline:auto}
+.lab{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:16px 0;font-size:13px;color:#4a4a57}
+.seg{display:inline-flex;flex-wrap:wrap;background:#fff;border-radius:20px;padding:3px}
+.seg button{border:0;background:none;border-radius:16px;min-height:34px;padding:0 14px;font-size:13px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.nota{padding-top:12px;font-size:13px;color:#4a4a57;text-align:center}
+
+.modal{background:#fbfbfd;border:1px solid var(--accent);border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(30,27,75,.25)}
+.mh{height:48px;background:var(--head);color:#fff;display:flex;align-items:center;gap:12px;padding:0 10px 0 20px}
+.mh h1{margin:0;font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.025em;white-space:nowrap}
+.mh p{flex:1;font-size:12px;color:#d3d1ee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh button{border:0;background:none;color:#fff;width:36px;height:36px;display:grid;place-items:center}
+.mb{padding:14px 20px 18px;display:grid;gap:16px;min-height:430px;align-content:start}
+.steps{display:flex;align-items:center;justify-content:center;gap:8px}
+.steps button{display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;border:0;border-radius:99px;background:none;font-size:13px;font-weight:600;color:#444;white-space:nowrap}
+.steps button[aria-current]{background:var(--accent);color:#fff}
+.steps button:disabled{opacity:.5;cursor:default}
+.steps>svg{color:var(--accent);width:20px;height:20px}
+
+.lb{display:block;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);text-align:center;margin-bottom:6px}
+.in,select,textarea{width:100%;height:42px;border:1px solid var(--field);border-radius:14px;background:#fff;padding:0 14px}
+textarea{height:64px;padding:10px 14px;resize:vertical;display:block}
+.in:focus,select:focus,textarea:focus{border-color:var(--accent);outline:0}
+select{appearance:none;padding-right:30px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 5l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center}
+.top{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:end}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* Elección de a dos */
+.op{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.op button{display:grid;grid-template-columns:auto 1fr;gap:0 10px;align-items:center;text-align:start;min-height:58px;padding:8px 14px;border:1px solid var(--field);border-radius:14px;background:#fff}
+.op button svg{grid-row:1/3;width:20px;height:20px;color:var(--mut)}
+.op b{font-size:13px;font-weight:600}
+.op small{font-size:12px;color:var(--mut);line-height:1.3}
+.op button[aria-pressed=true]{background:var(--soft);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.op button[aria-pressed=true] svg{color:var(--accent)}
+
+/* Productos */
+.lines{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.row{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1.1fr) 70px 120px 120px 34px;gap:10px;align-items:center;padding:8px 10px 8px 14px;text-align:center;font-size:13px}
+.row.h{background:var(--head);color:#fff;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding-block:9px}
+.row.h span+span:not(:empty){border-left:1px solid rgba(255,255,255,.3);margin-left:-5px}
+.row:nth-child(odd):not(.h){background:repeating-linear-gradient(45deg,rgba(0,0,0,.014) 0 4px,transparent 4px 8px)}
+.it{display:flex;align-items:center;gap:9px;text-align:start;font-weight:500}
+.it svg{color:#a3a3a3}
+.se{font:12px ui-monospace,monospace;color:#444;overflow-wrap:anywhere}
+.row b{font-weight:600}
+.del{border:0;background:none;width:32px;height:32px;border-radius:10px;color:#777;display:grid;place-items:center}
+.del:hover{color:#dc2626;background:#fef2f2}
+.gas{grid-template-columns:minmax(0,1fr) 90px 150px 120px 34px}
+.gas .in{height:38px;text-align:center;padding:0 8px}.gas .in:first-child{text-align:start;padding:0 12px}
+.add{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 5px 0 14px;border:0;border-radius:99px;background:var(--soft);color:var(--accent);font-size:13px;font-weight:600;white-space:nowrap}
+.pill:hover{background:#e0def3}
+.pill svg{width:24px;height:24px;padding:5px;border-radius:50%;background:rgba(79,73,189,.12)}
+.pill.s{background:var(--accent);color:#fff}.pill.s svg{background:rgba(255,255,255,.2)}
+.pill.s:hover{background:#433da8}
+.vias{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.via{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px;display:grid;gap:10px;justify-items:center;align-content:center;text-align:center}
+.via.ia{background:var(--soft);border-color:#cfcdea}
+.via h2{margin:0;font-size:15px;font-weight:600}
+.via p{font-size:13px;color:#4a4a57;max-width:40ch}
+.via div{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+
+/* Totales y resumen */
+.box{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.col{display:grid;gap:14px}
+.l{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:13px;color:#444}
+.l small{display:block;font-size:12px;color:var(--mut)}
+.usd{display:flex;align-items:center;width:140px;flex:none;border:1px solid var(--field);border-radius:14px;height:42px;padding-left:14px;color:var(--mut);background:#fff}
+.usd:focus-within{border-color:var(--accent)}
+.usd input{width:100%;height:100%;border:0;background:none;outline:0;text-align:end;padding:0 14px 0 6px;color:var(--ink);font-weight:500}
+.tot{display:flex;align-items:baseline;justify-content:space-between;margin-top:8px;padding-top:10px;border-top:1px solid var(--line);font-weight:600}
+.tot div{text-align:end}
+.big{display:block;font:600 27px/1.1 "Space Grotesk",Sora,sans-serif}
+.tot small{font-weight:400;font-size:12px;color:var(--mut)}
+.rep{margin:10px 0 0;padding:10px 0 0;border-top:1px solid var(--line);list-style:none;font-size:12px;color:var(--mut);display:grid;gap:5px}
+.rep li{display:flex;justify-content:space-between;gap:10px}
+.rep b{color:var(--ink);font-weight:600}
+.pasa{background:var(--soft);border-color:#cfcdea}
+.pasa h2{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--head)}
+.pasa ul{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-size:13px}
+.pasa li{display:flex;gap:9px;align-items:flex-start}
+.pasa svg{color:var(--accent);margin-top:2px}
+.ay{font-size:12px;color:var(--mut)}
+.ay b{color:var(--accent)}
+.sub{display:flex;justify-content:flex-end;align-items:baseline;gap:10px;font-size:13px;color:#444}
+.sub b{font:600 20px "Space Grotesk",Sora,sans-serif;color:var(--ink)}
+.mf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:#fff}
+.mf p{flex:1 1 180px;font-size:13px;color:var(--mut)}
+.btn{height:38px;padding:0 18px;border-radius:99px;border:1px solid rgba(23,23,23,.12);background:#fff;font-weight:600;white-space:nowrap}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+
+@media(max-width:820px){
+ .top,.cols,.vias{grid-template-columns:minmax(0,1fr)}
+ .row.h{display:none}
+ .row,.row.gas{grid-template-columns:auto 1fr auto 34px;gap:4px 12px;padding:12px 10px 12px 14px}
+ .row .it{grid-column:1/4;grid-row:1}.row .del{grid-column:4;grid-row:1}
+ .row .se{grid-column:1/-1;text-align:start}
+ .row .c{grid-column:1}.row .u{grid-column:2;text-align:start}.row .st{grid-column:3/-1}
+ .row .c::before{content:"Cant. "}
+ .row.gas{grid-template-columns:1fr 1fr 34px;gap:8px}
+ .row.gas .in:first-child{grid-column:1/3}.row.gas .del{grid-column:3;grid-row:1}.row.gas .st{grid-column:1/-1;text-align:end}
+}
+@media(max-width:560px){
+ body{padding-inline:8px}.mb{padding:12px}.mh p{visibility:hidden}
+ .op,.g2{grid-template-columns:minmax(0,1fr)}
+ .in,select,textarea,.usd input{font-size:16px}
+ .btn{flex:1 1 auto}.pill{height:40px}.pill svg{width:28px;height:28px;padding:6px}
+}
+</style>
+</head>
+<body>
+<div class="lab"><span>Ver el modal</span><div class="seg" id="esc"></div></div>
+<main class="modal">
+  <header class="mh"><h1>Nueva compra</h1><p>El número se asigna al guardar</p><button id="cerrar" aria-label="Volver a empezar"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+  <div class="mb" id="mb"></div>
+  <footer class="mf" id="mf"></footer>
+</main>
+<p class="nota">Datos de ejemplo. Los botones de producto y «Leer con IA» agregan equipos de muestra; en la app abren su formulario.</p>
+<script type="module">
+{
+const $=i=>document.getElementById(i), DOLAR=1705;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const P={cel:'<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',nb:'<rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 19h20"/>',rep:'<path d="M14.7 6.3a4 4 0 0 0 5 5L12 19a2.8 2.8 0 0 1-4-4l7.700-7.700z"/>',otro:'<path d="M21 8 12 3 3 8v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/>',ia:'<path d="M12 3l2 6.500L20.500 12 14 14.500 12 21l-2-6.500L3.500 12 10 9.500z"/>',flecha:'<path d="M5 12h14M13 6l6 6-6 6"/>',ok:'<path d="M20 6 9 17l-5-5"/>',basura:'<path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"/>',caja:'<path d="M3 7h18v12H3zM3 11h18M7 15h3"/>',no:'<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',mas:'<path d="M12 5v14M5 12h14"/>',recibo:'<path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
+const f=(n,d=2)=>n.toLocaleString('es-AR',{maximumFractionDigits:d}), usd=n=>`<span class="num">U$ ${f(n)}</span>`, ars=n=>`<span class="num">$ ${f(n*DOLAR,0)}</span>`;
+const MUESTRA={cel:[['iPhone 13 128 GB Azul','353456789012345',300],['iPhone 15 128 GB Negro','356000000000011',610],['iPhone 14 Pro 256 GB Morado','357111222333444',480]],nb:[['MacBook Air M2 8 GB 256 GB','C02XYZ123456',780]],rep:[['Pantalla iPhone 13','',45,4]],otro:[['AirPods Pro 2','',160,2]]};
+const CAJAS=[['Efectivo (pesos)','Caja ARS',1],['Efectivo (dólares)','Caja USD',0],['Transferencia','Banco Galicia',1]];
+const TIPOS=[['cel','iPhone'],['nb','Macbook'],['rep','Repuesto'],['otro','Otro producto']];
+const item=(t,i=0)=>{const m=MUESTRA[t][i%MUESTRA[t].length];return{t,d:m[0],s:m[1],c:m[2],q:m[3]||1}};
+const base=()=>({esc:0,paso:1,tipo:'stock',prov:'',items:[],gas:[{d:'',q:1,c:0}],envio:0,caja:true,medio:0,nota:''});
+const ESC=[['Vacía',()=>base()],['Con productos',()=>({...base(),esc:1,prov:'Tecno Import',items:[item('cel'),item('cel',1),item('nb'),item('rep')]})],['En el pago',()=>({...base(),esc:2,paso:2,prov:'Tecno Import',envio:25,items:[item('cel'),item('cel',1),item('nb'),item('rep')]})],['Un gasto',()=>({...base(),esc:3,tipo:'gasto',prov:'Ferretería Sur',gas:[{d:'Destornilladores de precisión',q:2,c:18}]})]];
+let S=ESC[1][1]();
+
+const lista=()=>S.tipo==='stock'?S.items:S.gas.filter(g=>g.d.trim()&&g.c>0&&g.q>0);
+const suma=()=>lista().reduce((a,i)=>a+i.q*i.c,0);
+const falta=()=>!S.prov.trim()?'Falta el proveedor':!lista().length?(S.tipo==='stock'?'Agregá al menos un producto':'Completá el detalle y el costo'):'';
+const op=(id,on,i,t,d)=>`<button type="button" id="${id}" aria-pressed="${on}">${ic(i)}<b>${t}</b><small>${d}</small></button>`;
+const pill=([k,t])=>`<button type="button" class="pill" id="ad-${k}">${t}${ic(k)}</button>`;
+const pillIa='<button type="button" class="pill s" id="ad-ia">Leer con IA'+ic('ia')+'</button>';
+
+function productos(){
+  if(S.tipo==='gasto')return `<div class="lines"><div class="row gas h"><span>Detalle</span><span>Cant.</span><span>Costo unitario</span><span>Subtotal</span><span></span></div>${S.gas.map((g,i)=>`<div class="row gas"><input class="in" id="gd${i}" value="${esc(g.d)}" placeholder="Ej. Herramientas, insumos" aria-label="Detalle"><input class="in" id="gq${i}" inputmode="numeric" value="${g.q||''}" aria-label="Cantidad"><input class="in" id="gc${i}" inputmode="numeric" value="${g.c||''}" placeholder="U$ 0" aria-label="Costo unitario en dólares"><b class="st">${usd(g.q*g.c)}</b><button type="button" class="del" id="gx${i}" aria-label="Quitar">${ic('basura')}</button></div>`).join('')}<div class="add"><button type="button" class="pill" id="ad-g">Agregar ítem${ic('mas')}</button></div></div>`;
+  if(!S.items.length)return `<div class="vias"><section class="via ia"><h2>Tengo la lista del proveedor</h2><p>Pegás el mensaje de WhatsApp o el Excel y la IA carga todos los equipos juntos.</p>${pillIa}</section><section class="via"><h2>Cargo de a uno</h2><p>Elegí qué es y completá sus datos.</p><div>${TIPOS.map(pill).join('')}</div></section></div>`;
+  return `<div class="lines"><div class="row h"><span>Producto</span><span>IMEI / serie</span><span>Cant.</span><span>Costo unit.</span><span>Subtotal</span><span></span></div>${S.items.map((x,i)=>`<div class="row"><span class="it">${ic(x.t)}${esc(x.d)}</span><span class="se">${x.s||'—'}</span><span class="num c">${x.q}</span><span class="u">${usd(x.c)}</span><b class="st">${usd(x.q*x.c)}</b><button type="button" class="del" id="ix${i}" aria-label="Quitar ${esc(x.d)}">${ic('basura')}</button></div>`).join('')}<div class="add"><span>Agregar</span>${TIPOS.map(pill).join('')}${pillIa}</div></div>`;
+}
+function paso1(){
+  return `<div class="top"><div><span class="lb">¿Qué compraste?</span><div class="op">${op('t-stock',S.tipo==='stock','otro','Mercadería','Entra al stock al guardar')}${op('t-gasto',S.tipo==='gasto','recibo','Un gasto','No toca el stock')}</div></div><div><label class="lb" for="prov">¿A quién?</label><input class="in" id="prov" style="height:58px" value="${esc(S.prov)}" placeholder="Nombre del proveedor" autocomplete="off"></div></div><div><span class="lb">${S.tipo==='stock'?'Productos':'Detalle del gasto'}</span>${productos()}</div>${lista().length?`<p class="sub">Subtotal <b class="num">U$ ${f(suma())}</b></p>`:''}`;
+}
+function paso2(){
+  const st=S.tipo==='stock', env=st?S.envio:0, sub=suma(), tot=sub+env, n=lista().reduce((a,i)=>a+i.q,0), c=CAJAS[S.medio];
+  const plata=c[2]?`${ars(tot)}`:usd(tot);
+  return `<div class="cols"><div class="col"><div><span class="lb">Total de la compra</span><div class="box"><div class="l"><span>Subtotal · ${n} ${st?(n===1?'producto':'productos'):(n===1?'ítem':'ítems')}</span>${usd(sub)}</div>${st?`<div class="l"><label for="envio">Envío y otros costos<small>Se reparte entre los productos</small></label><span class="usd">U$<input id="envio" inputmode="numeric" value="${S.envio||''}" placeholder="0"></span></div>`:''}<div class="tot"><span>Total</span><div><span class="big num">U$ ${f(tot)}</span><small>≈ ${ars(tot)} · dólar $ ${f(DOLAR)}</small></div></div>${env?`<ul class="rep" aria-label="Costo final por unidad">${S.items.map(x=>`<li><span>${esc(x.d)}</span><span>${usd(x.c)} → <b>${usd(Math.round((x.c+env*x.c/sub)*100)/100)}</b></span></li>`).join('')}</ul>`:''}</div></div><div><label class="lb" for="nota">Notas (opcional)</label><textarea id="nota" placeholder="N.º de factura, quién la retiró…">${esc(S.nota)}</textarea></div></div>
+<div class="col"><div><span class="lb">¿De dónde salió la plata?</span><div class="op">${op('c-si',S.caja,'caja','De una caja','Se descuenta al guardar')}${op('c-no',!S.caja,'no','No descontar','No toca ninguna caja')}</div></div>${S.caja?`<div class="g2"><div><label class="lb" for="medio">Medio de pago</label><select id="medio">${CAJAS.map((x,i)=>`<option value="${i}" ${i===S.medio?'selected':''}>${x[0]}</option>`).join('')}</select></div><div><label class="lb" for="cj">Caja</label><select id="cj"><option>${c[1]} · ${c[2]?'$':'U$'}</option></select></div></div><p class="ay">¿No está cómo pagaste? Creá esa caja en <b>Cajas</b>.</p>`:''}<div class="box pasa"><h2>Al guardar</h2><ul><li>${ic(st?'otro':'recibo')}<span>${st?`${n===1?'Entra 1 producto':`Entran <b>${n} productos</b>`} al stock`:'Se registra un gasto. El stock no cambia'}</span></li><li>${ic(S.caja?'caja':'no')}<span>${S.caja?`Salen <b>${plata}</b> de ${c[1]}`:'No se mueve plata de ninguna caja'}</span></li><li>${ic('ok')}<span>Queda la compra a <b>${esc(S.prov)}</b></span></li></ul></div></div></div>`;
+}
+function render(){
+  const a=document.activeElement,id=a?.id,pos=a?.selectionStart??null, m=falta();
+  if(m)S.paso=1;
+  $('esc').innerHTML=ESC.map((e,i)=>`<button type="button" id="e${i}" aria-pressed="${S.esc===i}">${e[0]}</button>`).join('');
+  $('mb').innerHTML=`<nav class="steps" aria-label="Pasos"><button type="button" id="p1" ${S.paso===1?'aria-current="step"':''}>${S.paso===2?ic('ok'):'1 · '}Qué compraste</button>${ic('flecha')}<button type="button" id="p2" ${S.paso===2?'aria-current="step"':''} ${m?'disabled':''}>2 · Pago</button></nav>${S.paso===1?paso1():paso2()}`;
+  const tot=suma()+(S.tipo==='stock'?S.envio:0);
+  $('mf').innerHTML=S.paso===1?`<p>${m}</p><button type="button" class="btn" id="cancelar">Cancelar</button><button type="button" class="btn p" id="sig" ${m?'disabled':''}>Siguiente: pago</button>`:`<p></p><button type="button" class="btn" id="p1b">Volver</button><button type="button" class="btn p" id="guardar">Guardar compra · U$ ${f(tot)}</button>`;
+  if(id&&id!==document.activeElement?.id){const e=$(id);e?.focus({preventScroll:true});if(pos!==null&&e?.setSelectionRange)try{e.setSelectionRange(pos,pos)}catch{}}
+}
+const entero=v=>+v.replace(/\D/g,'')||0;
+document.addEventListener('click',e=>{
+  const id=e.target.closest('button')?.id; if(!id)return;
+  let m;
+  if(m=id.match(/^e(\d)$/))S=ESC[m[1]][1]();
+  else if(id==='cerrar'||id==='cancelar')S=base();
+  else if(id==='p1'||id==='p1b')S.paso=1;
+  else if(id==='p2'||id==='sig')S.paso=2;
+  else if(id==='t-stock'||id==='t-gasto')S.tipo=id.slice(2);
+  else if(id==='c-si'||id==='c-no')S.caja=id==='c-si';
+  else if(id==='ad-ia')S.items.push(item('cel'),item('cel',1),item('cel',2));
+  else if(id==='ad-g')S.gas.push({d:'',q:1,c:0});
+  else if(m=id.match(/^ad-(\w+)$/))S.items.push(item(m[1],S.items.filter(x=>x.t===m[1]).length));
+  else if(m=id.match(/^ix(\d+)$/))S.items.splice(m[1],1);
+  else if(m=id.match(/^gx(\d+)$/)){S.gas.splice(m[1],1);if(!S.gas.length)S.gas.push({d:'',q:1,c:0})}
+  else if(id==='guardar'){$('mf').querySelector('p').textContent='En la app, acá se guarda la compra.';return}
+  render();
+});
+document.addEventListener('input',e=>{
+  const t=e.target,m=t.id.match(/^g([dqc])(\d+)$/);
+  if(m)S.gas[m[2]][m[1]]=m[1]==='d'?t.value:entero(t.value);
+  else if(t.id==='prov')S.prov=t.value;
+  else if(t.id==='envio')S.envio=entero(t.value);
+  else if(t.id==='medio')S.medio=+t.value;
+  else if(t.id==='nota'){S.nota=t.value;return}
+  else return;
+  render();
+});
+const h=window.claude?.hot;
+h?.snapshot?.(()=>S);
+const start=d=>{if(d?.items)S=d;render()};
+h?.ready?h.ready(start):start(h?.data);
+}
+</script>
+</body>
+</html>

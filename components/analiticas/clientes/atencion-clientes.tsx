@@ -41,7 +41,7 @@ export function AtencionClientes({ intel }: { intel: ClienteIntel[] }) {
       <ChartTitle align="left" divider sub="a quién contactar hoy · click abre la ficha">
         Atención
       </ChartTitle>
-      <div className="mt-3 space-y-4 border-t border-neutral-100 pt-3">
+      <div className="space-y-4">
         <Grupo titulo="Alto valor" count={altoValor.length}>
           {altoValor.length === 0 ? (
             <Vacio texto="Sin clientes con operaciones todavía." />
@@ -72,8 +72,8 @@ export function AtencionClientes({ intel }: { intel: ClienteIntel[] }) {
                 cliente={c}
                 sub={`${c.operaciones} ops · última ${c.ultimaISO ? fmtDateSlash(c.ultimaISO) : "—"}`}
                 valor={fmtUsd(c.gastadoUsd)}
-                extra={`hace ${fmtNumDias(c.diasSinActividad)} días`}
-                extraClassName="text-red-500"
+                extra={`hace ${fmtNumDias(c.diasSinActividad)} ${c.diasSinActividad === 1 ? "día" : "días"}`}
+                extraClassName="text-red-600"
               />
             ))
           )}
@@ -121,7 +121,7 @@ function Grupo({
         <span className="rounded-full bg-neutral-100 px-1.5 text-[10px] font-semibold tabular-nums text-neutral-500">
           {count}
         </span>
-        {sub && <span className="text-[10px] text-neutral-300">{sub}</span>}
+        {sub && <span className="text-[11px] text-neutral-500">{sub}</span>}
       </div>
       <div className="mt-1 space-y-0.5">{children}</div>
     </div>

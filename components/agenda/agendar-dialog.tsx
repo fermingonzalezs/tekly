@@ -477,7 +477,7 @@ export function AgendarDialog({
                           <span className="min-w-0 flex-1 truncate">
                             {i.nombre}
                             {i.serial && (
-                              <span className="text-neutral-400"> · {i.serial}</span>
+                              <span className="text-neutral-500"> · {i.serial}</span>
                             )}
                           </span>
                           {!i.serial && (
@@ -630,7 +630,7 @@ function RetiraFields({
           Reparación a retirar
         </p>
         {tickets.length === 0 ? (
-          <p className="text-[13px] text-neutral-400">
+          <p className="text-[13px] text-neutral-500">
             No hay reparaciones listas para retirar por el momento.
           </p>
         ) : (
@@ -796,7 +796,7 @@ function CarritoBuscador({
                 </Badge>
                 <span className="truncate">{c.nombre}</span>
                 {c.serial && c.serial !== "—" && (
-                  <span className="shrink-0 text-[11px] text-neutral-400">{c.serial}</span>
+                  <span className="shrink-0 text-[11px] text-neutral-500">{c.serial}</span>
                 )}
               </span>
               <span className="shrink-0 font-semibold text-neutral-500">
@@ -805,7 +805,7 @@ function CarritoBuscador({
             </button>
           ))}
           {matches.length === 0 && (
-            <p className="px-3 py-2 text-[13px] text-neutral-400">
+            <p className="px-3 py-2 text-[13px] text-neutral-500">
               Sin coincidencias en el catálogo.
             </p>
           )}

@@ -196,7 +196,7 @@ export default async function ArticuloPage(
                 </ul>
               </div>
             )}
-            <p className="text-[11px] text-neutral-400">
+            <p className="text-[11px] text-neutral-500">
               Actualizado {art.actualizado} · {indice.length} artículos
             </p>
           </div>

@@ -932,6 +932,10 @@ la regla es para no reintroducirlos en código nuevo:
 - `fmtArs(n)` → pesos con `Intl` (`$ …`). El "dólar blue" va en `$` porque es
   un monto en pesos.
 - No volver a usar `toLocaleString("en-US")` ni `"USD "` a mano.
+- Porcentajes con `fmtPorc(n, decimales)` → **«31,7%»** (coma, sin espacio);
+  variaciones con `fmtPct`. Plurales con `plural(n, "venta")` (`lib/format.ts`).
+- Montos en rojo/verde/ámbar como **texto**: `text-red-600`,
+  `text-emerald-700`, `text-amber-700` (los tonos más claros no llegan a AA).
 
 ### Reglas globales de tablas (`app/globals.css`, sin capa → ganan sobre Tailwind)
 
@@ -1160,6 +1164,17 @@ falla si aparece uno.
 - Galería de QA en dev: `/qa` (pública solo fuera de producción vía
   `middleware.ts`; `notFound()` en prod).
 
+### Revisión visual con capturas (21/12)
+
+`/qa/app/<seccion>` (solo dev) muestra las secciones reales con datos de
+ejemplo (`lib/qa/datos.ts`), sin sesión: `?rol=`, `?vacio=1`, `?plan=vencido`.
+`node scripts/qa-ui.mjs` las recorre a 1280/768/390, abre modales y menús y
+deja capturas + `informe.txt` (cortes, desbordes, axe, consola) en `.qa-ui/`
+(gitignored). El paso a paso está en la skill **`revision-ui`**
+(`.claude/skills/revision-ui/SKILL.md`); usarla al cambiar una pantalla o un
+componente compartido. **Sección nueva → sumarla a la galería y a
+`scripts/qa-ui.pantallas.mjs`.** El último informe es `AUDIT.md`.
+
 ### Otros primitivos
 
 | Componente | Archivo | Notas |
@@ -1170,7 +1185,7 @@ falla si aparece uno.
 | `IconButton` | `components/ui/button.tsx` | solo ícono: `{ aria-label (obligatorio), icon, variant: ghost \| outline \| danger-ghost, size: sm \| md \| lg, shape: round \| square }` |
 | `ButtonLink` | `components/ui/button.tsx` | misma apariencia que `Button` pero `next/link`. `MarketingButton` es un envoltorio suyo |
 | `Badge` | `components/ui/badge.tsx` | `{ tone, dot?, className? }` — forma ÚNICA cuadrada (`rounded-md`); no hay prop de forma. Colores por `lib/status.ts` |
-| `Dialog` | `components/ui/dialog.tsx` | `{ open, onClose, title, description?, footer?, size: md \| lg \| xl \| 2xl \| 3xl \| 4xl, formulario? }` (anchos `max-w-md/2xl/3xl/4xl/5xl/6xl`; `formulario` = modo formulario: body centrado salvo el contenido de las casillas, ver "`Dialog`: …" abajo; **modal que se acerca a 100vh → ensancharlo y partirlo en columnas en `lg:`**, no alargarlo: Nuevo ticket, Entregar equipo, Nueva venta (`4xl`, 2 columnas), canje, Nueva compra, alta de equipo/repuesto/producto en `3xl`; detalles en `2xl`; `ChecklistEditor` acepta `gridClassName`) — **vidrio único** (plan 011): header oscuro `table-header` con texto blanco, panel traslúcido (`bg-white/80`; `xl`/`2xl` → `bg-white/90`), `border-accent/70`, overlay `bg-neutral-900/[0.07] backdrop-blur-[2px]` (anidado: sin segundo blur). Centrado vertical, scroll propio, `createPortal` a `<body>`, cierra con Esc (solo el de arriba si hay dialogs anidados: pila `pilaDialogs`) / click fuera, `role="dialog" aria-modal`. Los campos dentro del body se re-estilan a 42px/radio 14px/blanco 70% con borde gris fino `neutral-300` (para que la casilla se distinga del vidrio). Para resetear el estado interno al reabrir: `key={abierto ? "a" : "b"}` en el uso |
+| `Dialog` | `components/ui/dialog.tsx` | `{ open, onClose, title, description?, footer?, size: md \| lg \| xl \| 2xl \| 3xl \| 4xl, formulario?, compacto? }` (`compacto` = encabezado bajo, título y descripción en una línea; lo usa Nueva venta) (anchos `max-w-md/2xl/3xl/4xl/5xl/6xl`; `formulario` = modo formulario: body centrado salvo el contenido de las casillas, ver "`Dialog`: …" abajo; **modal que se acerca a 100vh → ensancharlo y partirlo en columnas en `lg:`**, no alargarlo: Nuevo ticket, Entregar equipo, Nueva venta (`4xl`, 2 columnas), canje, Nueva compra, alta de equipo/repuesto/producto en `3xl`; detalles en `2xl`; `ChecklistEditor` acepta `gridClassName`) — **vidrio único** (plan 011): header oscuro `table-header` con texto blanco, panel traslúcido (`bg-white/80`; `xl`/`2xl` → `bg-white/90`), `border-accent/70`, overlay `bg-neutral-900/[0.07] backdrop-blur-[2px]` (anidado: sin segundo blur). Centrado vertical, scroll propio, `createPortal` a `<body>`, cierra con Esc (solo el de arriba si hay dialogs anidados: pila `pilaDialogs`) / click fuera, `role="dialog" aria-modal`. Los campos dentro del body se re-estilan a 42px/radio 14px/blanco 70% con borde gris fino `neutral-300` (para que la casilla se distinga del vidrio). Para resetear el estado interno al reabrir: `key={abierto ? "a" : "b"}` en el uso |
 | `Tabs` | `components/ui/tabs.tsx` | `{ value, onChange, options: [{ value, label, count? }], accent? }` + `accionActiva?`/`reservaAccion?` (acción chica dentro del tab activo, ej. «Editar categoría» de Inventario) — `accent` (hex) para teñir el estado activo con otro color; por defecto usa `accent` |
 | `Pagination` | `components/ui/pagination.tsx` | `{ page, total, pageSize?, onPageChange, className? }` — "Mostrando 1–50 de N" + números de página (‹ Anterior · 1 2 3 … N · Siguiente ›), se oculta con una sola página. `paginasVisibles` (helper puro, con test) en `lib/pagination.ts`; `PAGE_SIZE = 50` |
 | `SeccionTabla` | `components/ui/seccion-tabla.tsx` | Layout estándar de una sección con tabla (ver "Layout estándar de sección con tabla"): fija el orden tabs → visibilidad → gráficos → tarjetas → filtros → tabla. `{ id, tabs?, graficos?, tarjetas?, columnasTarjetas? (4\|5\|8), filtros?, children }` |
@@ -1178,7 +1193,7 @@ falla si aparece uno.
 | `BarraFiltros` | `components/ui/barra-filtros.tsx` | Panel con borde de filtros estándar: con `tabs`, fila 1 = tabs + acción (`ml-auto`) y fila 2 (divisoria, fondo gris suave) = buscador → selects; sin `tabs`, una fila. Chips debajo del panel, colapso mobile "Filtros · N". `{ tabs?, busqueda?, filtros?, chips?, accion?, contadorFiltros? }` |
 | `useVisibilidadBloques` | `components/ui/use-visibilidad-bloques.ts` | Hook `{ graficos, tarjetas, toggle }` que persiste la visibilidad de los bloques en `localStorage` (`tekly:ui:<id>`). Lógica pura testeable en `lib/visibilidad-bloques.ts`; por defecto (también en SSR/primer render, para no romper la hidratación) gráficos ocultos y tarjetas visibles |
 | Gráficos genéricos | `components/seccion/graficos.tsx` | `GraficoBarrasVerticales`, `GraficoRanking` (con `suffix`), `GraficoDona` y `GraficoBarrasAgrupadas` — cada uno ya envuelto en `GraficoCard` y con empty state. Reusar antes de crear un gráfico nuevo |
-| `Field` / `Input` / `Select` / `Textarea` / `Label` | `components/ui/field.tsx` | inputs con estilo consistente; `Field` = `Label` + control |
+| `Field` / `Input` / `Select` / `Textarea` / `Label` | `components/ui/field.tsx` | inputs con estilo consistente; `Field` = `Label` + control, y le da su label como nombre accesible (no repetir `aria-label` adentro) |
 | `ClientePicker` | `components/ui/cliente-picker.tsx` | `{ clientes: ClienteOpcion[], value: ClienteSeleccion \| null, onChange, allowLibre?, placeholder?, className? }` — desplegable con buscador para elegir cliente. **Usar SIEMPRE este en vez de un `<Select>`/`Input` a mano** en cualquier form que necesite un cliente (Ventas, Reparaciones, Cuentas corrientes, Turnos son los 4 casos hoy). `ClienteSeleccion` (`lib/types.ts`) = `{tipo:"existente",id,nombre} \| {tipo:"nuevo",nombre,telefono?,email?,fechaNacimiento?} \| {tipo:"libre",nombre}` (+ `instagram?`). «Crear cliente nuevo» abre un **`Dialog` encima** del formulario que usa el picker, con `CamposCliente` (`components/clientes/campos-cliente.tsx`) — el mismo set de campos que «Nuevo cliente» de la sección Clientes (nombre, teléfono, email, Instagram, nacimiento); validación pura `validarBorradorCliente`/`datosDeBorrador` en `lib/clientes.ts`, con test. **Nombre y teléfono obligatorios en todo cliente nuevo** (21/12; `errorTelefonoCliente`: ≥ 6 dígitos, lo repite `createCliente` en el server); al editar un cliente viejo sin teléfono no se exige (`telefonoObligatorio: false`). Un «nuevo» sin teléfono (el que arma «Pasar a venta/reparación» de un turno con solo el nombre) bloquea la venta/ticket con `errorClienteNuevo` hasta completarlo en «Editar datos». La importación masiva (`createClientesBulk`) no lo exige. `clientes.instagram` usa `normalizarInstagram` (CHECK espejo en la base). «Editar datos» reabre el borrador. La creación queda **diferida**: elegir "Crear cliente nuevo" solo arma el borrador, recién se persiste (`resolveCliente` en `lib/db/clientes.ts`) cuando la action del formulario confirma — cancelar el diálogo no deja un cliente fantasma. `allowLibre` agrega "usar sin registrar" (`tipo:"libre"`, sin fila en `clientes`) — solo Turnos lo usa (`Turno.clienteId` es nullable a propósito, para turnos de gente que aún no es cliente registrado); las acciones que sí requieren un cliente real (`createVentaAction`/`createTicketAction`/`createMovimientoCCAction`) tipan su input como `Exclude<ClienteSeleccion, {tipo:"libre"}>` y llaman `resolveCliente`. Comparte `useOutsideClick` (`components/ui/use-outside-click.ts`) con el buscador de ítems de Nueva venta (`ItemBuscador`, en `ventas-client.tsx`, que sigue siendo su propio combobox porque busca sobre equipos/repuestos/otros/servicios, no clientes; el plan 007 le agregó flechas/Enter/Esc y devolver el foco al buscador tras agregar). |
 
 ### Estados de elementos interactivos
@@ -1551,6 +1566,19 @@ sección existente. Para una sección nueva:
   Configuración). `SelectorVariante`/`VarianteDialog`/`VariantesTabla`
   reciben `categoria`; Notebooks también abre **Agrupada** (toggle propio, no persistido), la importación pide la variante
   por fila y Nueva venta avisa `low_stock` también por notebooks.
+  **Estado por unidad en Otros (21/12)**: cada unidad serializada tiene los
+  mismos estados que un celular (`OtroUnidadEstado = CelularStatus`, en el
+  jsonb `unidades`; sin dato = disponible). Se cambia desde el modo Ver del
+  producto (`SelectEstado compacto` → `setEstadoUnidadOtroAction`, cualquier
+  rol que escribe, deja movimiento en el historial); reglas puras en
+  `lib/otros.ts` (`cambiarEstadoUnidad`, `ESTADOS_UNIDAD_OTRO`: **«vendido» no
+  se elige ni se toca a mano**). `updateOtro` conserva los estados de la base
+  (`conservarEstados`), no los que quedaron en la pantalla. Se vende lo
+  `vendible` (disponible/depósito/reservado). **Vendido y extraviado no son
+  stock** (`unidadEnStock`): cantidad, costo promedio y valor de inventario de
+  Otros los excluyen. Filtro por estado en la barra de Otros. Una serie vendida
+  puede volver a entrar (queda dos veces en `unidades`): buscar siempre la
+  unidad por serie **y** estado.
   **Otros y Repuestos · Agrupado (plan 031 fase 2)**: cada pestaña tiene su
   toggle «Agrupado / Lista» (default Agrupado, no persistido; «Lista» es la
   tabla de siempre, con su Recuento y sus acciones intactas). **Otros**: en la
@@ -1828,10 +1856,18 @@ sección existente. Para una sección nueva:
   **Dos pasos y pago por ítem, sin «Saldar» (21/12)**: el modal tiene
   **1 · Datos de la venta** (cliente, datos, ítems con su precio del stock,
   regalos; validado con `motivoNoConfirmable` en modo regalo, `motivoDatos`) y
-  **2 · Cobro**: una tabla con **una fila por ítem** (Ítem · Precio del stock ·
-  Precio final U$/$ · Medio · Caja · Cobrado; regalos «no se cobra»), debajo
-  subtotal/descuento/total/rentabilidad y aparte Seña, Vuelto y Canje
-  («+ Canje»). **Un solo pago por ítem** (`DraftPago.itemK`; `irACobro` crea el
+  **2 · Cobro** (rediseño 21/12, maqueta en
+  `plans/032-cobro-venta-maqueta.html`): cotización de la venta arriba a la
+  derecha; una tabla con **una fila por ítem** (Ítem con «Stock U$ …» debajo,
+  al principio · Precio final U$/$ · Medio · Caja · Cobrado; regalos «no se
+  cobra») y, **en la misma tabla**, una fila por Seña / Vuelto / Canje
+  (`filaExtra`), que se suman con «Agregar» al pie. Debajo de `lg` cada fila es
+  una grilla (`FILA_COBRO`), sin scroll horizontal. Después: subtotales por
+  moneda del precio final, descuento en **U$, $ o %** (`descuentoEnUsd`; se
+  guarda solo el U$) y total; al lado, el panel Falta cobrar / Sobra / Pago
+  completo y la rentabilidad (sin ningún cobro cargado, «Ganancia estimada»).
+  Moneda dentro de una casilla = `CasillaMoneda` (botones, no un select).
+  **Un solo pago por ítem** (`DraftPago.itemK`; `irACobro` crea el
   que falte y saca sobrantes): no hay «Agregar pago» ni «+ Agregar medio».
   Se guardan en `Venta.pagos` con `Pago.item` = índice en `Venta.items` (el
   detalle lo muestra al lado del pago). Los montos **no se precargan**; las
@@ -1839,12 +1875,15 @@ sección existente. Para una sección nueva:
   de pago (medio/caja/monto) salen de `partesPago`. El aviso de diferencia va
   en la paleta (`bg-accent-soft text-accent`), no en ámbar.
   (`saldarUltimoPago` sigue en `lib/ventas.ts` porque lo usa Reparaciones.)
-  **Diferencia de cobro firmada**: si falta **o sobra** plata, un cartel lo
-  avisa (`textoDiferencia`) y la venta se confirma igual
-  (`motivoNoConfirmable` con `permitirDiferencia`) tras el cartel «¿Seguro que
-  querés pasar la venta con U$ X menos/más…?». `ventas.diferencia_usd` es
-  **firmada** (>0 faltó, <0 sobró; se sacó el CHECK `>= 0`) y `createVenta` la
-  revalida (`errorDiferencia`: tiene que coincidir con total − cobrado).
+  **Lo que falta bloquea, lo que sobra no (21/12)**: con plata por cobrar la
+  venta **no se confirma** (`motivoNoConfirmable` y, en el server,
+  `errorDiferencia`): se cobra o se toca «Pasar a descuento» (suma el faltante
+  al descuento, en U$). Si **sobra**, se confirma tras el cartel «¿Seguro…?»
+  (`permitirSobrante`) y queda en `ventas.diferencia_usd` (**firmada**: <0
+  sobró; >0 faltó, solo en ventas viejas), que `createVenta` revalida.
+  **Observaciones** (`ventas.observaciones`, ≤ 1000,
+  `20261221140000_ventas_observaciones.sql`): texto libre al final del Cobro,
+  uso interno; se ve en `VentaDetalle` y no sale en el recibo.
   `preciosConDiferencia` (`lib/ventas.ts`, con test) la reparte en los ítems
   como el descuento (faltante) o como un recargo (sobrante): `ajuste_usd` =
   descuento + diferencia, total = lo cobrado, así margen, Analíticas,
@@ -1856,9 +1895,9 @@ sección existente. Para una sección nueva:
   **Seña y vuelto (26/11, igual que sistema-update)**: cada pago de Nueva
   venta va en su fila (una por ítem; «Seña», «Vuelto», «Canje»
   en el bloque general) y las filas «Seña» y
-  «Vuelto» **solo aparecen si se agregan** (botones «+ Seña» / «+ Vuelto» /
-  «+ Canje», reporte 01/12: las filas vacías fijas parecían
-  algo cargado; `EtiquetaFilaPago`). La seña es un `Pago` más
+  «Vuelto» **solo aparecen si se agregan** (botones «Seña» / «Vuelto» /
+  «Canje» de «Agregar», reporte 01/12: las filas vacías fijas parecían
+  algo cargado). La seña es un `Pago` más
   con `sena: true` (suma a lo cobrado; su ingreso de caja lleva «Seña ·
   Venta V-…»). Seña y vuelto van a **cualquier caja activa** (el medio es
   cómo pagó/se devolvió, la caja es independiente, `cajaPara`); la moneda
@@ -1894,7 +1933,7 @@ sección existente. Para una sección nueva:
   **Descuento y regalos (plan 026, revisado 25/11)**: en «Nueva venta» los
   ítems se listan como «1x NOMBRE … U$850» (`usdPegado`, sin espacio);
   cantidad y costo salen del catálogo. Para cobrar
-  menos hay un **descuento** en U$ o % (`ventas.ajuste_usd` ≥ 0; la columna
+  menos hay un **descuento** en U$, $ o % (`ventas.ajuste_usd` ≥ 0; la columna
   admite signo por historia, pero `errorAjuste`/`errorItemsVenta` rechazan
   negativos: no hay recargo). Los **regalos son por ítem**: un segundo
   buscador «Agregar regalo» (**repuestos u Otros** con stock) agrega el ítem
@@ -1928,8 +1967,7 @@ sección existente. Para una sección nueva:
   de usuarios del sistema o «Otro (escribir a mano)», y en ese caso el nombre
   se escribe **en la misma casilla** (con un botón para volver a la lista);
   «Nueva tienda» abre un `Dialog` y queda seleccionada, y cada pago es **una
-  sola fila** (`FILA_PAGO`, bloque «Pago» a todo el ancho), **sin scroll
-  horizontal** (01/12: antes iba en una columna angosta y molestaba en FHD).
+  sola fila** de la tabla de cobro, **sin scroll horizontal**.
   **Stock reservado se vende** (01/12): el buscador y la precarga ofrecen
   celulares/notebooks/unidades de Otros `disponible` **o** `reservado`
   (`vendible`, `lib/carrito-venta.ts`), con chip «Reservado»
@@ -2071,8 +2109,7 @@ sección existente. Para una sección nueva:
   (su botón «Ingresar equipo» es un `ButtonLink` a `/compras?accion=nueva-compra`;
   «Agregar unidad» de una variante agrega `&variante=<id>`; «Reponer» va a
   Nueva compra) y se borraron las server actions de alta de
-  `inventario/actions.ts`. `compras.sube_stock`: con el switch «Subir al
-  stock» los ítems son tipados (`ItemCompraStock` en `lib/compras.ts`:
+  `inventario/actions.ts`. `compras.sube_stock`: con «Mercadería» los ítems son tipados (`ItemCompraStock` en `lib/compras.ts`:
   celular/notebook con variante, repuesto, otro) y se cargan con los mismos
   `CelularFormDialog`/`NotebookFormDialog`/`IngresoDialog` de Inventario en
   `modoCompra` (agregan al carrito, sin «Confirmar ingreso»). `createCompra`
@@ -2094,9 +2131,36 @@ sección existente. Para una sección nueva:
   La validación de duplicados (`listImeisExistentes`/`listSeriesExistentes`)
   mira solo activos; `deleteCompra` saltea unidades cuyo `compra_id` ya es de
   otra compra. Sin subir al stock, la compra es la de siempre (gasto,
-  texto libre). Medio y caja salen de las cajas activas (medios sin caja «(sin caja)» deshabilitados + link a Cajas); el checkbox «Registrar movimiento» decide si se manda `cajaId` (egreso en esa caja) o la compra no mueve plata. «Importar datos» sigue siendo la
-  carga inicial. Pendiente (fases 2–3): Leer con IA (texto/foto/PDF), lote y
-  QR.
+  texto libre). Medio y caja salen de las cajas activas (medios sin caja «(sin caja)» deshabilitados + link a Cajas); **Nueva compra en dos pasos (21/12, maqueta en
+  `plans/033-nueva-compra-maqueta.html`)**: 1 · Qué compraste («Mercadería» =
+  sube al stock / «Un gasto», proveedor, productos) y 2 · Pago (total, envío
+  con el costo final de cada uno, «De una caja» / «No descontar» y el cuadro
+  «Al guardar»). «No descontar» no manda `cajaId` y guarda `medio_pago =
+  'otro'` (no hubo medio elegido). `motivo` es la única validación. Las
+  opciones grandes son `OpcionTarjeta` (`components/ui/opcion-tarjeta.tsx`):
+  usarla cuando una elección cambia lo que hace el formulario, en vez de un
+  checkbox. **«Varios iguales» (21/12)**: celular, notebook y Otros
+  serializado cargan los datos una vez y las series en una casilla, una por
+  renglón (`SelectorLote`/`CampoSeries` en `components/compras/varios-iguales.tsx`,
+  `revisarSeries` en `lib/series-lote.ts`, con test; repetidas o ya en stock
+  bloquean). Cada serie es un `ItemCompraStock` propio (en Otros, una unidad);
+  `CarritoCompra` los muestra en una fila «× 10» desplegable
+  (`agruparCarrito`/`quitarSerie`, `lib/compras.ts`) y el detalle guardado con
+  `agruparLineas`. `erroresCompraStock` controla también las series de Otros
+  (`seriesOcupadasOtros`, sin las vendidas). «Importar datos» (`/compras/importar`) sigue siendo la
+  carga inicial: no crea compra, proveedor ni gasto. **Leer con IA en Nueva compra
+  (21/12)**: `LeerConIaDialog` (`app/(app)/compras/leer-con-ia-dialog.tsx`)
+  pega la lista del proveedor (celulares o notebooks) →
+  `leerCompraConIaAction` (admin/técnico, nunca tira para no perder la compra)
+  → tabla de revisión → ítems del carrito (`filaAItemCompra`/`seriesRepetidas`
+  en `lib/compras-ia.ts`, con test); no guarda nada hasta guardar la compra.
+  Prompt con contexto `compra` (`estructurarTextoConIa`): un solo monto = costo,
+  «3x» = 3 filas. No agrega con filas en error. Cupo **mensual por plan**
+  (`PLANES.lecturasIaMes`: 30/30/100/300, `cupoIaCompra`), separado del de
+  Importar datos por `ia_lecturas.origen` (`importar`|`compra`);
+  `ia_lecturas_ilimitadas` saca los dos. La revisión de filas (tabla editable +
+  variantes) es compartida: `useRevisionFilas`
+  (`components/importar/revision-filas.tsx`). Pendiente: foto/PDF y QR.
 - **Compras** (detalle de siempre): espejo de Ventas del lado del
   gasto. `Compra.origen` distingue las dos formas en que se llega acá:
   `"proveedor"` (de siempre) — alta con proveedor (texto libre en la UI,
@@ -2238,7 +2302,7 @@ sección existente. Para una sección nueva:
   **sus** ventas (`MisVentasDashboard`) → (técnico) `MisTickets`
   (`ticketsDeTecnico`); siempre el mes en curso. `TrendChart`/`MetricCards`/
   `TurnosHeatmap`/`RecentSales` ya no los usa ningún dashboard de la app.
-  Cálculo en `lib/dashboard.ts` (con tests): `metricasDashboard` (`delta`
+  Cálculo en `lib/dashboard.ts` (con tests): las variaciones comparan contra el **mismo tramo** del mes anterior (del 1 al mismo día) y sin nada que comparar no se muestran; `metricasDashboard` (`delta`
   opcional: los conteos no llevan «+0.0%»), `objetivoDelMes` (`target` =
   `organizations.objetivo_mes_usd`), `ventasPorRubro` (desde
   `VentaItem.categoria`), `ventasRecientes` (→ `/ventas?open=`, `hace`
@@ -2293,7 +2357,13 @@ sección existente. Para una sección nueva:
   `updateOwnProfile`) es la otra tarjeta de la misma pestaña. "Recibos" (`RecibosForm`) es el mismo patrón
   (columnas `garantia_*` en `organizations`, mismo `updateNegocioAction`)
   con preview en vivo del recibo de Garantía al lado del form — ver "Recibos
-  / PDFs". "Importar datos" (`importar-datos.tsx`) es un
+  / PDFs". **"Importar datos"** se mudó a Compras (21/12):
+  `/compras/importar` (`app/(app)/compras/importar/`, solo admin; botón en la
+  toolbar de Compras; `?tab=importar` de Configuración redirige ahí). **Solo mientras la
+  organización no tiene datos** (`importacionesDisponibles`,
+  `lib/importacion-inicial.ts`, con test): cada tipo se cierra cuando ya tiene
+  filas y todo se cierra con la primera venta, compra o ticket (las actions lo
+  revalidan). Es un
   alta masiva vía CSV de celulares, notebooks (dedupe por número de serie; `bateria` obligatoria si es usado; la columna `observaciones` va a `Notebook.notas`). La `condicion` de celulares es obligatoria y cerrada a `CONDICIONES_CELULAR` (`lib/status.ts`, misma lista que el alta manual) y clientes **existentes** (no ventas
   históricas — se descartó a propósito para no lidiar con fechas
   retroactivas ni con celulares "vendido" que ya no están en stock): parseo
@@ -2327,7 +2397,7 @@ sección existente. Para una sección nueva:
   estado se recalcula con `evaluarFilas`, pura y con test; filas se pueden
   quitar). Cupo en `lib/ia-lecturas.ts` (puro, con test): **una lectura por
   tipo** (celulares/notebooks/clientes) por org, sin renovación, y 20.000
-  caracteres; solo cuenta una lectura exitosa. `organizations.ia_lecturas_ilimitadas` (default `false`, solo service role/SQL lo prende, a pedido) saca el cupo para esa org (`lecturasRestantes(usadas, ilimitadas)` → `Infinity`, la UI dice «Lecturas sin límite»); hoy activo solo para Mundo Phone. Tabla `ia_lecturas` (escribe
+  caracteres; solo cuenta una lectura exitosa. `organizations.ia_lecturas_ilimitadas` (default `false`, solo service role/SQL lo prende, a pedido) saca el cupo para esa org (`lecturasRestantes(usadas, ilimitadas)` → `Infinity`, la UI dice «Lecturas sin límite»); hoy no la tiene ninguna (a Mundo Phone se le sacó el 21/12, `20261221150000_ia_lecturas_mundo_phone_con_cupo.sql`). Antes de gastar la lectura, un `Dialog` avisa que es **una sola vez por organización**. Tabla `ia_lecturas` (escribe
   solo service role): guarda tokens y `filas_resultado`, que permite
   «Retomar la lectura con IA» si se recarga antes de importar. Los dos botones
   de la plantilla abren el mismo modal de ayuda (`AyudaPlanillaDialog`):

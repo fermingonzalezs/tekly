@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { StatCard } from "@/components/ui/stat-card";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import { ValueMap } from "@/components/analiticas/clientes/value-map";
 import { ComprasReparacionesMap } from "@/components/analiticas/clientes/compras-reparaciones-map";
 import { LifecycleSankey } from "@/components/analiticas/clientes/lifecycle-sankey";
@@ -27,7 +27,7 @@ export function ClientesTab({ resumen }: { resumen: ResumenClientes }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Clientes activos"
           value={kpis.activos}
@@ -44,13 +44,13 @@ export function ClientesTab({ resumen }: { resumen: ResumenClientes }) {
         />
         <StatCard
           label="Tasa de recurrencia"
-          value={`${kpis.tasaRecurrencia.toFixed(0)}%`}
+          value={fmtPorc(kpis.tasaRecurrencia)}
           hint="con 2+ operaciones sobre los que tienen alguna"
         />
         <StatCard
           label="En riesgo"
           value={kpis.enRiesgo}
-          valueClassName={kpis.enRiesgo > 0 ? "text-red-500" : undefined}
+          valueClassName={kpis.enRiesgo > 0 ? "text-red-600" : undefined}
           hint={
             kpis.enRiesgo > 0
               ? `sin actividad hace ${DIAS_RIESGO}+ días · valen ${fmtUsd(kpis.riesgoValorUsd)}`
@@ -61,7 +61,7 @@ export function ClientesTab({ resumen }: { resumen: ResumenClientes }) {
 
       <ValueMap intel={intel} filtro={procedenciaFiltro} colorDe={colorDe} />
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <ComprasReparacionesMap intel={intel} filtro={procedenciaFiltro} colorDe={colorDe} />
         <LifecycleSankey flujo={flujo} />
       </div>
@@ -70,7 +70,7 @@ export function ClientesTab({ resumen }: { resumen: ResumenClientes }) {
 
       <RevenueTimeline ingresos={ingresos} />
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <ProcedenciaRanking
           ranking={ranking}
           filtro={procedenciaFiltro}

@@ -44,14 +44,14 @@ export function VentasRecientesTabla({
         <>
           <div className="mt-4 hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
-              <thead>
+              <thead className="text-xs">
                 <tr className="text-xs">
-                  <th>Cliente</th>
-                  <th>Producto</th>
-                  <th>Rubro</th>
-                  <th>Vendedor</th>
-                  <th>Monto</th>
-                  <th>Cuándo</th>
+                  <th className="px-3 py-2.5">Cliente</th>
+                  <th className="px-3 py-2.5">Producto</th>
+                  <th className="px-3 py-2.5">Rubro</th>
+                  <th className="px-3 py-2.5">Vendedor</th>
+                  <th className="px-3 py-2.5">Monto</th>
+                  <th className="px-3 py-2.5">Cuándo</th>
                 </tr>
               </thead>
               <tbody>

@@ -51,7 +51,7 @@ export function HashCallback({ next }: { next: string | null }) {
   if (error) {
     return (
       <div className="space-y-4 text-center">
-        <p className="text-sm text-red-500">{error}</p>
+        <p className="text-sm text-red-600">{error}</p>
         <Link
           href="/forgot-password"
           className="text-sm font-medium text-accent"

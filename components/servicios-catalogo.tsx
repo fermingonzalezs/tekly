@@ -96,7 +96,7 @@ export function ServiciosCatalogo({
       <Card className="hidden overflow-hidden md:block">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+            <tr className="border-b border-neutral-100 text-xs text-neutral-500">
               <th className="px-5 py-3" style={AL_PRINCIPIO}>Servicio</th>
               <th className="px-5 py-3">Precio</th>
               <th className="px-5 py-3">Garantía</th>
@@ -138,7 +138,7 @@ export function ServiciosCatalogo({
                 <td className="px-5 py-3">
                   <button
                     onClick={() => setEditing(s)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-neutral-400 hover:text-accent"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-neutral-500 hover:text-accent"
                   >
                     <Pencil className="h-3.5 w-3.5" /> Editar
                   </button>

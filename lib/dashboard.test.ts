@@ -94,10 +94,19 @@ describe("metricasDashboard", () => {
     expect(porKey.turnos.delta).toBeUndefined();
   });
 
-  it("sin ventas del mes anterior, delta 0 (no fabrica una comparación)", () => {
+  it("sin ventas del mes anterior no hay delta (no fabrica una comparación)", () => {
     const hoy = new Date(2026, 8, 14);
     const out = metricasDashboard({ ventas: [venta("2026-09-05", 100)], ticketsAbiertos: 0, turnosHoy: 0, hoy });
-    expect(out.find((m) => m.key === "ventas")!.delta).toBe(0);
+    expect(out.find((m) => m.key === "ventas")!.delta).toBeUndefined();
+  });
+
+  it("compara contra el mismo tramo del mes anterior, no contra el mes entero", () => {
+    const ventas = [venta("2026-09-05", 100), venta("2026-08-05", 50), venta("2026-08-25", 400)];
+    const base = { ventas, ticketsAbiertos: 0, turnosHoy: 0 };
+    const delta = (hoy: Date) =>
+      metricasDashboard({ ...base, hoy }).find((m) => m.key === "ventas")!.delta;
+    expect(delta(new Date(2026, 8, 14))).toBe(100); // 100 vs 50: la del 25 no entra
+    expect(delta(new Date(2026, 8, 30))).toBeCloseTo(-77.8); // último día: mes completo (450)
   });
 
   it("margen ponderado por facturación (solo ítems con costo), '—' si no hay ninguno", () => {
@@ -117,7 +126,7 @@ describe("metricasDashboard", () => {
     ];
     const out = metricasDashboard({ ventas, ticketsAbiertos: 0, turnosHoy: 0, hoy });
     const porKey = Object.fromEntries(out.map((m) => [m.key, m]));
-    expect(porKey.margen.value).toBe("50.0 %");
+    expect(porKey.margen.value).toBe("50,0%");
     expect(porKey.margen.delta).toBe(30); // 50% vs 20% del mes anterior
   });
 
@@ -135,7 +144,7 @@ describe("metricasEmpleado", () => {
   const ventas = [
     venta("2026-10-05", 100, 20, { vendedorId: "yo", id: "V-1" }),
     venta("2026-10-06", 60, 20, { vendedorId: "otro", id: "V-2" }),
-    venta("2026-09-20", 50, 20, { vendedorId: "yo", id: "V-3" }),
+    venta("2026-09-02", 50, 20, { vendedorId: "yo", id: "V-3" }),
   ];
   const tickets = [
     ticket("2026-10-01", { estado: "listo", tecnicoId: "otro", id: 1 }),

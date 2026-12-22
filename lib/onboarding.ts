@@ -20,7 +20,7 @@ export const PASOS_ONBOARDING: {
     id: "importar",
     titulo: "Importá tu inventario o clientes",
     descripcion: "Cargá de una los celulares y clientes que ya tenías antes de usar Tekly.",
-    href: "/configuracion?tab=importar",
+    href: "/compras/importar",
     icon: Upload,
   },
   {

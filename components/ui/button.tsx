@@ -62,7 +62,7 @@ function chipSize(size: ButtonSize): string {
 }
 
 const BASE =
-  "group inline-flex items-center justify-center rounded-full font-semibold transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none";
+  "group inline-flex items-center justify-center whitespace-nowrap rounded-full font-semibold transition-all duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 disabled:shadow-none";
 
 /** Clases del botón para quien necesita renderizar su propio elemento (ej.
  * el `<a>` de la landing, que apunta a otro origen). */
@@ -78,7 +78,7 @@ export function buttonClasses(opts: {
   return cn(
     BASE,
     dimensiones(size, chip),
-    esLink && "h-auto rounded-none px-0 shadow-none",
+    esLink && "h-auto gap-1.5 rounded-none px-0 shadow-none",
     VARIANT[variant],
     fullOnMobile && "w-full sm:w-auto",
     className,
@@ -252,7 +252,7 @@ export function Button({
       className={cn(
         BASE,
         dimensiones(size, conCirculo),
-        esLink && "h-auto rounded-none px-0 shadow-none",
+        esLink && "h-auto gap-1.5 rounded-none px-0 shadow-none",
         VARIANT[variant],
         fullOnMobile && "w-full sm:w-auto",
         className,
@@ -339,7 +339,7 @@ export function ButtonLink({
       className={cn(
         BASE,
         dimensiones(size, conCirculo),
-        esLink && "h-auto rounded-none px-0 shadow-none",
+        esLink && "h-auto gap-1.5 rounded-none px-0 shadow-none",
         VARIANT[variant],
         fullOnMobile && "w-full sm:w-auto",
         className,

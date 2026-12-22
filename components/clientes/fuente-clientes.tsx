@@ -2,15 +2,18 @@ import { GraficoCard } from "@/components/ui/grafico-card";
 import { chartColor, GHOST_STRIPES } from "@/lib/chart";
 import { procedenciaCounts } from "@/lib/db/ventas";
 
-export async function FuenteClientes() {
-  const rows = await procedenciaCounts();
+type Fila = { label: string; value: number };
+
+/** `rows` permite dibujarlo sin consultar la base (galería `/qa/app`). */
+export async function FuenteClientes({ rows: dadas }: { rows?: Fila[] } = {}) {
+  const rows = dadas ?? (await procedenciaCounts());
   const menor = rows[rows.length - 1];
 
   return (
     <GraficoCard title="Fuente de clientes">
       <div className="flex flex-1 flex-col justify-center">
         {rows.length === 0 ? (
-          <p className="py-6 text-center text-sm text-neutral-400">
+          <p className="py-6 text-center text-sm text-neutral-500">
             Todavía no hay ventas registradas.
           </p>
         ) : (
@@ -42,7 +45,7 @@ export async function FuenteClientes() {
                   <p className="mt-1 font-grotesk text-xl font-semibold tabular-nums">
                     {r.value}
                   </p>
-                  <p className="w-full truncate text-center text-xs leading-tight text-neutral-400">
+                  <p className="w-full truncate text-center text-xs leading-tight text-neutral-500">
                     {r.label}
                   </p>
                 </div>

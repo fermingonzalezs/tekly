@@ -8,19 +8,20 @@ import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
 import { ReciboCampos, ReciboImprimir, ReciboLineas } from "@/components/recibos/recibo";
-import { fmtArs, fmtDateSlash, fmtPct, fmtUsd } from "@/lib/format";
+import { fmtArs, fmtDateSlash, fmtPct, fmtUsd, fmtPorc, fechaISOAR } from "@/lib/format";
 import { etiquetaPeriodo, type ResumenMensual } from "@/lib/resumen-mensual";
+import { useCatStockLabel } from "@/components/categorias-provider";
 import type { Negocio } from "@/lib/db/configuracion";
 
 type Fila = [string, string];
 type Ranking = { titulo: string; filas: { label: string; value: number }[] };
 type Seccion = { titulo: string; sub?: string; filas: Fila[]; rankings?: Ranking[] };
 
-const pct = (n: number) => `${n.toFixed(1)} %`;
+const pct = (n: number) => fmtPorc(n, 1);
 
 /** Una sola definición de lo que muestra cada sección: la pantalla y el PDF
  *  se dibujan desde acá, así nunca divergen. */
-function armarSecciones(r: ResumenMensual): Seccion[] {
+function armarSecciones(r: ResumenMensual, nombreCat: Record<string, string>): Seccion[] {
   const v = r.ventas;
   const d = v.deltas.facturacion;
   return [
@@ -104,7 +105,7 @@ function armarSecciones(r: ResumenMensual): Seccion[] {
         {
           titulo: "Valor por categoría",
           filas: r.inventario.porCategoria.map((c) => ({
-            label: `${c.categoria} (${c.unidades} u)`,
+            label: `${nombreCat[c.categoria] ?? c.categoria} (${c.unidades} u)`,
             value: c.valorUsd,
           })),
         },
@@ -161,7 +162,8 @@ export function ResumenDetalle({
   negocio: Negocio;
 }) {
   const [pdf, setPdf] = useState(false);
-  const secciones = armarSecciones(r);
+  const nombreCat = useCatStockLabel();
+  const secciones = armarSecciones(r, nombreCat);
   const titulo = etiquetaPeriodo(r.periodo);
 
   return (
@@ -176,9 +178,9 @@ export function ResumenDetalle({
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-lg font-semibold capitalize text-neutral-900">{titulo}</h1>
+            <h1 className="text-lg font-semibold text-neutral-900 first-letter:uppercase">{titulo}</h1>
             <p className="text-xs text-neutral-500">
-              Generado el {fmtDateSlash(generadoAt)} ·{" "}
+              Generado el {fmtDateSlash(fechaISOAR(generadoAt))} ·{" "}
               {origen === "cron" ? "automático a fin de mes" : "generado a mano"}
             </p>
           </div>
@@ -253,7 +255,7 @@ export function ResumenDetalle({
         onClose={() => setPdf(false)}
         titulo="Resumen mensual"
         nro={titulo}
-        fecha={fmtDateSlash(generadoAt)}
+        fecha={fmtDateSlash(fechaISOAR(generadoAt))}
         cliente=""
         negocio={negocio}
         sinFirmas

@@ -46,10 +46,10 @@ function Kpi({ label, valor, hint, tono }: { label: string; valor: string; hint?
   return (
     <div className="rounded-xl border border-neutral-200/80 bg-white px-3 py-2.5 text-start">
       <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">{label}</p>
-      <p className={cn("font-grotesk text-xl font-semibold tabular-nums text-neutral-900", tono === "neg" && "text-red-600")}>
+      <p className={cn("whitespace-nowrap font-grotesk text-base font-semibold tabular-nums text-neutral-900 sm:text-xl", tono === "neg" && "text-red-600")}>
         {valor}
       </p>
-      {hint && <p className="truncate text-[11px] text-neutral-500">{hint}</p>}
+      {hint && <p className="text-[11px] leading-tight text-neutral-500">{hint}</p>}
     </div>
   );
 }
@@ -153,7 +153,7 @@ export function VerEquipo({
           <Kpi
             label="Ganancia"
             valor={ganancia != null ? fmtUsd(ganancia) : "—"}
-            hint={margen != null ? `margen ${margen.toLocaleString("es-AR", { maximumFractionDigits: 1 })} %` : undefined}
+            hint={margen != null ? `margen ${margen.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%` : undefined}
             tono={ganancia != null && ganancia < 0 ? "neg" : undefined}
           />
         )}
@@ -296,10 +296,18 @@ export function SelectEstado({
   value,
   onChange,
   opciones,
+  compacto = false,
+  disabled = false,
+  etiqueta = "Estado",
 }: {
   value: CelularStatus;
   onChange: (v: CelularStatus) => void;
   opciones: CelularStatus[];
+  /** El chip solo con la flecha, para una celda de tabla. */
+  compacto?: boolean;
+  disabled?: boolean;
+  /** Para el lector de pantalla, ej. «Estado de IPAD9-010». */
+  etiqueta?: string;
 }) {
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
@@ -345,9 +353,14 @@ export function SelectEstado({
         type="button"
         aria-haspopup="listbox"
         aria-expanded={abierto}
-        aria-label={`Estado: ${celularStatus[value].label}`}
+        aria-label={`${etiqueta}: ${celularStatus[value].label}`}
+        disabled={disabled}
         onClick={alternar}
-        className={cn(CASILLA, "flex !h-9 items-center justify-between gap-2 pl-2 pr-3")}
+        className={
+          compacto
+            ? "inline-flex h-8 items-center gap-1 rounded-lg px-1 outline-none transition-colors hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+            : cn(CASILLA, "flex !h-9 items-center justify-between gap-2 pl-2 pr-3")
+        }
       >
         <ChipEstado estado={value} />
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-neutral-500" aria-hidden="true" />
@@ -397,14 +410,14 @@ export function BandaVariante({
 }) {
   const largo = sku.length > 28;
   return (
-    <div className="flex items-center gap-1.5 rounded-xl bg-accent-soft px-2.5 py-2 text-start">
-      <span className={cn("mr-0.5 whitespace-nowrap font-mono text-accent", largo ? "text-[10px] tracking-tight" : "text-xs")} title={sku}>{sku}</span>
-      <div className="flex min-w-0 flex-1 flex-nowrap gap-1 overflow-hidden">
+    <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-accent-soft px-2.5 py-2 text-start">
+      <span className={cn("mr-0.5 w-full break-all font-mono text-accent sm:w-auto sm:whitespace-nowrap", largo ? "text-[10px] tracking-tight" : "text-xs")} title={sku}>{sku}</span>
+      <div className="flex min-w-0 flex-1 flex-wrap gap-1">
         {datos
           .filter(([, v]) => v)
           .map(([k, v]) => (
             <span key={k} className="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-[11px] text-neutral-800">
-              <i className="text-[9px] font-semibold uppercase not-italic tracking-wide text-neutral-500">{k}</i>
+              <i className="text-[10px] font-semibold uppercase not-italic tracking-wide text-neutral-500">{k}</i>
               {v}
             </span>
           ))}
@@ -453,8 +466,8 @@ export function PieEdicion({
       {ganancia != null && (
         <span className="whitespace-nowrap text-neutral-600">
           Ganancia{" "}
-          <b className={cn("font-semibold", ganancia < 0 ? "text-red-600" : "text-emerald-600")}>{fmtUsd(ganancia)}</b>
-          {ventaUsd > 0 && ` · margen ${((ganancia / ventaUsd) * 100).toLocaleString("es-AR", { maximumFractionDigits: 1 })} %`}
+          <b className={cn("font-semibold", ganancia < 0 ? "text-red-600" : "text-emerald-700")}>{fmtUsd(ganancia)}</b>
+          {ventaUsd > 0 && ` · margen ${((ganancia / ventaUsd) * 100).toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`}
         </span>
       )}
     </div>

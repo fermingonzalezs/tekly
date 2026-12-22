@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { chartColor } from "@/lib/chart";
 import { TICKET_FLOW, ticketStatus } from "@/lib/status";
@@ -13,7 +14,7 @@ export function RepairsChart({ tickets }: { tickets: Ticket[] }) {
   const max = Math.max(1, ...stages.map((s) => s.count));
 
   return (
-    <GraficoCard title="Reparaciones mes" sub={`${total} tickets en el taller`}>
+    <GraficoCard title="Reparaciones mes" sub={`${plural(total, "ticket")} en el taller`}>
       <div className="mt-1 flex flex-1 flex-col justify-between">
         {stages.map((s) => (
           <div key={s.label} className="flex items-center gap-3">

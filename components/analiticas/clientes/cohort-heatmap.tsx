@@ -41,7 +41,7 @@ export function CohortHeatmap({
           Cohortes de clientes
         </ChartTitle>
         <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Sin clientes con operaciones todavía -- no hay cohortes que seguir.
+          Sin clientes con operaciones todavía — no hay cohortes que seguir.
         </p>
       </Card>
     );
@@ -59,7 +59,7 @@ export function CohortHeatmap({
       >
         Cohortes de clientes
       </ChartTitle>
-      <div className="mt-3 overflow-x-auto border-t border-neutral-100 pt-3">
+      <div className="overflow-x-auto">
         <div className="min-w-[560px]">
           {/* header */}
           <div className="grid grid-cols-[64px_repeat(8,1fr)] gap-1.5 text-center text-[10px] font-medium text-neutral-500">
@@ -140,7 +140,7 @@ export function CohortHeatmap({
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-neutral-500">
         Retención por actividad (una reparación también es volver) · el mes en
-        curso está a medias -- las cohortes recientes ganan contexto con el tiempo.
+        curso está a medias — las cohortes recientes ganan contexto con el tiempo.
       </p>
 
       {/* drill-down: quiénes son la celda clickeada */}

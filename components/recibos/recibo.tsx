@@ -469,7 +469,7 @@ export function ReciboCampos({
         <div key={k} className="contents">
           <dt
             className={cn(
-              "text-neutral-400",
+              "text-neutral-500",
               separadores && "border-b border-neutral-100 pb-1.5",
             )}
           >

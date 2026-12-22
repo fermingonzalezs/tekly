@@ -45,7 +45,7 @@ describe("bateriaCanje / resumenCanje", () => {
     expect(bateriaCanje({ condicion: "B", bateria: 80 })).toBe(80);
   });
   it("resumen", () => {
-    expect(resumenCanje(base)).toBe("iPhone 13 128GB · Negro · A · 87 %");
+    expect(resumenCanje(base)).toBe("iPhone 13 128GB · Negro · A · 87%");
     expect(resumenCanje({ ...base, condicion: "NUEVO" })).toBe("iPhone 13 128GB · Negro · NUEVO");
   });
 });

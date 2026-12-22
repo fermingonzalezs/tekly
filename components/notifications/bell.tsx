@@ -151,7 +151,7 @@ export function NotificationsBell({
                     Arreglamos un problema que reportaste
                   </p>
                   <p className="line-clamp-2 text-xs text-neutral-700">{r.respuesta}</p>
-                  <p className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-neutral-400">
+                  <p className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-neutral-500">
                     {fmtDateSlash(r.resueltoAt)}
                     <span className="font-semibold text-accent">Ver detalle</span>
                   </p>
@@ -159,7 +159,7 @@ export function NotificationsBell({
               </button>
             ))}
             {list.length === 0 && resoluciones.length === 0 && (
-              <p className="px-4 py-10 text-center text-sm text-neutral-400">
+              <p className="px-4 py-10 text-center text-sm text-neutral-500">
                 Sin notificaciones todavía.
               </p>
             )}
@@ -182,7 +182,7 @@ export function NotificationsBell({
                     {n.title}
                   </p>
                   <p className="text-xs text-neutral-500">{n.detail}</p>
-                  <p className="mt-0.5 text-[11px] text-neutral-400">
+                  <p className="mt-0.5 text-[11px] text-neutral-500">
                     {ago(n.ts, now)}
                   </p>
                 </div>

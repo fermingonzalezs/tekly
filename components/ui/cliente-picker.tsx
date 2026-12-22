@@ -137,7 +137,7 @@ export function ClientePicker({
             {value.nombre}
             {value.tipo === "nuevo" && <span className="ml-1.5 text-[11px] text-accent">(nuevo)</span>}
             {value.tipo === "libre" && (
-              <span className="ml-1.5 text-[11px] text-neutral-400">(sin registrar)</span>
+              <span className="ml-1.5 text-[11px] text-neutral-500">(sin registrar)</span>
             )}
           </span>
           <span className="flex shrink-0 items-center gap-3">
@@ -173,11 +173,11 @@ export function ClientePicker({
                 className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-neutral-50"
               >
                 <span className="font-medium">{c.nombre}</span>
-                <span className="text-xs text-neutral-400">{c.telefono}</span>
+                <span className="text-xs text-neutral-500">{c.telefono}</span>
               </button>
             ))}
             {matches.length === 0 && (
-              <p className="px-3 py-2 text-xs text-neutral-400">Sin resultados.</p>
+              <p className="px-3 py-2 text-xs text-neutral-500">Sin resultados.</p>
             )}
           </div>
           <div className="border-t border-neutral-100 p-1">

@@ -11,7 +11,7 @@ import type {
 } from "@/lib/types";
 import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, type Rubro, type RubroLabels } from "@/lib/ventas";
 import { diasEntre, enRango, hoyISO, sumarDias, type Rango } from "@/lib/date-presets";
-import { otroValorStock } from "@/lib/otros";
+import { otroCantidad, otroValorStock } from "@/lib/otros";
 import type { MovimientoStockBulk } from "@/lib/db/inventario";
 
 const MESES = [
@@ -498,8 +498,8 @@ export function stockItems(
   }
   const items: StockItem[] = [];
   for (const e of celulares) {
-    // mismo criterio "en stock" que InventarioValor: todo lo no vendido
-    if (e.estado === "vendido") continue;
+    // mismo criterio "en stock" que Inventario y Patrimonio: ni vendido ni extraviado
+    if (e.estado === "vendido" || e.estado === "extraviado") continue;
     const fecha = primerIngreso.get(`celular:${e.id}`);
     items.push({
       categoria: "celular",
@@ -525,7 +525,7 @@ export function stockItems(
     });
   }
   for (const o of otros) {
-    const unidades = o.serializado ? o.unidades.length : o.cantidad;
+    const unidades = otroCantidad(o);
     if (unidades <= 0) continue;
     // costo unitario: serializado promedia las unidades (pueden entrar en
     // tandas de distinto costo), el resto ya es por unidad

@@ -40,15 +40,16 @@ export function errorPrecioFinal(detalle: string, precioUsd: number): string | n
 }
 
 /** Diferencia de cobro de una venta: total − cobrado (U$, a centavos),
- * **firmada**: >0 = faltó cobrar, <0 = se cobró de más. Las dos se avisan y
- * se aceptan al confirmar (no hay «Saldar» automático). */
+ * **firmada**: >0 = faltó cobrar (bloquea una venta nueva; las viejas pueden
+ * tenerla), <0 = se cobró de más (se acepta al confirmar). */
 export function diferenciaDeVenta(totalUsd: number, cobradoUsd: number): number {
   const d = Math.round((totalUsd - cobradoUsd) * 100) / 100;
   return Math.abs(d) < 0.005 ? 0 : d;
 }
 
 /** Valida la diferencia en el server: tiene que ser exactamente la que se
- * aceptó en el cartel de «Nueva venta» (faltante o sobrante). */
+ * aceptó en el cartel de «Nueva venta». Solo puede sobrar: un faltante se
+ * rechaza siempre. */
 export function errorDiferencia(params: {
   totalUsd: number;
   cobradoUsd: number;
@@ -56,6 +57,10 @@ export function errorDiferencia(params: {
 }): string | null {
   const diferencia = diferenciaDeVenta(params.totalUsd, params.cobradoUsd);
   if (diferencia === 0) return null;
+  // Lo que falta no se acepta (21/12): se cobra o se carga como descuento.
+  if (diferencia > 0 && !igual(diferencia, 0)) {
+    return `${textoDiferencia(diferencia)} por cobrar. Cobralo o pasalo a descuento.`;
+  }
   if (!igual(diferencia, params.aceptadaUsd)) {
     return "Los pagos no coinciden con lo que se confirmó. Revisá los montos y confirmá de nuevo.";
   }
@@ -64,7 +69,7 @@ export function errorDiferencia(params: {
 
 /** Texto de la diferencia para el usuario: «Faltan U$ 50» / «Sobran U$ 20». */
 export function textoDiferencia(diferenciaUsd: number): string {
-  return diferenciaUsd > 0 ? `Faltan ${fmtUsd(diferenciaUsd)}` : `Sobran ${fmtUsd(-diferenciaUsd)}`;
+  return diferenciaUsd > 0 ? `Faltan U$ ${textoDeMonto(diferenciaUsd)}` : `Sobran U$ ${textoDeMonto(-diferenciaUsd)}`;
 }
 
 /** Precio de venta en U$ de un producto de «Otros»: si tiene precio fijo en
@@ -83,4 +88,22 @@ export function precioOtroUsd(
  * una categoría en ARS («$ 5.000»), si no en U$. */
 export function precioOtroLabel(o: { precioUsd: number; precioArs?: number | null }): string {
   return o.precioArs != null ? fmtArs(o.precioArs) : fmtUsd(o.precioUsd);
+}
+
+/** Monto escrito a mano ("1150", "1.150", "58,65", "58.5") → número. Un
+ * separador seguido de 1–2 dígitos al final es decimal; si no, de miles. */
+export function montoDeTexto(texto: string): number {
+  const limpio = texto.replace(/[^\d.,]/g, "");
+  const m = limpio.match(/^(.*)[.,](\d{1,2})$/);
+  const entero = (m ? m[1] : limpio).replace(/[.,]/g, "");
+  return Number(`${entero || "0"}${m ? `.${m[2]}` : ""}`) || 0;
+}
+
+/** Inversa de `montoDeTexto`: "1.150", "58,65"; 0 → "". */
+export function textoDeMonto(n: number): string {
+  if (!n) return "";
+  const [entero, dec] = String(Math.round(n * 100) / 100).split(".");
+  const miles = entero.replace(/\B(?=(\d{3})+$)/g, ".");
+  // Dos decimales fijos si hay («58,50»): se relee igual.
+  return dec ? `${miles},${dec.padEnd(2, "0")}` : miles;
 }

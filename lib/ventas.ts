@@ -7,7 +7,7 @@ import { nombreTipo } from "@/lib/categorias";
 import type { CelularStatus, MedioPagoVenta, ModalidadVenta, Pago, Venta, VentaItem } from "@/lib/types";
 import { fmtArs, fmtUsd } from "@/lib/format";
 import { hoyISO } from "@/lib/date-presets";
-import { diferenciaDeVenta } from "@/lib/precios";
+import { diferenciaDeVenta, textoDeMonto } from "@/lib/precios";
 
 export type PagoDraft = { montoUsd: number };
 
@@ -433,10 +433,10 @@ export type MotivoInput = {
   /** La venta entera es un regalo: total 0, sin pagos. */
   regalo?: boolean;
   totalPrecio: number;
-  /** Diferencia de cobro permitida (21/12): si falta **o sobra** plata no
-   * bloquea; se avisa, se confirma con el cartel «¿Seguro…?» y se guarda
-   * como `Venta.diferenciaUsd` (firmada). Sin esto, las dos bloquean. */
-  permitirDiferencia?: boolean;
+  /** Si **sobra** plata no bloquea: se avisa, se confirma con el cartel
+   * «¿Seguro…?» y se guarda como `Venta.diferenciaUsd` (< 0). Lo que **falta**
+   * bloquea siempre: se cobra o se pasa a descuento. */
+  permitirSobrante?: boolean;
 };
 
 /** Primer motivo por el que "Nueva venta" no se puede confirmar, o `null` si
@@ -470,24 +470,27 @@ export function motivoNoConfirmable(i: MotivoInput): string | null {
 
   // Sin «Saldar» los pagos se cargan a mano: una venta sin ningún pago no
   // se confirma (para fiar está «Cuenta corriente»).
-  if (i.permitirDiferencia && i.pagos.length === 0) return "Cargá al menos un pago";
+  if (i.permitirSobrante && i.pagos.length === 0) return "Cargá al menos un pago";
   if (i.pagos.some((p) => p.sena && p.montoUsd <= 0)) return "Completá el monto de la seña";
   const errVuelto = errorVuelto(i.vuelto, i.pagos);
   if (errVuelto) return errVuelto;
-  const restante = calcularRestante(i.totalPrecio, i.pagos, i.vuelto?.montoUsd ?? 0);
-  if (!i.permitirDiferencia) {
-    if (restante > 0.005) return `Faltan ${fmtUsd(restante)} por cobrar`;
-    if (restante < -0.005) return `Sobran ${fmtUsd(Math.abs(restante))}`;
-  }
   if (i.pagos.some((p) => p.medio === "canje" && !(p.canjeEquipo ?? "").trim()))
     return "Falta cargar el equipo del canje";
   if (i.pagos.some((p) => p.montoUsd <= 0)) return "Completá el monto de cada pago";
+  // Con centavos si los hay: «Faltan U$ 0,35», no «Faltan U$ 0».
+  const restante = calcularRestante(i.totalPrecio, i.pagos, i.vuelto?.montoUsd ?? 0);
+  if (restante > 0.005) return `Faltan U$ ${textoDeMonto(restante)} por cobrar`;
+  if (restante < -0.005 && !i.permitirSobrante) return `Sobran U$ ${textoDeMonto(-restante)}`;
   return null;
 }
 
 /** Largo máximo de un vendedor escrito a mano (mismo tope que el CHECK de
  * `ventas.vendedor_nombre`). */
 export const VENDEDOR_LIBRE_MAX = 80;
+
+/** Largo máximo de las observaciones de una venta (espejo del CHECK de
+ * `ventas.observaciones`). */
+export const OBSERVACIONES_VENTA_MAX = 1000;
 
 /**
  * Vendedor de una venta nueva. Cualquier rol puede elegir a otro usuario
@@ -613,6 +616,22 @@ export function ajusteDesdePct(subtotalUsd: number, pct: number): number {
   if (!Number.isFinite(pct) || pct === 0) return 0;
   const monto = aCentavos((subtotalUsd * Math.abs(pct)) / 100) / 100;
   return pct > 0 ? monto : -monto;
+}
+
+/** Cómo se carga el descuento de la venta: U$, pesos o porcentaje. */
+export type DescuentoTipo = "usd" | "ars" | "pct";
+
+/** Descuento cargado → U$ (lo único que se guarda). Los pesos se convierten
+ * con la cotización de la venta. */
+export function descuentoEnUsd(
+  tipo: DescuentoTipo,
+  valor: number,
+  subtotalUsd: number,
+  cotizacion: number,
+): number {
+  if (tipo === "pct") return ajusteDesdePct(subtotalUsd, valor);
+  if (tipo === "usd") return valor;
+  return cotizacion > 0 ? aCentavos(valor / cotizacion) / 100 : 0;
 }
 
 /** `null` si la diferencia es válida. Un descuento no puede dejar el total en

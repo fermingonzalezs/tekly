@@ -138,7 +138,7 @@ export function PlanOrgCard({
         <Button onClick={guardar} loading={pending}>
           Guardar plan
         </Button>
-        {guardado && <span className="text-[13px] text-emerald-600">Guardado.</span>}
+        {guardado && <span className="text-[13px] text-emerald-700">Guardado.</span>}
         {error && <span className="text-[13px] text-red-600">{error}</span>}
       </div>
     </Card>

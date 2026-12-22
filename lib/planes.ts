@@ -18,12 +18,21 @@ export const TRIAL_DIAS = 30;
  * siempre se acreditan el mismo día). */
 export const GRACIA_DIAS = 7;
 
-export const PLANES: Record<PlanId, { label: string; maxUsuarios: number; precioArs: number | null }> = {
+export const PLANES: Record<
+  PlanId,
+  {
+    label: string;
+    maxUsuarios: number;
+    /** Lecturas con IA por mes en Nueva compra (toda la organización). */
+    lecturasIaMes: number;
+    precioArs: number | null;
+  }
+> = {
   // La prueba es el plan Starter gratis: mismo cupo de usuarios.
-  trial: { label: "Prueba gratis", maxUsuarios: 1, precioArs: null },
-  starter: { label: "Starter", maxUsuarios: 1, precioArs: 29990 },
-  business: { label: "Business", maxUsuarios: 3, precioArs: 49990 },
-  business_plus: { label: "Business+", maxUsuarios: 10, precioArs: 99990 },
+  trial: { label: "Prueba gratis", maxUsuarios: 1, lecturasIaMes: 30, precioArs: null },
+  starter: { label: "Starter", maxUsuarios: 1, lecturasIaMes: 30, precioArs: 29990 },
+  business: { label: "Business", maxUsuarios: 3, lecturasIaMes: 100, precioArs: 49990 },
+  business_plus: { label: "Business+", maxUsuarios: 10, lecturasIaMes: 300, precioArs: 99990 },
 };
 
 /** Ciclo de cobro: mensual o anual. El anual cobra 10 meses y regala 2. */

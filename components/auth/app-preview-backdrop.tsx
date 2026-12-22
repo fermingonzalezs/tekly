@@ -59,7 +59,7 @@ export function AppPreviewBackdrop() {
           <StatCard label="Facturado" value="U$ 48.250" delta={12.4} />
           <StatCard label="Ventas del mes" value={214} hint="unidades" />
           <StatCard label="Tickets abiertos" value={18} hint="en taller" />
-          <StatCard label="Stock bajo" value={5} valueClassName="text-red-500" hint="repuestos" />
+          <StatCard label="Stock bajo" value={5} valueClassName="text-red-600" hint="repuestos" />
         </div>
 
         <Card className="p-5">

@@ -48,7 +48,7 @@ export function RevenueTimeline({ ingresos }: { ingresos: IngresoMes[] }) {
           Sin ventas ni tickets todavía.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Tabs
               value={vista}
@@ -90,7 +90,7 @@ export function RevenueTimeline({ ingresos }: { ingresos: IngresoMes[] }) {
                     style={{ top: `${yPct(max / 2)}%` }}
                   />
                   <span
-                    className="absolute right-0 text-[10px] tabular-nums text-neutral-300"
+                    className="absolute right-0 text-[10px] tabular-nums text-neutral-500"
                     style={{ top: `${yPct(max) - 5}%` }}
                   >
                     {fmtUsd(max)}
@@ -123,7 +123,7 @@ export function RevenueTimeline({ ingresos }: { ingresos: IngresoMes[] }) {
                     return valores.map((v, i) => (
                       <div key={ingresos[i].key} className="contents">
                         <span
-                          className="absolute h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-white"
+                          className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
                           style={{
                             left: `${xPct(i)}%`,
                             top: `${yPct(v.existentes)}%`,
@@ -131,7 +131,7 @@ export function RevenueTimeline({ ingresos }: { ingresos: IngresoMes[] }) {
                           }}
                         />
                         <span
-                          className="absolute h-1.5 w-1.5 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-white"
+                          className="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
                           style={{
                             left: `${xPct(i)}%`,
                             top: `${yPct(v.nuevos)}%`,
@@ -143,8 +143,9 @@ export function RevenueTimeline({ ingresos }: { ingresos: IngresoMes[] }) {
                           onMouseLeave={() => setHover(null)}
                           className="absolute inset-y-0 cursor-default"
                           style={{
-                            left: `${xPct(i) - colW / 2}%`,
-                            width: `${colW}%`,
+                            left: `${Math.max(0, xPct(i) - colW / 2)}%`,
+                            // Sin pasarse del borde: con pocos meses la columna es ancha.
+                            width: `${Math.min(100, xPct(i) + colW / 2) - Math.max(0, xPct(i) - colW / 2)}%`,
                           }}
                         />
                       </div>
@@ -185,7 +186,7 @@ export function RevenueTimeline({ ingresos }: { ingresos: IngresoMes[] }) {
 
           <p className="mt-4 text-[11px] leading-relaxed text-neutral-500">
             {sumTotal > 0
-              ? `${Math.round(pctNuevos)}% de los ingresos del rango vino de clientes nuevos -- el resto, de que los existentes volvieran.`
+              ? `${Math.round(pctNuevos)}% de los ingresos del rango vino de clientes nuevos — el resto, de que los existentes volvieran.`
               : "Sin ingresos en el rango."}
           </p>
         </div>

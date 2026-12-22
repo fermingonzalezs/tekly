@@ -119,10 +119,12 @@ export function Treemap({
             }}
           >
             {compacto ? (
-              <span className="text-xs font-semibold tabular-nums">{r.pct}%</span>
+              r.w >= 0.07 && r.h >= 0.1 ? (
+                <span className="text-xs font-semibold tabular-nums">{r.pct}%</span>
+              ) : null
             ) : (
               <>
-                <span className="text-[11px] font-semibold uppercase tracking-wide opacity-90">
+                <span className="text-[11px] font-semibold uppercase opacity-90">
                   {r.label}
                 </span>
                 <span className="font-grotesk text-lg font-semibold tabular-nums">

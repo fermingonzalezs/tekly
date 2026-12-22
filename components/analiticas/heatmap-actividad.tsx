@@ -34,7 +34,7 @@ export function HeatmapActividad({
           Sin ingresos de celulares en el período filtrado.
         </p>
       ) : (
-        <div className="mt-3 flex flex-1 flex-col justify-center overflow-x-auto px-2">
+        <div tabIndex={0} role="region" aria-label="Actividad por día y hora" className="mt-3 flex flex-1 flex-col justify-center overflow-x-auto px-2">
           <div className="mx-auto w-full min-w-[320px]">
             <div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] gap-1.5">
               <span />

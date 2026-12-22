@@ -52,7 +52,7 @@ const FILA: Record<NivelFila, string> = {
   unidad: "border-t border-neutral-100 !bg-white hover:!bg-neutral-50",
 };
 
-const COLUMNA_ARBOL = "flex min-w-0 flex-wrap items-center justify-start gap-x-2 gap-y-1";
+const COLUMNA_ARBOL = "flex min-w-0 items-center justify-start gap-x-2";
 
 /** Número de stock grande de la vista Agrupada (rojo sin stock, ámbar bajo el
  * mínimo). `tono` lo decide quien arma la fila. */
@@ -69,7 +69,7 @@ export function NumeroStock({
     <span
       className={cn(
         "text-[15px] font-medium tabular-nums",
-        tono === "red" ? "text-red-600" : tono === "amber" ? "text-amber-600" : undefined,
+        tono === "red" ? "text-red-600" : tono === "amber" ? "text-amber-700" : undefined,
       )}
       title={title}
     >
@@ -84,7 +84,7 @@ function ConEtiqueta({ etiqueta, children }: { etiqueta: string; children: React
   if (children == null || children === "" || children === false) return null;
   return (
     <span className="inline-flex flex-col items-center leading-tight">
-      <span className="text-[9px] font-semibold uppercase tracking-wider text-neutral-500">{etiqueta}</span>
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">{etiqueta}</span>
       {children}
     </span>
   );
@@ -97,7 +97,7 @@ function Tiempo({ dias }: { dias: number }) {
     <span
       className={cn(
         "font-medium",
-        dias <= 30 ? "text-emerald-600" : dias <= 60 ? "text-amber-600" : "text-red-600",
+        dias <= 30 ? "text-emerald-700" : dias <= 60 ? "text-amber-700" : "text-red-600",
       )}
       title={`${dias} ${dias === 1 ? "día" : "días"} en stock`}
     >
@@ -118,6 +118,8 @@ export function TablaAgrupada({
   puedeVerCosto: boolean;
   primeraColumna?: string;
 }) {
+  // Repuestos no tiene precio de venta: sin ninguno, la columna no se dibuja.
+  const conPrecio = filas.some((f) => f.precio != null && f.precio !== "" && f.precio !== false);
   const conAcciones = filas.some((f) => f.acciones != null);
   const th = cn("px-4 py-3", thDivider);
 
@@ -130,7 +132,7 @@ export function TablaAgrupada({
               {primeraColumna}
             </th>
             <th className={th}>Stock</th>
-            <th className={th}>Precio</th>
+            {conPrecio && <th className={th}>Precio</th>}
             {/* Costo / Margen / Tiempo van sin título de columna: cada valor
                 lleva su etiqueta chiquita arriba (`ConEtiqueta`). */}
             <th className="px-4 py-3" colSpan={puedeVerCosto ? 3 : 1}>
@@ -157,7 +159,7 @@ export function TablaAgrupada({
                   e.stopPropagation();
                   fila.onToggle?.();
                 }}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-neutral-500 transition-colors duration-150 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className="-m-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-neutral-500 transition-colors duration-150 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
               >
                 {fila.abierta ? (
                   <ChevronDown className={cn(fila.nivel === "grupo" ? "h-4 w-4" : "h-3.5 w-3.5")} />
@@ -177,7 +179,7 @@ export function TablaAgrupada({
                 className={cn(
                   FILA[fila.nivel],
                   clickeable && "group cursor-pointer",
-                  fila.atenuada && "text-neutral-400",
+                  fila.atenuada && "text-neutral-500",
                 )}
               >
                 <td
@@ -195,11 +197,15 @@ export function TablaAgrupada({
                 >
                   <span className={COLUMNA_ARBOL}>
                     {chevron}
-                    {fila.contenido}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      {fila.contenido}
+                    </span>
                   </span>
                 </td>
                 <td className={CELDA}>{fila.stock}</td>
-                <td className={cn(CELDA, "whitespace-nowrap tabular-nums")}>{fila.precio}</td>
+                {conPrecio && (
+                  <td className={cn(CELDA, "whitespace-nowrap tabular-nums")}>{fila.precio}</td>
+                )}
                 {puedeVerCosto && (
                   <td className={cn(CELDA, "whitespace-nowrap tabular-nums text-neutral-600")}>
                     <ConEtiqueta etiqueta="Costo">{fila.costo}</ConEtiqueta>

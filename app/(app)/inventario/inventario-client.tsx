@@ -20,6 +20,8 @@ import {
   ClipboardCheck,
   Search,
   ChevronDown,
+  Laptop,
+  Package,
   Settings2,
   Tag,
   Trash2,
@@ -48,7 +50,7 @@ import {
 } from "@/lib/status";
 import { filterPill, thDivider } from "@/lib/ui-styles";
 import { GHOST_STRIPES, chartColor } from "@/lib/chart";
-import { fmtUsd, fmtArs } from "@/lib/format";
+import { fmtUsd, fmtArs, fmtPorc, plural } from "@/lib/format";
 import { useDolar } from "@/lib/dolar";
 import { precioOtroLabel } from "@/lib/precios";
 import {
@@ -59,9 +61,13 @@ import {
   resultadosPorPestana,
 } from "@/lib/inventario-busqueda";
 import {
+  ESTADOS_UNIDAD_OTRO,
   coincideBusquedaOtro,
+  coincideEstadoOtro,
+  estadoUnidad,
   otroCantidad,
   otroCostoPromedio,
+  unidadEnStock,
   serialesQueCoinciden,
   seriesEnStock,
 } from "@/lib/otros";
@@ -97,6 +103,7 @@ import type {
   NotebookCondicion,
   OtroItem,
   OtroUnidad,
+  OtroUnidadEstado,
   Repuesto,
   Variante,
 } from "@/lib/types";
@@ -108,6 +115,7 @@ import {
   crearRecuentoRepuestosAction,
   deleteRepuestoAction,
   updateOtroAction,
+  setEstadoUnidadOtroAction,
   crearRecuentoOtrosAction,
   deleteOtroAction,
   getMovimientosAction,
@@ -119,6 +127,8 @@ import {
 import type { CelularInput, RepuestoInput } from "@/lib/db/inventario";
 import type { NotebookInput } from "@/lib/db/notebooks";
 import { CopiarTexto } from "@/components/copiar-texto";
+import { CampoSeries, SelectorLote } from "@/components/compras/varios-iguales";
+import { revisarSeries, type SeriesOcupadas } from "@/lib/series-lote";
 import { BotonCarrito } from "@/components/ventas/carrito-venta";
 import { SelectorVariante } from "@/components/inventario/selector-variante";
 import {
@@ -214,11 +224,11 @@ function MovimientosLog({ movimientos }: { movimientos: Movimiento[] | null }) {
           detalle -- se apila en su lugar. */}
       <div className="overflow-hidden rounded-xl border border-neutral-200 font-mono md:hidden">
         {movimientos === null ? (
-          <p className="px-4 py-3 text-center text-[13px] text-neutral-400">
+          <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
             Cargando…
           </p>
         ) : movimientos.length === 0 ? (
-          <p className="px-4 py-3 text-center text-[13px] text-neutral-400">
+          <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
             Sin movimientos registrados.
           </p>
         ) : (
@@ -246,11 +256,11 @@ function MovimientosLog({ movimientos }: { movimientos: Movimiento[] | null }) {
           <span>Usuario</span>
         </div>
         {movimientos === null ? (
-          <p className="px-4 py-3 text-center text-[13px] text-neutral-400">
+          <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
             Cargando…
           </p>
         ) : movimientos.length === 0 ? (
-          <p className="px-4 py-3 text-center text-[13px] text-neutral-400">
+          <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
             Sin movimientos registrados.
           </p>
         ) : (
@@ -280,6 +290,8 @@ function MovimientosLog({ movimientos }: { movimientos: Movimiento[] | null }) {
 function useMovimientos(
   itemType: "celular" | "notebook" | "repuesto" | "otro",
   itemId: string | null,
+  /** Cambia cuando hay que volver a pedir el historial. */
+  version?: unknown,
 ) {
   const [movimientos, setMovimientos] = useState<Movimiento[] | null>(null);
   useEffect(() => {
@@ -295,7 +307,7 @@ function useMovimientos(
     return () => {
       cancelado = true;
     };
-  }, [itemType, itemId]);
+  }, [itemType, itemId, version]);
   return movimientos;
 }
 
@@ -411,6 +423,7 @@ export function InventarioClient({
   const [repuestoFiltro, setRepuestoFiltro] = useState<
     "todos" | "bajo" | "sin"
   >("todos");
+  const [otroEstado, setOtroEstado] = useState<"todos" | OtroUnidadEstado>("todos");
   const [otroFiltro, setOtroFiltro] = useState<"todos" | "serializado">(
     "todos",
   );
@@ -552,12 +565,14 @@ export function InventarioClient({
           : r.stock <= 0)) &&
       coincideRepuesto(r, q),
   );
+  const estadoOtros = otroEstado === "todos" ? undefined : otroEstado;
   const conPestana = new Set(categoriasConPestana(categorias).map((c) => c.id));
   const catsEnOtros = categoriasEnOtros(categorias);
   const otrosVista = otros.filter((o) => enCatOtros(o, otrosCat, conPestana));
   const otrosFiltrados = otrosVista.filter(
     (o) =>
       (otroFiltro === "todos" || o.serializado) &&
+      (!estadoOtros || coincideEstadoOtro(o, estadoOtros)) &&
       (otrosCat !== "resto" || !catFiltroOtros || o.categoriaId === catFiltroOtros) &&
       coincideBusquedaOtro(o, q),
   );
@@ -570,7 +585,11 @@ export function InventarioClient({
   );
   const unidadesVisibles = (o: OtroItem & { serializado: true }) => {
     const buscados = serialesBuscados.get(o.id);
-    return buscados ? o.unidades.filter((u) => buscados.has(u.serial)) : o.unidades;
+    return o.unidades.filter(
+      (u) =>
+        (!buscados || buscados.has(u.serial)) &&
+        (!estadoOtros || estadoUnidad(u) === estadoOtros),
+    );
   };
   // Columna «N.º de serie» de Otros: solo en pestañas de categorías
   // serializadas (Configuración → Categorías). En «Otros» (varias
@@ -727,7 +746,7 @@ export function InventarioClient({
       <Input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Buscar en todo el inventario…"
+        placeholder="Buscar en el inventario…"
         title="Busca en todas las categorías: modelo, color, IMEI, N.º de serie, CPU, SKU o proveedor"
         className={cn("w-full pl-9", filterPill)}
         aria-label="Buscar en todo el inventario"
@@ -908,6 +927,21 @@ export function InventarioClient({
           <option value="todos">Todos los productos</option>
           <option value="serializado">Serializados</option>
         </Select>
+        {(estadoOtros || otrosVista.some((o) => o.serializado)) && (
+          <Select
+            value={otroEstado}
+            onChange={(e) => setOtroEstado(e.target.value as "todos" | OtroUnidadEstado)}
+            className={cn("w-full md:w-52", filterPill)}
+            aria-label="Filtrar por estado"
+          >
+            <option value="todos">Todos los estados</option>
+            {[...ESTADOS_UNIDAD_OTRO, "vendido" as const].map((s) => (
+              <option key={s} value={s}>
+                {celularStatus[s].label}
+              </option>
+            ))}
+          </Select>
+        )}
       </>
     );
 
@@ -918,7 +952,7 @@ export function InventarioClient({
         ? notebookFiltro !== "todos"
         : tab === "repuestos"
           ? repuestoFiltro !== "todos"
-          : otroFiltro !== "todos" || !!catFiltroOtros)
+          : otroFiltro !== "todos" || !!catFiltroOtros || !!estadoOtros)
       ? 1
       : 0;
   const filtrosActivosTotal =
@@ -1047,7 +1081,7 @@ export function InventarioClient({
               <Tabs
                 value={tabVista}
                 onChange={cambiarTabVista}
-                className="w-full justify-between md:w-auto md:justify-start"
+                className="w-full md:w-auto"
                 options={tabOptions}
                 // Engranaje «Editar categoría» dentro del tab activo (solo
                 // admin). Celulares, Notebooks y las categorías de Otros
@@ -1172,7 +1206,7 @@ export function InventarioClient({
                             {e.color} ·{" "}
                             <span className="font-mono">{e.imei || "Sin IMEI"}</span>
                           </p>
-                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
                             <span>Batería {e.bateria}%</span>
                             {puedeVerCosto && (
                               <span>Costo {fmtUsd(e.costoUsd)}</span>
@@ -1201,7 +1235,7 @@ export function InventarioClient({
                     </Card>
                   ))}
                   {celularesFiltrados.length === 0 && (
-                    <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+                    <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
                       Sin celulares para esta búsqueda.
                     </p>
                   )}
@@ -1209,7 +1243,7 @@ export function InventarioClient({
                 <Card className="hidden overflow-hidden md:block">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+                      <tr className="border-b border-neutral-100 text-xs text-neutral-500">
                         <th className="w-px py-3 pl-4 pr-0 text-center">
                           <CheckSeleccion
                             label="Seleccionar todos los celulares"
@@ -1229,48 +1263,48 @@ export function InventarioClient({
                           />
                         </th>
                         <th
-                          className={cn("px-5 py-3", thDivider)}
+                          className={cn("px-3 py-3", thDivider)}
                           style={{ textAlign: "left" }}
                         >
                           Celular
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Color
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Almacenamiento
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           IMEI/Serial
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Batería
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Condición
                         </th>
                         {puedeVerCosto && (
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Costo
                           </th>
                         )}
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Venta
                         </th>
                         {puedeVerCosto && (
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Margen
                           </th>
                         )}
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Estado
                         </th>
                         <th
-                          className={cn("whitespace-nowrap px-5 py-3 text-center", thDivider)}
+                          className={cn("whitespace-nowrap px-3 py-3 text-center", thDivider)}
                           title="Días desde que entró al stock"
                         >
                           Días
@@ -1306,31 +1340,31 @@ export function InventarioClient({
                           >
                             {e.modelo}
                           </td>
-                          <td className="max-w-[110px] truncate px-5 py-2 text-center text-neutral-500">
+                          <td className="max-w-[110px] truncate px-3 py-2 text-center text-neutral-500">
                             {e.color}
                           </td>
-                          <td className="px-5 py-2 text-center tabular-nums">
+                          <td className="px-3 py-2 text-center tabular-nums">
                             {e.almacenamiento}
                           </td>
-                          <td className="px-5 py-2 text-center font-mono text-xs text-neutral-500">
+                          <td className="px-3 py-2 text-center font-mono text-xs text-neutral-500">
                             {e.imei || "—"}
                           </td>
-                          <td className="px-5 py-2 text-center tabular-nums">
+                          <td className="px-3 py-2 text-center tabular-nums">
                             {e.bateria}%
                           </td>
-                          <td className="px-5 py-2 text-center text-neutral-500">
+                          <td className="px-3 py-2 text-center text-neutral-500">
                             {e.condicion}
                           </td>
                           {puedeVerCosto && (
-                            <td className="px-5 py-2 text-center tabular-nums text-neutral-500">
+                            <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-500">
                               {fmtUsd(e.costoUsd)}
                             </td>
                           )}
-                          <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                          <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
                             {fmtUsd(e.precioUsd)}
                           </td>
                           {puedeVerCosto && (
-                            <td className="px-5 py-2 text-center tabular-nums text-emerald-600">
+                            <td className="px-3 py-2 text-center tabular-nums text-emerald-700">
                               {(
                                 ((e.precioUsd - e.costoUsd) / e.precioUsd) *
                                 100
@@ -1338,7 +1372,7 @@ export function InventarioClient({
                               %
                             </td>
                           )}
-                          <td className="px-5 py-2 text-center">
+                          <td className="px-3 py-2 text-center">
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                               <span
                                 className={cn(
@@ -1349,7 +1383,7 @@ export function InventarioClient({
                               {celularStatus[e.estado].label}
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-5 py-2 text-center tabular-nums text-neutral-600">
+                          <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-600">
                             {diasEnStock(e, hoy) ?? "—"}
                           </td>
                           <td className="w-px whitespace-nowrap px-3 py-2 text-center">
@@ -1366,7 +1400,7 @@ export function InventarioClient({
                         <tr>
                           <td
                             colSpan={puedeVerCosto ? 13 : 11}
-                            className="px-5 py-10 text-center text-sm text-neutral-400"
+                            className="px-5 py-10 text-center text-sm text-neutral-500"
                           >
                             Sin celulares para esta búsqueda.
                           </td>
@@ -1460,7 +1494,7 @@ export function InventarioClient({
                           ? ` · ${n.ciclosBateria} ciclos`
                           : ""}
                       </p>
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
                         {puedeVerCosto && (
                           <span>Costo {fmtUsd(n.costoUsd)}</span>
                         )}
@@ -1488,7 +1522,7 @@ export function InventarioClient({
                 </Card>
               ))}
               {notebooksFiltrados.length === 0 && (
-                <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+                <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
                   Sin notebooks para esta búsqueda.
                 </p>
               )}
@@ -1513,39 +1547,39 @@ export function InventarioClient({
                         }
                       />
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Modelo
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       N.º de serie
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       CPU
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Memoria
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Almacenamiento
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Placa de video
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Pantalla
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Condición
                     </th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Estado
                     </th>
                     {puedeVerCosto && (
-                      <th className={cn("px-5 py-3 text-center", thDivider)}>
+                      <th className={cn("px-3 py-3 text-center", thDivider)}>
                         Costo
                       </th>
                     )}
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>
+                    <th className={cn("px-3 py-3 text-center", thDivider)}>
                       Precio
                     </th>
                     <th className="w-px px-3 py-3 text-center">
@@ -1575,28 +1609,28 @@ export function InventarioClient({
                       <td className="max-w-[220px] truncate px-5 py-2 font-medium">
                         {n.modelo}
                       </td>
-                      <td className="px-5 py-2 text-center font-mono text-xs text-neutral-500">
+                      <td className="px-3 py-2 text-center font-mono text-xs text-neutral-500">
                         {n.numeroSerie || "—"}
                       </td>
-                      <td className="px-5 py-2 text-center text-neutral-500">
+                      <td className="px-3 py-2 text-center text-neutral-500">
                         {n.cpu || "—"}
                       </td>
-                      <td className="px-5 py-2 text-center text-neutral-500">
+                      <td className="px-3 py-2 text-center text-neutral-500">
                         {n.memoria || "—"}
                       </td>
-                      <td className="px-5 py-2 text-center text-neutral-500">
+                      <td className="px-3 py-2 text-center text-neutral-500">
                         {n.almacenamiento || "—"}
                       </td>
-                      <td className="px-5 py-2 text-center text-neutral-500">
+                      <td className="px-3 py-2 text-center text-neutral-500">
                         {n.gpu || "—"}
                       </td>
-                      <td className="px-5 py-2 text-center text-neutral-500">
+                      <td className="px-3 py-2 text-center text-neutral-500">
                         {n.pantalla || "—"}
                         {n.resolucion && (
                           <p className="text-xs tabular-nums text-neutral-500">{n.resolucion}</p>
                         )}
                       </td>
-                      <td className="px-5 py-2 text-center">
+                      <td className="px-3 py-2 text-center">
                         <p className="text-neutral-700">{condicionLabel(n)}</p>
                         {n.condicion === "usado" && n.bateria !== null && (
                           <p className="text-xs tabular-nums text-neutral-500">
@@ -1609,7 +1643,7 @@ export function InventarioClient({
                           </p>
                         )}
                       </td>
-                      <td className="px-5 py-2 text-center">
+                      <td className="px-3 py-2 text-center">
                         <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                           <span
                             className={cn(
@@ -1621,11 +1655,11 @@ export function InventarioClient({
                         </span>
                       </td>
                       {puedeVerCosto && (
-                        <td className="px-5 py-2 text-center tabular-nums text-neutral-500">
+                        <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-500">
                           {fmtUsd(n.costoUsd)}
                         </td>
                       )}
-                      <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
                         {fmtUsd(n.precioUsd)}
                       </td>
                       <td className="w-px whitespace-nowrap px-3 py-2 text-center">
@@ -1642,7 +1676,7 @@ export function InventarioClient({
                     <tr>
                       <td
                         colSpan={puedeVerCosto ? 13 : 12}
-                        className="px-5 py-10 text-center text-sm text-neutral-400"
+                        className="px-5 py-10 text-center text-sm text-neutral-500"
                       >
                         Sin notebooks para esta búsqueda.
                       </td>
@@ -1707,7 +1741,7 @@ export function InventarioClient({
                             )}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <p className="truncate text-xs text-neutral-400">
+                              <p className="truncate text-xs text-neutral-500">
                                 {r.sku} · {r.modelo}
                               </p>
                               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
@@ -1759,7 +1793,7 @@ export function InventarioClient({
                       );
                     })}
                     {repuestosFiltrados.length === 0 && (
-                      <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+                      <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
                         Sin repuestos para esta búsqueda.
                       </p>
                     )}
@@ -1767,35 +1801,35 @@ export function InventarioClient({
                   <Card className="hidden overflow-hidden md:block">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+                        <tr className="border-b border-neutral-100 text-xs text-neutral-500">
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Repuesto
                           </th>
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Modelo
                           </th>
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Stock
                           </th>
                           {puedeVerCosto && (
                             <th
-                              className={cn("px-5 py-3 text-center", thDivider)}
+                              className={cn("px-3 py-3 text-center", thDivider)}
                             >
                               Costo
                             </th>
                           )}
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Estado
                           </th>
-                          <th className="px-5 py-3 text-center">Acciones</th>
+                          <th className="px-3 py-3 text-center">Acciones</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1823,22 +1857,22 @@ export function InventarioClient({
                                   "bg-amber-50/40",
                               )}
                             >
-                              <td className="max-w-[160px] truncate px-5 py-2 text-center">
+                              <td className="max-w-[160px] truncate px-3 py-2 text-center">
                                 <span className="font-medium">{r.nombre}</span>
-                                <span className="block truncate text-xs text-neutral-400">
+                                <span className="block truncate text-xs text-neutral-500">
                                   {r.sku}
                                 </span>
                               </td>
-                              <td className="max-w-[120px] truncate px-5 py-2 text-center text-neutral-500">
+                              <td className="max-w-[120px] truncate px-3 py-2 text-center text-neutral-500">
                                 {r.modelo}
                               </td>
-                              <td className="px-5 py-2 text-center">
+                              <td className="px-3 py-2 text-center">
                                 <div className="mx-auto w-24">
                                   <p className="tabular-nums">
                                     <span className="font-semibold">
                                       {r.stock}
                                     </span>
-                                    <span className="text-xs text-neutral-400">
+                                    <span className="text-xs text-neutral-500">
                                       {" "}
                                       / mín {r.stockMin}
                                     </span>
@@ -1858,11 +1892,11 @@ export function InventarioClient({
                                 </div>
                               </td>
                               {puedeVerCosto && (
-                                <td className="px-5 py-2 text-center tabular-nums text-neutral-500">
+                                <td className="px-3 py-2 text-center tabular-nums text-neutral-500">
                                   {fmtUsd(r.costoUsd)}
                                 </td>
                               )}
-                              <td className="px-5 py-2 text-center">
+                              <td className="px-3 py-2 text-center">
                                 <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                                   <span
                                     className={cn(
@@ -1873,7 +1907,7 @@ export function InventarioClient({
                                   {est.label}
                                 </span>
                               </td>
-                              <td className="px-5 py-2 text-center">
+                              <td className="px-3 py-2 text-center">
                                 <Button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -1892,7 +1926,7 @@ export function InventarioClient({
                           <tr>
                             <td
                               colSpan={puedeVerCosto ? 6 : 5}
-                              className="px-5 py-10 text-center text-sm text-neutral-400"
+                              className="px-5 py-10 text-center text-sm text-neutral-500"
                             >
                               Sin repuestos para esta búsqueda.
                             </td>
@@ -1907,12 +1941,12 @@ export function InventarioClient({
                       <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                         Reponer pronto
                       </p>
-                      <span className="text-xs text-neutral-400">
+                      <span className="text-xs text-neutral-500">
                         {reponerList.length} bajo el mínimo
                       </span>
                     </div>
                     {reponerList.length === 0 ? (
-                      <p className="mt-4 text-sm text-neutral-400">
+                      <p className="mt-4 text-sm text-neutral-500">
                         Todo por encima del mínimo.
                       </p>
                     ) : (
@@ -1935,7 +1969,7 @@ export function InventarioClient({
                                   Reponer
                                 </Button>
                               </div>
-                              <p className="text-[11px] text-neutral-400">
+                              <p className="text-[11px] text-neutral-500">
                                 {r.sku} · {r.proveedor}
                               </p>
                               <div className="mt-1.5 flex items-center gap-2">
@@ -1956,7 +1990,7 @@ export function InventarioClient({
                                     style={{ width: `${Math.min(100, pct)}%` }}
                                   />
                                 </div>
-                                <span className="text-[11px] text-neutral-400">
+                                <span className="text-[11px] text-neutral-500">
                                   {pct}%
                                 </span>
                               </div>
@@ -1978,8 +2012,9 @@ export function InventarioClient({
             categorias={categorias}
             agrupar={otrosCat === "resto"}
             hayFiltro={
-              needle !== "" || otroFiltro !== "todos" || !!catFiltroOtros
+              needle !== "" || otroFiltro !== "todos" || !!catFiltroOtros || !!estadoOtros
             }
+            estado={estadoOtros}
             puedeVerCosto={puedeVerCosto}
             onAbrir={setOpenOtroId}
             onIngreso={(o) =>
@@ -1996,7 +2031,7 @@ export function InventarioClient({
                 <div className="space-y-2 md:hidden">
                   {otrosFiltrados.map((o) => {
                     const cantidad = otroCantidad(o);
-                    const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id);
+                    const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id) || !!estadoOtros;
                     return (
                       <Card
                         key={o.id}
@@ -2036,7 +2071,7 @@ export function InventarioClient({
                             </span>
                           </div>
 
-                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
                             {puedeVerCosto && (
                               <span>
                                 Costo {fmtUsd(otroCostoPromedio(o))}
@@ -2071,25 +2106,26 @@ export function InventarioClient({
                                 className={cn(
                                   "grid gap-2 border-b border-neutral-200 bg-neutral-100 px-3 py-1.5 text-start text-[10px] font-semibold uppercase tracking-wider text-neutral-500",
                                   puedeVerCosto
-                                    ? "grid-cols-[1fr_1fr_84px]"
-                                    : "grid-cols-[1fr_1fr]",
+                                    ? "grid-cols-[1fr_1fr_104px_84px]"
+                                    : "grid-cols-[1fr_1fr_104px]",
                                 )}
                               >
                                 <span>Serial</span>
                                 <span>Color</span>
+                                <span>Estado</span>
                                 {puedeVerCosto && (
                                   <span className="text-end">Costo</span>
                                 )}
                               </div>
-                              {unidadesVisibles(o).map((u) => (
+                              {unidadesVisibles(o).map((u, i) => (
                                 <div
-                                  key={u.serial}
+                                  key={`${u.serial}-${i}`}
                                   className={cn(
                                     "grid items-center gap-2 border-t border-neutral-100 px-3 py-1.5 text-[12px] first:border-t-0",
                                     serialesBuscados.has(o.id) ? "bg-accent-soft" : "bg-white",
                                     puedeVerCosto
-                                      ? "grid-cols-[1fr_1fr_84px]"
-                                      : "grid-cols-[1fr_1fr]",
+                                      ? "grid-cols-[1fr_1fr_104px_84px]"
+                                      : "grid-cols-[1fr_1fr_104px]",
                                   )}
                                 >
                                   <span className="truncate text-neutral-700">
@@ -2097,6 +2133,9 @@ export function InventarioClient({
                                   </span>
                                   <span className="truncate text-neutral-500">
                                     {u.color ?? "—"}
+                                  </span>
+                                  <span className="font-sans">
+                                    <ChipEstado estado={estadoUnidad(u)} />
                                   </span>
                                   {puedeVerCosto && (
                                     <span className="text-end tabular-nums text-neutral-500">
@@ -2112,7 +2151,7 @@ export function InventarioClient({
                     );
                   })}
                   {otrosFiltrados.length === 0 && (
-                    <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+                    <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
                       Sin productos para esta búsqueda.
                     </p>
                   )}
@@ -2120,38 +2159,38 @@ export function InventarioClient({
                 <Card className="hidden overflow-hidden md:block">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                      <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Producto
                         </th>
                         {serieEnOtros && (
-                          <th className={cn("px-5 py-3 text-center", thDivider)}>
+                          <th className={cn("px-3 py-3 text-center", thDivider)}>
                             N.º de serie
                           </th>
                         )}
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Descripción
                         </th>
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Categoría
                         </th>
                         {puedeVerCosto && (
                           <th
-                            className={cn("px-5 py-3 text-center", thDivider)}
+                            className={cn("px-3 py-3 text-center", thDivider)}
                           >
                             Costo
                           </th>
                         )}
-                        <th className={cn("px-5 py-3 text-center", thDivider)}>
+                        <th className={cn("px-3 py-3 text-center", thDivider)}>
                           Precio
                         </th>
-                        <th className="px-5 py-3 text-center">Cantidad</th>
+                        <th className="px-3 py-3 text-center">Cantidad</th>
                       </tr>
                     </thead>
                     <tbody>
                       {otrosFiltrados.map((o) => {
                         const cantidad = otroCantidad(o);
-                        const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id);
+                        const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id) || !!estadoOtros;
                         return (
                           <Fragment key={o.id}>
                             <tr
@@ -2183,14 +2222,14 @@ export function InventarioClient({
                                 </span>
                               </td>
                               {serieEnOtros && (
-                                <td className="px-5 py-2 text-center">
+                                <td className="px-3 py-2 text-center">
                                   <SeriesOtro o={o} busqueda={q} />
                                 </td>
                               )}
                               <td className="max-w-[220px] truncate px-5 py-2 text-neutral-500">
                                 {o.descripcion ?? "—"}
                               </td>
-                              <td className="px-5 py-2 text-center">
+                              <td className="px-3 py-2 text-center">
                                 <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                                   <span
                                     className="h-1.5 w-1.5 rounded-full"
@@ -2200,19 +2239,19 @@ export function InventarioClient({
                                 </span>
                               </td>
                               {puedeVerCosto && (
-                                <td className="px-5 py-2 text-center tabular-nums text-neutral-500">
+                                <td className="px-3 py-2 text-center tabular-nums text-neutral-500">
                                   {fmtUsd(otroCostoPromedio(o))}
                                   {o.serializado && (
-                                    <span className="ml-1 text-[10px] text-neutral-400">
+                                    <span className="ml-1 text-[10px] text-neutral-500">
                                       prom.
                                     </span>
                                   )}
                                 </td>
                               )}
-                              <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                              <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
                                 {precioOtroLabel(o)}
                               </td>
-                              <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                              <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
                                 {o.serializado ? (
                                   <span className="inline-flex items-center gap-1 text-neutral-700">
                                     {cantidad}
@@ -2227,32 +2266,33 @@ export function InventarioClient({
                               <tr className="bg-neutral-50">
                                 <td
                                   colSpan={columnasOtros}
-                                  className="px-5 py-3"
+                                  className="px-3 py-3"
                                 >
                                   <div className="animate-fade-in overflow-hidden rounded-lg border border-neutral-200 font-mono">
                                     <div
                                       className={cn(
                                         "grid gap-2 border-b border-neutral-200 bg-neutral-100 px-3 py-1.5 text-start text-[10px] font-semibold uppercase tracking-wider text-neutral-500",
                                         puedeVerCosto
-                                          ? "grid-cols-[1fr_1fr_84px]"
-                                          : "grid-cols-[1fr_1fr]",
+                                          ? "grid-cols-[1fr_1fr_104px_84px]"
+                                          : "grid-cols-[1fr_1fr_104px]",
                                       )}
                                     >
                                       <span>Serial</span>
                                       <span>Color</span>
+                                      <span>Estado</span>
                                       {puedeVerCosto && (
                                         <span className="text-end">Costo</span>
                                       )}
                                     </div>
-                                    {unidadesVisibles(o).map((u) => (
+                                    {unidadesVisibles(o).map((u, i) => (
                                       <div
-                                        key={u.serial}
+                                        key={`${u.serial}-${i}`}
                                         className={cn(
                                           "grid items-center gap-2 border-t border-neutral-100 px-3 py-1.5 text-[12px] first:border-t-0",
                                     serialesBuscados.has(o.id) ? "bg-accent-soft" : "bg-white",
                                           puedeVerCosto
-                                            ? "grid-cols-[1fr_1fr_84px]"
-                                            : "grid-cols-[1fr_1fr]",
+                                            ? "grid-cols-[1fr_1fr_104px_84px]"
+                                            : "grid-cols-[1fr_1fr_104px]",
                                         )}
                                       >
                                         <span className="truncate text-neutral-700">
@@ -2260,6 +2300,9 @@ export function InventarioClient({
                                         </span>
                                         <span className="truncate text-neutral-500">
                                           {u.color ?? "—"}
+                                        </span>
+                                        <span className="font-sans">
+                                          <ChipEstado estado={estadoUnidad(u)} />
                                         </span>
                                         {puedeVerCosto && (
                                           <span className="text-end tabular-nums text-neutral-500">
@@ -2279,7 +2322,7 @@ export function InventarioClient({
                         <tr>
                           <td
                             colSpan={columnasOtros}
-                            className="px-5 py-10 text-center text-sm text-neutral-400"
+                            className="px-5 py-10 text-center text-sm text-neutral-500"
                           >
                             Sin productos para esta búsqueda.
                           </td>
@@ -2528,6 +2571,7 @@ export function InventarioClient({
           );
           setOpenOtroId(null);
         }}
+        onCambio={(o) => setOtros((p) => p.map((x) => (x.id === o.id ? o : x)))}
         onDelete={
           esAdmin
             ? () => {
@@ -2740,7 +2784,7 @@ function RecuentoModalDialog({
                     <Input
                       type="number"
                       min={0}
-                      placeholder="Contado"
+                      placeholder="Cant."
                       value={contados[item.id] ?? ""}
                       onChange={(e) =>
                         setContados((c) => ({
@@ -2770,7 +2814,7 @@ function RecuentoModalDialog({
                 <tr>
                   <td
                     colSpan={4}
-                    className="px-3 py-6 text-center text-neutral-400"
+                    className="px-3 py-6 text-center text-neutral-500"
                   >
                     Sin productos para esta búsqueda.
                   </td>
@@ -2846,7 +2890,7 @@ function RecuentoCelularesModalDialog({
       onClose={onClose}
       size="2xl"
       title="Recuento de celulares"
-      description="Tildá los celulares que encontraste físicamente -- las diferencias quedan pendientes de revisión en «Recuentos», no se marcan extraviados al toque. Los celulares vendidos no entran en el recuento."
+      description="Tildá los celulares que encontraste físicamente — las diferencias quedan pendientes de revisión en «Recuentos», no se marcan extraviados al toque. Los celulares vendidos no entran en el recuento."
       footer={
         <>
           <Button
@@ -2920,7 +2964,7 @@ function RecuentoCelularesModalDialog({
             );
           })}
           {filtrados.length === 0 && (
-            <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+            <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
               No hay celulares para auditar con esta búsqueda.
             </p>
           )}
@@ -2948,6 +2992,11 @@ const ESTADOS: CelularStatus[] = [
   "extraviado",
 ];
 
+const SIN_OCUPADAS: SeriesOcupadas = { enStock: [], enCompra: [] };
+
+const botonCompra = (varios: boolean, n: number) =>
+  varios && n > 0 ? `Agregar ${n} a la compra` : "Agregar a la compra";
+
 export function CelularFormDialog({
   celular,
   variantes,
@@ -2956,6 +3005,8 @@ export function CelularFormDialog({
   open,
   onClose,
   onSubmit,
+  onSubmitVarios,
+  ocupadas = SIN_OCUPADAS,
   onDelete,
   onVarianteCreada,
   puedeVerCosto,
@@ -2973,6 +3024,11 @@ export function CelularFormDialog({
   open: boolean;
   onClose: () => void;
   onSubmit: (e: CelularInput) => void | Promise<void>;
+  /** Nueva compra: habilita «Varios iguales» (los datos una vez y la lista de
+   * series). Recibe uno por serie. */
+  onSubmitVarios?: (xs: CelularInput[]) => void;
+  /** Series que no se pueden repetir (stock + lo ya cargado en la compra). */
+  ocupadas?: SeriesOcupadas;
   onDelete?: () => void;
   onVarianteCreada?: (variante: Variante) => void;
   /** false para vendedor -- oculta el costo de un celular YA cargado (no el
@@ -3020,11 +3076,15 @@ export function CelularFormDialog({
   const [altaOk, setAltaOk] = useState(false);
   const set = <K extends keyof Celular>(k: K, v: Celular[K]) =>
     setF((p) => ({ ...p, [k]: v }));
+  const [varios, setVarios] = useState(false);
+  const [textoSeries, setTextoSeries] = useState("");
+  const lote = revisarSeries(textoSeries, ocupadas);
+  const loteOk = lote.series.length > 0 && lote.problemas.length === 0;
   const variante = variantes.find((v) => v.id === f.varianteId) ?? null;
   // El precio efectivo: el de la variante salvo que la unidad tenga el propio.
   const precioEfectivo = variante && !f.precioPropio ? variante.precioUsd : f.precioUsd;
   const imeiOk = f.imei.trim() !== "" && f.imei.trim() !== "—";
-  const valid = !!variante && imeiOk && f.costoUsd > 0 && precioEfectivo > 0;
+  const valid = !!variante && (varios ? loteOk : imeiOk) && f.costoUsd > 0 && precioEfectivo > 0;
   const margen =
     precioEfectivo > 0 ? ((precioEfectivo - f.costoUsd) / precioEfectivo) * 100 : 0;
 
@@ -3049,23 +3109,28 @@ export function CelularFormDialog({
 
   const movimientos = useMovimientos("celular", edit ? celular!.id : null);
 
+  const datosCelular = (imei: string): CelularInput => ({
+    varianteId: f.varianteId,
+    // De la variante: entrando con «Agregar unidad» el formulario no la elige a
+    // mano y `f` queda con los valores de arranque.
+    modelo: variante?.modelo ?? f.modelo.trim(),
+    almacenamiento: variante?.almacenamiento || f.almacenamiento,
+    color: variante?.color || f.color.trim() || "—",
+    imei: imei.trim(),
+    bateria: bateriaCelular(variante?.condicion || f.condicion, f.bateria),
+    condicion: variante?.condicion || f.condicion,
+    costoUsd: f.costoUsd,
+    precioUsd: precioEfectivo,
+    estado: f.estado,
+    precioPropio: f.precioPropio,
+    precioMayoristaUsd: f.precioMayoristaUsd ?? null,
+  });
+
   function guardar() {
     startTransition(async () => {
       try {
-        await onSubmit({
-          varianteId: f.varianteId,
-          modelo: f.modelo.trim(),
-          almacenamiento: f.almacenamiento,
-          color: f.color.trim() || "—",
-          imei: f.imei.trim(),
-          bateria: bateriaCelular(variante?.condicion || f.condicion, f.bateria),
-          condicion: f.condicion,
-          costoUsd: f.costoUsd,
-          precioUsd: precioEfectivo,
-          estado: f.estado,
-          precioPropio: f.precioPropio,
-          precioMayoristaUsd: f.precioMayoristaUsd ?? null,
-        });
+        if (varios) onSubmitVarios!(lote.series.map(datosCelular));
+        else await onSubmit(datosCelular(f.imei));
         if (modoCompra) onClose();
         else if (!edit) setAltaOk(true);
       } catch (e) {
@@ -3160,7 +3225,7 @@ export function CelularFormDialog({
               costoUsd={puedeVerCosto ? c.costoUsd : null}
               datos={[
                 { label: "Color", valor: c.color && c.color !== "—" ? c.color : "—" },
-                { label: "Batería", valor: esCelularNuevo(c.condicion) ? "—" : `${c.bateria} %` },
+                { label: "Batería", valor: esCelularNuevo(c.condicion) ? "—" : `${c.bateria}%` },
                 { label: "IMEI", valor: c.imei || "—", mono: true },
                 { label: "Condición", valor: c.condicion || "—" },
                 { label: "Almacenamiento", valor: c.almacenamiento || "—" },
@@ -3286,7 +3351,7 @@ export function CelularFormDialog({
         description={
           edit
             ? puedeVerCosto
-              ? `Margen ${margen.toFixed(0)}%`
+              ? `Margen ${fmtPorc(margen)}`
               : undefined
             : textos
               ? textos.descripcion
@@ -3319,12 +3384,13 @@ export function CelularFormDialog({
               variant="primary"
               fullOnMobile
             >
-              {pending ? "Guardando…" : edit ? "Guardar" : textos?.boton ?? (modoCompra ? "Agregar a la compra" : "Agregar")}
+              {pending ? "Guardando…" : edit ? "Guardar" : textos?.boton ?? (modoCompra ? botonCompra(varios, lote.series.length) : "Agregar")}
             </Button>
           </>
         }
       >
         <div className="space-y-5">
+          {onSubmitVarios && <SelectorLote varios={varios} onCambiar={setVarios} />}
           <div>
             <p className="mb-2 border-b border-neutral-200 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               Variante
@@ -3379,14 +3445,16 @@ export function CelularFormDialog({
                   onChange={(e) => set("color", e.target.value)}
                 />
               </Field>
-              <Field label="IMEI/Serial">
-                <Input
-                  value={f.imei === "—" ? "" : f.imei}
-                  onChange={(e) => set("imei", e.target.value)}
-                  placeholder="Obligatorio"
-                  aria-required="true"
-                />
-              </Field>
+              {!varios && (
+                <Field label="IMEI/Serial">
+                  <Input
+                    value={f.imei === "—" ? "" : f.imei}
+                    onChange={(e) => set("imei", e.target.value)}
+                    placeholder="Obligatorio"
+                    aria-required="true"
+                  />
+                </Field>
+              )}
               <Field label="Batería (%)">
                 {esCelularNuevo(variante?.condicion || f.condicion) ? (
                   <Input value="" placeholder="No aplica (nuevo)" disabled aria-label="Batería: no aplica en un celular nuevo" />
@@ -3486,7 +3554,7 @@ export function CelularFormDialog({
                     }));
                   }}
                 />
-                Precio propio para este equipo
+                {varios ? "Precio propio para estos equipos" : "Precio propio para este equipo"}
                 <span className="text-[11px] text-neutral-500">
                   {esVarianteUsada(variante)
                     ? "(usado: cada equipo vale según su estado)"
@@ -3495,6 +3563,16 @@ export function CelularFormDialog({
               </label>
             )}
           </div>
+
+          {varios && (
+            <CampoSeries
+              etiqueta="IMEI / serial"
+              texto={textoSeries}
+              onTexto={setTextoSeries}
+              revision={lote}
+              costoUsd={f.costoUsd}
+            />
+          )}
 
           {edit && <MovimientosLog movimientos={movimientos} />}
         </div>
@@ -3537,6 +3615,8 @@ export function NotebookFormDialog({
   open,
   onClose,
   onSubmit,
+  onSubmitVarios,
+  ocupadas = SIN_OCUPADAS,
   onDelete,
   puedeVerCosto,
   modoCompra = false,
@@ -3552,6 +3632,11 @@ export function NotebookFormDialog({
   open: boolean;
   onClose: () => void;
   onSubmit: (n: NotebookInput) => void | Promise<void>;
+  /** Nueva compra: habilita «Varios iguales» (los datos una vez y la lista de
+   * series). Recibe uno por serie. */
+  onSubmitVarios?: (xs: NotebookInput[]) => void;
+  /** Series que no se pueden repetir (stock + lo ya cargado en la compra). */
+  ocupadas?: SeriesOcupadas;
   onDelete?: () => void;
   puedeVerCosto: boolean;
   /** Plan 025: el formulario se usa para armar el carrito de una compra.
@@ -3600,6 +3685,10 @@ export function NotebookFormDialog({
   const [altaOk, setAltaOk] = useState(false);
   const set = <K extends keyof Notebook>(k: K, v: Notebook[K]) =>
     setF((p) => ({ ...p, [k]: v }));
+  const [varios, setVarios] = useState(false);
+  const [textoSeries, setTextoSeries] = useState("");
+  const lote = revisarSeries(textoSeries, ocupadas);
+  const loteOk = lote.series.length > 0 && lote.problemas.length === 0;
   const variante = variantes.find((v) => v.id === f.varianteId) ?? null;
   // Modelo, memoria, almacenamiento y condición salen de la variante; el
   // precio también, salvo que la unidad tenga el propio.
@@ -3613,7 +3702,7 @@ export function NotebookFormDialog({
   const bateriaOk =
     !usado || (f.bateria !== null && f.bateria >= 0 && f.bateria <= 100);
   const serieOk = f.numeroSerie.trim() !== "";
-  const valid = !!variante && bateriaOk && serieOk;
+  const valid = !!variante && bateriaOk && (varios ? loteOk && f.costoUsd > 0 : serieOk);
   const margen =
     precioEfectivo > 0 ? ((precioEfectivo - f.costoUsd) / precioEfectivo) * 100 : 0;
 
@@ -3641,34 +3730,37 @@ export function NotebookFormDialog({
 
   const movimientos = useMovimientos("notebook", edit ? notebook!.id : null);
 
+  const datosNotebook = (numeroSerie: string): NotebookInput => ({
+    varianteId: variante?.id ?? "",
+    precioPropio: f.precioPropio,
+    precioMayoristaUsd: f.precioMayoristaUsd ?? null,
+    modelo: variante?.modelo ?? f.modelo.trim(),
+    cpu: f.cpu,
+    memoria: variante?.memoria ?? f.memoria,
+    almacenamiento: variante?.almacenamiento ?? f.almacenamiento,
+    pantalla: variante?.pantalla || f.pantalla,
+    resolucion: f.resolucion,
+    gpu: f.gpu,
+    color: f.color,
+    idioma: f.idioma,
+    numeroSerie: numeroSerie.trim(),
+    garantia: f.garantia,
+    notas: f.notas,
+    costoUsd: f.costoUsd,
+    precioUsd: precioEfectivo,
+    estado: f.estado,
+    condicion,
+    bateria: usado ? f.bateria : null,
+    ciclosBateria: usado ? f.ciclosBateria : null,
+  });
+
   function submit() {
     if (!valid || pending) return;
     setError("");
     startTransition(async () => {
       try {
-        await onSubmit({
-          varianteId: variante?.id ?? "",
-          precioPropio: f.precioPropio,
-          precioMayoristaUsd: f.precioMayoristaUsd ?? null,
-          modelo: variante?.modelo ?? f.modelo.trim(),
-          cpu: f.cpu,
-          memoria: variante?.memoria ?? f.memoria,
-          almacenamiento: variante?.almacenamiento ?? f.almacenamiento,
-          pantalla: variante?.pantalla || f.pantalla,
-          resolucion: f.resolucion,
-          gpu: f.gpu,
-          color: f.color,
-          idioma: f.idioma,
-          numeroSerie: f.numeroSerie.trim(),
-          garantia: f.garantia,
-          notas: f.notas,
-          costoUsd: f.costoUsd,
-          precioUsd: precioEfectivo,
-          estado: f.estado,
-          condicion,
-          bateria: usado ? f.bateria : null,
-          ciclosBateria: usado ? f.ciclosBateria : null,
-        });
+        if (varios) onSubmitVarios!(lote.series.map(datosNotebook));
+        else await onSubmit(datosNotebook(f.numeroSerie));
         if (modoCompra) onClose();
         else if (!edit) setAltaOk(true);
       } catch (e) {
@@ -3702,7 +3794,7 @@ export function NotebookFormDialog({
       { label: "Almacenamiento", valor: n.almacenamiento },
       { label: "Pantalla", valor: n.pantalla },
       { label: "Resolución", valor: n.resolucion },
-      { label: "Batería", valor: usadaN && n.bateria != null ? `${n.bateria} %` : "" },
+      { label: "Batería", valor: usadaN && n.bateria != null ? `${n.bateria}%` : "" },
       { label: "Ciclos", valor: usadaN && n.ciclosBateria != null ? String(n.ciclosBateria) : "" },
       { label: "Idioma", valor: n.idioma },
       { label: "Garantía", valor: n.garantia },
@@ -3768,7 +3860,7 @@ export function NotebookFormDialog({
             />
           ) : (
             <div className="text-start">
-              {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
+              {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
               {cambiandoVariante || !variante ? (
                 <SelectorVariante
                   categoria="notebook"
@@ -3932,7 +4024,7 @@ export function NotebookFormDialog({
         description={
           edit
             ? puedeVerCosto
-              ? `Margen ${margen.toFixed(0)}%`
+              ? `Margen ${fmtPorc(margen)}`
               : undefined
             : modoCompra
               ? "Entra al stock «En revisión» al guardar la compra. El costo es el unitario, antes de los costos adicionales."
@@ -3967,13 +4059,14 @@ export function NotebookFormDialog({
               disabled={!valid}
               fullOnMobile
             >
-              {edit ? "Guardar cambios" : modoCompra ? "Agregar a la compra" : "Agregar notebook"}
+              {edit ? "Guardar cambios" : modoCompra ? botonCompra(varios, lote.series.length) : "Agregar notebook"}
             </Button>
           </>
         }
       >
         <div className="space-y-3">
-          {error && <p className="text-sm text-red-500">{error}</p>}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          {onSubmitVarios && <SelectorLote varios={varios} onCambiar={setVarios} icon={Laptop} />}
           <div>
             <p className="mb-2 border-b border-neutral-200 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
               Variante
@@ -3996,14 +4089,16 @@ export function NotebookFormDialog({
             <Field label="Modelo">
               <Input value={variante?.modelo ?? f.modelo} disabled placeholder="MacBook Air M2" />
             </Field>
-            <Field label="N.º de serie">
-              <Input
-                value={f.numeroSerie}
-                onChange={(e) => set("numeroSerie", e.target.value)}
-                placeholder="Obligatorio (ej. C02XXXXXXX)"
-                aria-required="true"
-              />
-            </Field>
+            {!varios && (
+              <Field label="N.º de serie">
+                <Input
+                  value={f.numeroSerie}
+                  onChange={(e) => set("numeroSerie", e.target.value)}
+                  placeholder="Obligatorio (ej. C02XXXXXXX)"
+                  aria-required="true"
+                />
+              </Field>
+            )}
             <Field label="CPU">
               <Input
                 value={f.cpu}
@@ -4169,13 +4264,22 @@ export function NotebookFormDialog({
                   }));
                 }}
               />
-              Precio propio para esta notebook
+              {varios ? "Precio propio para estas notebooks" : "Precio propio para esta notebook"}
               <span className="text-[11px] text-neutral-500">
                 {usado
                   ? "(usada: cada notebook vale según su estado)"
                   : "(si no, sigue al de la variante)"}
               </span>
             </label>
+          )}
+          {varios && (
+            <CampoSeries
+              etiqueta="N.º de serie"
+              texto={textoSeries}
+              onTexto={setTextoSeries}
+              revision={lote}
+              costoUsd={f.costoUsd}
+            />
           )}
           <Field label="Notas">
             <Textarea
@@ -4388,6 +4492,7 @@ function OtroFormDialog({
   open,
   onClose,
   onSubmit,
+  onCambio,
   onDelete,
   puedeVerCosto,
 }: {
@@ -4395,6 +4500,8 @@ function OtroFormDialog({
   open: boolean;
   onClose: () => void;
   onSubmit: (o: OtroItem) => void | Promise<void>;
+  /** El producto ya guardado después de cambiar el estado de una unidad. */
+  onCambio: (o: OtroItem) => void;
   onDelete?: () => void;
   /** false para vendedor -- este dialog es siempre "editar un producto ya
    * cargado" (el alta/ingreso va por `IngresoDialog`, que no muestra costo
@@ -4473,7 +4580,29 @@ function OtroFormDialog({
           unidadesLimpias.length,
       )
     : 0;
-  const movimientos = useMovimientos("otro", item?.id ?? null);
+  const [cambiando, setCambiando] = useState<{ serial: string; estado: OtroUnidadEstado } | null>(null);
+  const [errorEstado, setErrorEstado] = useState<string | null>(null);
+  // Se vuelve a pedir el historial cuando cambia el producto (un cambio de
+  // estado deja su registro).
+  const movimientos = useMovimientos("otro", item?.id ?? null, item);
+
+  async function cambiarEstado(u: OtroUnidad, estado: OtroUnidadEstado) {
+    if (!item || cambiando || estado === estadoUnidad(u)) return;
+    setErrorEstado(null);
+    setCambiando({ serial: u.serial, estado });
+    try {
+      const r = await setEstadoUnidadOtroAction(item.id, u.serial, estado);
+      if (r.ok) {
+        onCambio(r.otro);
+        // El formulario de «Editar» arranca de estas unidades.
+        setUnidadesManual((p) => p.map((x) => (x.serial === u.serial ? { ...x, estado } : x)));
+      } else setErrorEstado(r.error);
+    } catch {
+      setErrorEstado("No se pudo cambiar el estado. Probá de nuevo.");
+    } finally {
+      setCambiando(null);
+    }
+  }
 
   function toggleSerializado(v: boolean) {
     if (v === serializado) return;
@@ -4499,13 +4628,14 @@ function OtroFormDialog({
     setUnidadesManual((p) =>
       p.length > 1 ? p.filter((_, idx) => idx !== i) : p,
     );
+  const loteBulk = revisarSeries(bulkText, {
+    enStock: unidadesLimpias.filter((u) => u.estado !== "vendido").map((u) => u.serial),
+    enCompra: [],
+  });
   function aplicarBulk() {
-    const nuevas = bulkText
-      .split(/[\n,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
+    const nuevas = loteBulk.series
       .map((serial) => ({ ...emptyUnidad(), serial, color: bulkColor, costoUsd: bulkCosto }));
-    if (!nuevas.length) return;
+    if (!nuevas.length || loteBulk.problemas.length > 0) return;
     setUnidadesManual((p) => [...p.filter((u) => u.serial.trim()), ...nuevas]);
     setBulkText("");
     setBulkOpen(false);
@@ -4521,7 +4651,7 @@ function OtroFormDialog({
 
   if (item && modo === "ver") {
     const cat = nombreCategoria(categorias, item.categoriaId);
-    const enStock = item.serializado ? item.unidades.filter((u) => u.estado !== "vendido") : [];
+    const enStock = item.serializado ? item.unidades.filter(unidadEnStock) : [];
     const stock = item.serializado ? enStock.length : item.cantidad;
     const costoU = item.serializado
       ? enStock.length
@@ -4573,29 +4703,46 @@ function OtroFormDialog({
           {item.serializado && item.unidades.length > 0 && (
             <>
               <TituloSeccion>Unidades</TituloSeccion>
+              <p className="mb-2 text-xs text-neutral-600">Tocá el estado de una unidad para cambiarlo.</p>
+              {errorEstado && (
+                <p role="alert" className="mb-2 text-[13px] text-red-600">
+                  {errorEstado}
+                </p>
+              )}
               <div className="overflow-x-auto rounded-xl border border-neutral-200">
                 <table className="w-full text-[12.5px]">
                   <thead>
                     <tr className="text-[10px]">
                       <th className="px-2 py-1.5">Serie</th>
+                      <th className="px-2 py-1.5">Estado</th>
                       <th className="px-2 py-1.5">Cond.</th>
                       {conBateria && <th className="px-2 py-1.5">Bat.</th>}
                       <th className="px-2 py-1.5">Color</th>
                       {puedeVerCosto && <th className="px-2 py-1.5">Costo</th>}
-                      <th className="px-2 py-1.5">Estado</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {item.unidades.map((u) => (
-                      <tr key={u.serial} title={u.notas || undefined}>
+                    {item.unidades.map((u, i) => (
+                      <tr key={`${u.serial}-${i}`} title={u.notas || undefined}>
                         <td className="px-2 py-1.5 font-mono text-xs">{u.serial}</td>
-                        <td className="px-2 py-1.5">{u.condicion || "—"}</td>
-                        {conBateria && <td className="px-2 py-1.5 tabular-nums">{u.bateria != null ? `${u.bateria} %` : "—"}</td>}
-                        <td className="px-2 py-1.5">{u.color || "—"}</td>
-                        {puedeVerCosto && <td className="px-2 py-1.5 tabular-nums">{fmtUsd(u.costoUsd)}</td>}
                         <td className="px-2 py-1.5">
-                          <ChipEstado estado={u.estado ?? "disponible"} />
+                          {estadoUnidad(u) === "vendido" ? (
+                            <ChipEstado estado="vendido" />
+                          ) : (
+                            <SelectEstado
+                              compacto
+                              etiqueta={`Estado de ${u.serial}`}
+                              value={cambiando?.serial === u.serial ? cambiando.estado : estadoUnidad(u)}
+                              disabled={cambiando !== null}
+                              opciones={ESTADOS_UNIDAD_OTRO}
+                              onChange={(e) => cambiarEstado(u, e)}
+                            />
+                          )}
                         </td>
+                        <td className="px-2 py-1.5">{u.condicion || "—"}</td>
+                        {conBateria && <td className="px-2 py-1.5 tabular-nums">{u.bateria != null ? `${u.bateria}%` : "—"}</td>}
+                        <td className="px-2 py-1.5">{u.color || "—"}</td>
+                        {puedeVerCosto && <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fmtUsd(u.costoUsd)}</td>}
                       </tr>
                     ))}
                   </tbody>
@@ -4791,7 +4938,7 @@ function OtroFormDialog({
                   className="col-span-1 sm:col-span-2 lg:col-span-3"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+                    <div className="hidden items-center gap-2 px-1 sm:flex text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
                       <span className="flex-1">Serial</span>
                       <span className="w-28 text-center">Color</span>
                       <span className="w-24 text-center">Condición</span>
@@ -4803,9 +4950,9 @@ function OtroFormDialog({
                     </div>
                     {unidadesManual.map((u, i) => (
                       <div key={i} className="space-y-1.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                         <Input
-                          className="min-w-0 flex-1"
+                          className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
                           value={u.serial}
                           onChange={(e) =>
                             updUnidad(i, { serial: e.target.value })
@@ -4813,7 +4960,7 @@ function OtroFormDialog({
                           placeholder={`Serial ${i + 1}`}
                         />
                         <Input
-                          className="w-28"
+                          className="min-w-0 flex-1 basis-28 sm:w-28 sm:flex-none"
                           value={u.color}
                           onChange={(e) =>
                             updUnidad(i, { color: e.target.value })
@@ -4891,24 +5038,23 @@ function OtroFormDialog({
                         onClick={() => setBulkOpen((v) => !v)}
                         className="text-xs font-medium text-accent hover:underline"
                       >
-                        {bulkOpen ? "Cerrar carga en bulk" : "Cargar en bulk"}
+                        {bulkOpen ? "Cerrar varios iguales" : "+ Varios iguales"}
                       </button>
                     </div>
                   ) : (
-                    <p className="mt-2 text-xs text-neutral-400">
+                    <p className="mt-2 text-xs text-neutral-500">
                       Para sumar unidades nuevas usá «Agregar / ingresar
                       producto».
                     </p>
                   )}
                   {puedeVerCosto && bulkOpen && (
                     <div className="mt-2 space-y-2 rounded-lg border border-dashed border-neutral-200 p-3">
-                      <Textarea
-                        rows={3}
-                        value={bulkText}
-                        onChange={(e) => setBulkText(e.target.value)}
-                        placeholder={
-                          "Un serial por línea\nIPAD9-010\nIPAD9-011"
-                        }
+                      <CampoSeries
+                        etiqueta="N.º de serie"
+                        texto={bulkText}
+                        onTexto={setBulkText}
+                        revision={loteBulk}
+                        costoUsd={bulkCosto}
                       />
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <Input
@@ -4925,7 +5071,11 @@ function OtroFormDialog({
                           }
                           placeholder="Costo c/u (U$)"
                         />
-                        <Button type="button" onClick={aplicarBulk}>
+                        <Button
+                          type="button"
+                          onClick={aplicarBulk}
+                          disabled={!loteBulk.series.length || loteBulk.problemas.length > 0}
+                        >
                           Agregar unidades
                         </Button>
                       </div>
@@ -5000,6 +5150,7 @@ export function IngresoDialog({
   modoCompra = false,
   categoriaInicial,
   onTipoFijo,
+  ocupadas = SIN_OCUPADAS,
 }: {
   open: boolean;
   onClose: () => void;
@@ -5037,6 +5188,8 @@ export function IngresoDialog({
    * selector de categoría; elegirlas abre su propio formulario. Sin esto el
    * usuario no las encuentra ahí (reporte 03/12: «no aparece Macbooks»). */
   onTipoFijo?: (tipo: "celular" | "notebook") => void;
+  /** Series que no se pueden repetir en «Varios iguales». */
+  ocupadas?: SeriesOcupadas;
 }) {
   const [modo, setModo] = useState<"nuevo" | "existente">(
     existentes.length ? "existente" : "nuevo",
@@ -5065,7 +5218,7 @@ export function IngresoDialog({
   const [confirmIngreso, setConfirmIngreso] = useState(false);
   const [ingresoOk, setIngresoOk] = useState(false);
 
-  const [modoCarga, setModoCarga] = useState<"manual" | "bulk">("manual");
+  const [varios, setVarios] = useState(false);
   const [unidadesManual, setUnidadesManual] = useState<DraftUnidad[]>([
     emptyUnidad(),
   ]);
@@ -5074,6 +5227,8 @@ export function IngresoDialog({
   const [bulkCosto, setBulkCosto] = useState(0);
 
   const [bulkCondicion, setBulkCondicion] = useState("NUEVO");
+  const [bulkBateria, setBulkBateria] = useState("");
+  const lote = revisarSeries(bulkSeriales, ocupadas);
 
   const locked = !!defaultId;
   const existenteSel = existentes.find((x) => x.id === sel);
@@ -5085,17 +5240,18 @@ export function IngresoDialog({
   const pideBateria = !!categoria && !!categoriaElegida?.pideBateria;
 
   const unidadesFinal: OtroUnidad[] =
-    modoCarga === "bulk"
-      ? bulkSeriales
-          .split(/[\n,]+/)
-          .map((s) => s.trim())
-          .filter(Boolean)
-          .map((serial) => ({
-            serial,
-            color: bulkColor.trim() || undefined,
-            costoUsd: bulkCosto,
-            ...(categoria ? { condicion: bulkCondicion } : {}),
-          }))
+    varios
+      ? lote.series.map((serial) => ({
+          serial,
+          color: bulkColor.trim() || undefined,
+          costoUsd: bulkCosto,
+          ...(categoria
+            ? {
+                condicion: bulkCondicion,
+                bateria: bateriaUnidad({ condicion: bulkCondicion, bateria: bulkBateria }, pideBateria),
+              }
+            : {}),
+        }))
       : unidadesManual
           .filter((u) => u.serial.trim())
           .map((u) => ({
@@ -5131,16 +5287,19 @@ export function IngresoDialog({
   // criterio que celulares).
   const faltaBateria =
     pideBateria &&
-    modoCarga === "manual" &&
-    unidadesManual.some(
-      (u) => u.serial.trim() && !esCelularNuevo(u.condicion) && u.bateria.trim() === "",
-    );
+    (varios
+      ? !esCelularNuevo(bulkCondicion) && bulkBateria.trim() === ""
+      : unidadesManual.some(
+          (u) => u.serial.trim() && !esCelularNuevo(u.condicion) && u.bateria.trim() === "",
+        ));
   const valid =
     (modo === "existente" ? !!sel : !!nombre.trim() && (!categoria || !!cat)) &&
     (modo === "nuevo" && categoria ? precioVenta > 0 : true) &&
     !faltaBateria &&
     (esSerializado
-      ? unidadesFinal.length > 0 && unidadesFinal.every((u) => u.costoUsd > 0)
+      ? unidadesFinal.length > 0 &&
+        unidadesFinal.every((u) => u.costoUsd > 0) &&
+        (!varios || lote.problemas.length === 0)
       : cantidad > 0 && precio > 0);
 
   const unidadesTotal = esSerializado ? unidadesFinal.length : cantidad;
@@ -5216,7 +5375,7 @@ export function IngresoDialog({
             {pending
               ? "Guardando…"
               : modoCompra
-                ? "Agregar a la compra"
+                ? botonCompra(esSerializado && varios, unidadesFinal.length)
                 : locked
                 ? "Reponer"
                 : modo === "existente"
@@ -5347,28 +5506,17 @@ export function IngresoDialog({
 
         {esSerializado ? (
           <div className="space-y-3">
-            <div className="flex rounded-lg border border-neutral-200 p-0.5">
-              {(["manual", "bulk"] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setModoCarga(m)}
-                  className={cn(
-                    "flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
-                    modoCarga === m
-                      ? "bg-accent-soft text-accent"
-                      : "text-neutral-500 hover:bg-neutral-50",
-                  )}
-                >
-                  {m === "manual" ? "Uno por uno" : "Carga en bulk"}
-                </button>
-              ))}
-            </div>
+            <SelectorLote
+              varios={varios}
+              onCambiar={setVarios}
+              icon={Package}
+              uno={{ titulo: "Uno por uno", detalle: "Cada unidad con sus propios datos" }}
+            />
 
-            {modoCarga === "manual" ? (
+            {!varios ? (
               <Field label="Unidades">
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+                  <div className="hidden items-center gap-2 px-1 sm:flex text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
                     <span className="flex-1">Serial</span>
                     <span className="w-28 text-center">Color</span>
                     {categoria && <span className="w-24 text-center">Condición</span>}
@@ -5378,9 +5526,9 @@ export function IngresoDialog({
                   </div>
                   {unidadesManual.map((u, i) => (
                     <div key={i} className="space-y-1.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                       <Input
-                        className="min-w-0 flex-1"
+                        className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
                         value={u.serial}
                         onChange={(e) =>
                           updUnidad(i, { serial: e.target.value })
@@ -5388,7 +5536,7 @@ export function IngresoDialog({
                         placeholder={`Serial ${i + 1}`}
                       />
                       <Input
-                        className="w-28"
+                        className="min-w-0 flex-1 basis-28 sm:w-28 sm:flex-none"
                         value={u.color}
                         onChange={(e) =>
                           updUnidad(i, { color: e.target.value })
@@ -5447,7 +5595,7 @@ export function IngresoDialog({
                       <Input
                         value={u.notas}
                         onChange={(e) => updUnidad(i, { notas: e.target.value })}
-                        placeholder="Observaciones (opcional): sin caja, rayón en el marco…"
+                        placeholder="Observaciones (opcional)"
                         aria-label={`Observaciones de la unidad ${i + 1}`}
                       />
                     )}
@@ -5464,14 +5612,6 @@ export function IngresoDialog({
               </Field>
             ) : (
               <>
-                <Field label="Seriales (uno por línea)">
-                  <Textarea
-                    rows={4}
-                    value={bulkSeriales}
-                    onChange={(e) => setBulkSeriales(e.target.value)}
-                    placeholder={"IPAD9-010\nIPAD9-011\nIPAD9-012"}
-                  />
-                </Field>
                 <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
                   <Field label="Color (para todos)">
                     <Input
@@ -5491,6 +5631,19 @@ export function IngresoDialog({
                       </Select>
                     </Field>
                   )}
+                  {pideBateria && (
+                    <Field label="Batería (para todos)">
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={esCelularNuevo(bulkCondicion) ? "" : bulkBateria}
+                        disabled={esCelularNuevo(bulkCondicion)}
+                        placeholder={esCelularNuevo(bulkCondicion) ? "No aplica" : "%"}
+                        onChange={(e) => setBulkBateria(e.target.value)}
+                      />
+                    </Field>
+                  )}
                   <Field label="Costo c/u (U$)">
                     <Input
                       type="number"
@@ -5502,13 +5655,13 @@ export function IngresoDialog({
                     />
                   </Field>
                 </div>
-                {unidadesFinal.length > 0 && (
-                  <p className="text-[11px] text-neutral-400">
-                    {unidadesFinal.length} unidad
-                    {unidadesFinal.length === 1 ? "" : "es"} detectada
-                    {unidadesFinal.length === 1 ? "" : "s"}.
-                  </p>
-                )}
+                <CampoSeries
+                  etiqueta="N.º de serie"
+                  texto={bulkSeriales}
+                  onTexto={setBulkSeriales}
+                  revision={lote}
+                  costoUsd={bulkCosto}
+                />
               </>
             )}
           </div>
@@ -5583,7 +5736,7 @@ function TarjetasStock({ r, puedeVerCosto }: { r: ResumenStock; puedeVerCosto: b
         align="left"
         label="Unidades"
         value={r.unidades}
-        hint={r.reservados ? `${r.disponibles} disponibles · ${r.reservados} reservadas` : "en stock"}
+        hint={r.reservados ? `${plural(r.disponibles, "disponible")} · ${plural(r.reservados, "reservada")}` : "en stock"}
       />
       {puedeVerCosto && (
         <StatCard
@@ -5599,8 +5752,8 @@ function TarjetasStock({ r, puedeVerCosto }: { r: ResumenStock; puedeVerCosto: b
           align="left"
           label="Ganancia"
           value={fmtUsd(r.ganancia)}
-          hint={r.margenPct === null ? "si se vende todo" : `margen ${r.margenPct.toFixed(1)} %`}
-          valueClassName={r.ganancia < 0 ? "text-red-500" : undefined}
+          hint={r.margenPct === null ? "si se vende todo" : `margen ${fmtPorc(r.margenPct, 1)}`}
+          valueClassName={r.ganancia < 0 ? "text-red-600" : undefined}
         />
       ) : (
         <>

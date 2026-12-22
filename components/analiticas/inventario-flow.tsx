@@ -73,7 +73,7 @@ export function InventarioFlow({
         Flujo del inventario
       </ChartTitle>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-100 pt-3 text-[11px] text-neutral-500">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-neutral-500">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full" style={{ background: ETAPA_COLOR.entrada }} />
           Entradas
@@ -110,7 +110,7 @@ export function InventarioFlow({
           reparaciones.
         </span>
         {bajas > 0 && (
-          <span className="rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-500">
+          <span className="rounded-full bg-red-50 px-2 py-0.5 font-medium text-red-600">
             {bajas} ítem{bajas === 1 ? "" : "s"} dado{bajas === 1 ? "" : "s"} de baja
           </span>
         )}

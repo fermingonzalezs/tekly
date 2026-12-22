@@ -94,7 +94,9 @@ export function errorCambio(c: {
  * (vuelve por un cambio). */
 export function unidadesConFallada(o: OtroItem, serial: string): OtroUnidad[] | null {
   if (!o.serializado) return null;
-  const idx = o.unidades.findIndex((u) => u.serial === serial);
+  // La vendida primero: la misma serie pudo volver a entrar al stock.
+  const vendida = o.unidades.findIndex((u) => u.serial === serial && u.estado === "vendido");
+  const idx = vendida !== -1 ? vendida : o.unidades.findIndex((u) => u.serial === serial);
   if (idx === -1) return null;
   return o.unidades.map((u, i) => (i === idx ? { ...u, estado: "fallado" as const } : u));
 }

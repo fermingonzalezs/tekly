@@ -3,7 +3,7 @@
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, plural } from "@/lib/format";
 import { FunnelReparaciones } from "@/components/analiticas/funnel-reparaciones";
 import { GaugeAceptacion } from "@/components/analiticas/gauge-aceptacion";
 import { HeatmapActividad } from "@/components/analiticas/heatmap-actividad";
@@ -27,7 +27,7 @@ export function ReparacionesTab({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Cobrado"
           value={fmtUsd(cobrado.totalUsd)}
@@ -55,7 +55,7 @@ export function ReparacionesTab({
         </p>
       )}
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card className="p-5">
           <ChartTitle
             align="left"
@@ -73,7 +73,7 @@ export function ReparacionesTab({
               <li key={r.rango}>
                 <div className="flex items-center justify-between text-[13px]">
                   <span className="text-neutral-600">{r.rango}</span>
-                  <span className="font-semibold tabular-nums">{r.tickets} tickets</span>
+                  <span className="font-semibold tabular-nums">{plural(r.tickets, "ticket")}</span>
                 </div>
                 <div className="mt-1 h-2 rounded-full bg-neutral-100">
                   <div
@@ -93,7 +93,7 @@ export function ReparacionesTab({
         />
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card className="p-5">
           <ChartTitle align="left" divider sub="por fecha de ingreso del ticket">
             Reparaciones por tipo de falla

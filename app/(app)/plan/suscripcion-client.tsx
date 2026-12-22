@@ -213,6 +213,10 @@ export function PlanesSelector({
               </p>
               <p className="mt-1.5 flex items-center gap-2 text-[13px] text-neutral-700">
                 <Check className="h-4 w-4 text-accent" />
+                {p.lecturasIaMes} lecturas con IA por mes
+              </p>
+              <p className="mt-1.5 flex items-center gap-2 text-[13px] text-neutral-700">
+                <Check className="h-4 w-4 text-accent" />
                 Todos los módulos
               </p>
               <div className="mt-auto">

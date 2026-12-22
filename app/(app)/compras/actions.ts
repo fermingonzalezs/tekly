@@ -6,6 +6,15 @@ import { createCompra, marcarRecibida, deleteCompra, pasarCanjeAlStock } from "@
 import type { CelularInput } from "@/lib/db/inventario";
 import type { ItemCompraStock } from "@/lib/compras";
 import type { Compra, CompraItem, MedioPago } from "@/lib/types";
+import {
+  lecturasIaCompraDelMes,
+  lecturasIaIlimitadas,
+  registrarLecturaIa,
+  ultimaLecturaIa,
+} from "@/lib/db/ia-lecturas";
+import { estructurarTextoConIa } from "@/lib/ia/importacion";
+import { cupoIaCompra, validarTextoIa, type CupoIaCompra } from "@/lib/ia-lecturas";
+import { ENTIDADES_COMPRA, type EntidadCompra } from "@/lib/compras-ia";
 
 export async function createCompraAction(data: {
   proveedor: string;
@@ -70,4 +79,65 @@ export async function pasarCanjeAlStockAction(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "No se pudo pasar al stock." };
   }
+}
+
+export type LecturaCompraResult =
+  | { ok: true; filas: Record<string, string>[]; cupo: CupoIaCompra }
+  | { ok: false; error: string; cupo?: CupoIaCompra };
+
+/** «Leer con IA» de Nueva compra: devuelve filas crudas que se revisan en la
+ * tabla editable y recién entran al guardar la compra. Cupo mensual por plan;
+ * solo cuenta una lectura que salió bien. Nunca tira: un error acá no puede
+ * hacer perder la compra que se está cargando. */
+export async function leerCompraConIaAction(
+  entidad: EntidadCompra,
+  texto: string,
+): Promise<LecturaCompraResult> {
+  const user = await requireRoleEscritura("admin", "tecnico");
+  try {
+    if (!ENTIDADES_COMPRA.includes(entidad)) return { ok: false, error: "Tipo inválido." };
+    const [usadas, ilimitadas] = await Promise.all([lecturasIaCompraDelMes(), lecturasIaIlimitadas()]);
+    const cupo = cupoIaCompra(user.suscripcion.plan, usadas, ilimitadas);
+    if (cupo.restantes === 0) {
+      return {
+        ok: false,
+        error: "Tu organización ya usó las lecturas con IA de este mes. Se renuevan el día 1.",
+        cupo,
+      };
+    }
+    const errorTexto = validarTextoIa(texto);
+    if (errorTexto) return { ok: false, error: errorTexto, cupo };
+
+    const lectura = await estructurarTextoConIa(entidad, texto.trim(), "compra");
+    if (!lectura.ok) return { ok: false, error: lectura.error, cupo };
+    if (lectura.filas.length === 0) {
+      return { ok: false, error: `No se encontraron ${entidad} en el texto.`, cupo };
+    }
+    await registrarLecturaIa({
+      organizationId: user.organizationId,
+      usuarioId: user.id,
+      entidad,
+      origen: "compra",
+      filas: lectura.filas,
+      inputTokens: lectura.inputTokens,
+      outputTokens: lectura.outputTokens,
+    });
+    return {
+      ok: true,
+      filas: lectura.filas,
+      cupo: cupoIaCompra(user.suscripcion.plan, usadas + 1, ilimitadas),
+    };
+  } catch (err) {
+    console.error("[compras/leer-con-ia]", err);
+    return { ok: false, error: "No se pudo leer el texto. Probá de nuevo." };
+  }
+}
+
+/** Trae de nuevo la última lectura de Nueva compra (no gasta cupo). */
+export async function retomarLecturaCompraAction(
+  entidad: EntidadCompra,
+): Promise<Record<string, string>[] | null> {
+  await requireRoleEscritura("admin", "tecnico");
+  if (!ENTIDADES_COMPRA.includes(entidad)) return null;
+  return ultimaLecturaIa(entidad, "compra").catch(() => null);
 }

@@ -63,7 +63,7 @@ export function UserMenu({
               <p className="truncate text-sm font-semibold text-neutral-900">
                 {user.nombre}
               </p>
-              <p className="truncate text-xs text-neutral-400">{user.email}</p>
+              <p className="truncate text-xs text-neutral-500">{user.email}</p>
               <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                 <span
                   className={cn(

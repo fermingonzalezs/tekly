@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/field";
 import { StatCard } from "@/components/ui/stat-card";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { filterPill, thDivider } from "@/lib/ui-styles";
 import {
@@ -143,9 +143,9 @@ export function DifusionClient({
                 <p className="truncate text-xs text-neutral-500">
                   {l.mensajeInicial || "Sin mensaje inicial"}
                 </p>
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
-                  <span>{l.secciones.length} secciones</span>
-                  <span>{totalItems(l, celulares, otros, notebooks, categorias)} ítems</span>
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
+                  <span>{plural(l.secciones.length, "sección", "secciones")}</span>
+                  <span>{plural(totalItems(l, celulares, otros, notebooks, categorias), "ítem")}</span>
                 </div>
               </div>
               <div className="flex shrink-0 items-center border-l border-neutral-100 pl-3">
@@ -155,7 +155,7 @@ export function DifusionClient({
           </Card>
         ))}
         {filtered.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+          <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
             Sin listas para esta búsqueda.
           </p>
         )}
@@ -164,7 +164,7 @@ export function DifusionClient({
       <Card className="hidden overflow-hidden md:block">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+            <tr className="border-b border-neutral-100 text-xs text-neutral-500">
               <th className={cn("px-5 py-3 text-center", thDivider)}>Nombre</th>
               <th className={cn("px-5 py-3 text-center", thDivider)}>Mensaje inicial</th>
               <th className={cn("px-5 py-3 text-center", thDivider)}>Secciones</th>
@@ -196,7 +196,7 @@ export function DifusionClient({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-5 py-10 text-center text-sm text-neutral-400">
+                <td colSpan={5} className="px-5 py-10 text-center text-sm text-neutral-500">
                   Sin listas para esta búsqueda.
                 </td>
               </tr>
@@ -211,7 +211,7 @@ export function DifusionClient({
         size="lg"
         title={viewing?.nombre ?? ""}
         description={
-          viewing ? `${viewing.secciones.length} secciones · ${totalItems(viewing, celulares, otros, notebooks, categorias)} ítems` : ""
+          viewing ? `${plural(viewing.secciones.length, "sección", "secciones")} · ${plural(totalItems(viewing, celulares, otros, notebooks, categorias), "ítem")}` : ""
         }
         footer={
           viewing && (
@@ -419,7 +419,7 @@ function ListaEditorDialog({
               />
             ))}
             {draft.secciones.length === 0 && (
-              <p className="text-[13px] text-neutral-400">Sin secciones todavía.</p>
+              <p className="text-[13px] text-neutral-500">Sin secciones todavía.</p>
             )}
           </div>
           <Button icon={Plus}
@@ -503,7 +503,7 @@ function SeccionEditor({
           />
         ))}
         {seccion.entradas.length === 0 && (
-          <p className="text-[13px] text-neutral-400">Sin reglas ni ítems todavía.</p>
+          <p className="text-[13px] text-neutral-500">Sin reglas ni ítems todavía.</p>
         )}
       </div>
 
@@ -534,7 +534,7 @@ function EntradaRow({
       <span className="text-neutral-700">
         <span className="font-medium">{nombreTipo(categorias, "celular")}</span> · condición{" "}
         {entrada.condiciones.length === 0 ? "todas" : entrada.condiciones.join(", ")}
-        <span className="text-neutral-400"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"} actual{lineas.length === 1 ? "" : "es"}</span>
+        <span className="text-neutral-500"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"} actual{lineas.length === 1 ? "" : "es"}</span>
       </span>
     ) : entrada.tipo === "notebook" ? (
       <span className="text-neutral-700">
@@ -542,18 +542,18 @@ function EntradaRow({
         {entrada.condiciones.length === 0
           ? "nuevas y usadas"
           : entrada.condiciones.map((c) => (c === "usado" ? "usadas" : "nuevas")).join(", ")}
-        <span className="text-neutral-400"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"} actual{lineas.length === 1 ? "" : "es"}</span>
+        <span className="text-neutral-500"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"} actual{lineas.length === 1 ? "" : "es"}</span>
       </span>
     ) : entrada.tipo === "otro" ? (
       <span className="text-neutral-700">
         <span className="font-medium">Otros</span> ·{" "}
         {resolverCategoria(categorias, entrada.categoria)?.nombre ?? "Categoría borrada"}
-        <span className="text-neutral-400"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"}</span>
+        <span className="text-neutral-500"> — {lineas.length} coincidencia{lineas.length === 1 ? "" : "s"}</span>
       </span>
     ) : (
       <span className="text-neutral-700">
         {entrada.texto}
-        <span className="text-neutral-400"> — {fmtUsd(entrada.precioUsd)}</span>
+        <span className="text-neutral-500"> — {fmtUsd(entrada.precioUsd)}</span>
       </span>
     );
 
@@ -652,7 +652,7 @@ function AgregarEntrada({
               </button>
             );
           })}
-          <span className="self-center text-[11px] text-neutral-400">
+          <span className="self-center text-[11px] text-neutral-500">
             {seleccionadas.length === 0 ? "Sin seleccionar = todas" : ""}
           </span>
         </div>
@@ -678,7 +678,7 @@ function AgregarEntrada({
               </button>
             );
           })}
-          <span className="self-center text-[11px] text-neutral-400">
+          <span className="self-center text-[11px] text-neutral-500">
             {condicionesNb.length === 0 ? "Sin seleccionar = nuevas y usadas" : ""}
           </span>
         </div>

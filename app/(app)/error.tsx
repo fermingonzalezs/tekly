@@ -23,14 +23,14 @@ export default function AppError({
   return (
     <main className="grid min-h-[60vh] place-items-center p-8">
       <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-        <div className="grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-500">
+        <div className="grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600">
           <TriangleAlert className="h-6 w-6" />
         </div>
         <p className="text-sm font-semibold text-neutral-900">
           Algo salió mal
         </p>
         <p className="text-sm text-neutral-500">
-          Puede haber sido algo puntual. Probá de nuevo -- si sigue pasando,
+          Puede haber sido algo puntual. Probá de nuevo — si sigue pasando,
           contanos qué estabas haciendo.
         </p>
         <Button onClick={() => reset()} className="mt-1">

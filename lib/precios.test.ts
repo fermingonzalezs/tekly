@@ -52,8 +52,8 @@ describe("diferencia de la venta (firmada)", () => {
     expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 1000, aceptadaUsd: 0 })).toBeNull();
   });
   it("faltante o sobrante: solo pasa si se aceptó exactamente ese monto", () => {
-    expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 950, aceptadaUsd: 50 })).toBeNull();
-    expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 950, aceptadaUsd: 0 })).toMatch(/no coinciden/);
+    expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 950, aceptadaUsd: 50 })).toMatch(/Faltan U\$ 50 por cobrar/);
+    expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 950, aceptadaUsd: 0 })).toMatch(/pasalo a descuento/);
     expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 1100, aceptadaUsd: -100 })).toBeNull();
     expect(errorDiferencia({ totalUsd: 1000, cobradoUsd: 1100, aceptadaUsd: 0 })).toMatch(/no coinciden/);
   });

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { RUBRO_ORDEN, rubroLabels, type Rubro } from "@/lib/ventas";
 import { useCategorias } from "@/components/categorias-provider";
 import type { RubroMes } from "@/lib/analiticas";
-import { fmtUsd } from "@/lib/format";
+import { fmtPorc, fmtUsd } from "@/lib/format";
 import { chartColor } from "@/lib/chart";
 
 type CatKey = Rubro;
@@ -32,16 +32,18 @@ export function TendenciaRubros({ data, className }: { data: RubroMes[]; classNa
   const rows = data;
   const n = rows.length;
   const totals = rows.map(total);
-  const maxTotal = Math.max(...totals);
+  const maxTotal = Math.max(1, ...totals);
   const bh = (i: number) => (totals[i] / maxTotal) * MAX_BAR;
   const colW = 100 / n;
 
   const mom =
-    n > 1 ? ((totals[n - 1] - totals[n - 2]) / totals[n - 2]) * 100 : 0;
+    n > 1 && totals[n - 2] > 0
+      ? ((totals[n - 1] - totals[n - 2]) / totals[n - 2]) * 100
+      : null;
 
   // geometría de segmentos en coords 0..100 (y=100 = base de las barras)
   const geom = rows.map((m, i) => {
-    const t = totals[i];
+    const t = totals[i] || 1; // un mes sin ventas no divide por cero
     const h = bh(i);
     const xc = (i + 0.5) * colW;
     const half = (BAR_W * colW) / 2;
@@ -87,17 +89,18 @@ export function TendenciaRubros({ data, className }: { data: RubroMes[]; classNa
     <Card className={cn("flex flex-col p-4", className)}>
       <div className="flex items-start justify-between gap-2">
         <ChartTitle align="left">Tendencia por rubro</ChartTitle>
-        {n >= 2 && (
+        {mom !== null && (
           <span
+            title="Último mes contra el anterior"
             className={cn(
               "shrink-0 rounded-md px-2 py-1 text-xs font-semibold",
               mom >= 0
-                ? "bg-emerald-50 text-emerald-600"
+                ? "bg-emerald-50 text-emerald-700"
                 : "bg-red-50 text-red-600",
             )}
           >
             {mom >= 0 ? "+" : ""}
-            {mom.toFixed(1).replace(".", ",")} %
+            {fmtPorc(mom, 1)}
           </span>
         )}
       </div>
@@ -122,7 +125,7 @@ export function TendenciaRubros({ data, className }: { data: RubroMes[]; classNa
 
       <div className="mt-3 flex min-h-0 flex-1 flex-col gap-2">
         <div
-          className="relative flex flex-1 items-end justify-between gap-3"
+          className="relative flex h-56 items-end justify-between gap-3"
           onMouseLeave={() => setHover(null)}
         >
           <svg
@@ -158,12 +161,12 @@ export function TendenciaRubros({ data, className }: { data: RubroMes[]; classNa
                 </span>
                 <div
                   className={cn(
-                    "flex w-[72%] flex-col gap-[3px] transition-[opacity,height] duration-300 ease-[cubic-bezier(0.77,0,0.175,1)]",
+                    "flex w-[72%] shrink-0 flex-col gap-[3px] transition-[opacity,height] duration-300 ease-[cubic-bezier(0.77,0,0.175,1)]",
                     dim && "opacity-40",
                   )}
                   style={{ height: `${bh(i)}%` }}
                 >
-                  {[...STACK].reverse().map((k) => (
+                  {[...STACK].reverse().filter((k) => m[k] > 0).map((k) => (
                     <div
                       key={k}
                       className="min-h-[4px] shrink-0 rounded-md"

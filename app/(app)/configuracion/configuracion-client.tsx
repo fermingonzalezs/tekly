@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useVolverAlOnboarding } from "@/components/onboarding/volver-al-onboarding";
-import type { EntidadImportacion } from "@/lib/ia-lecturas";
 import { KeyRound, Mail, MailCheck, Plus, RotateCcw, Store, Trash2, UserX } from "lucide-react";
 import { Section } from "@/components/section";
 import { Card } from "@/components/ui/card";
@@ -40,24 +39,23 @@ import {
   uploadLogoAction,
   removeLogoAction,
 } from "./actions";
-import { ImportarDatos } from "./importar-datos";
 import { CategoriasInventario } from "@/components/configuracion/categorias-inventario";
 import { PALETAS } from "@/lib/theme-presets";
 import type { SessionUser, Rol } from "@/lib/auth/types";
 import { ROL_ETIQUETA, mismosRoles, normalizarRoles, tieneRol } from "@/lib/roles";
 import type { Miembro, Negocio } from "@/lib/db/configuracion";
 import { accionesMiembro, estadoMiembro, type EstadoMiembro } from "@/lib/miembros";
-import type { Tienda, Variante } from "@/lib/types";
+import type { Tienda } from "@/lib/types";
 import { TextoTurnoConfig } from "@/components/configuracion/texto-turno";
 
-type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "agenda" | "importar";
+type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "agenda";
 
 const ROLES: Rol[] = ["admin", "vendedor", "tecnico"];
 
 /** Tabs válidos para `?tab=`. `negocio` y `cuenta` eran dos pestañas antes de
  * unificarse en `cuenta-negocio`; se siguen aceptando por los links viejos
  * (mails, ayuda, bookmarks). Un valor desconocido cae al default. */
-const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "categorias", "preferencias", "recibos", "agenda", "importar"];
+const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "categorias", "preferencias", "recibos", "agenda"];
 const TABS_VIEJAS: Record<string, Tab> = { negocio: "cuenta-negocio", cuenta: "cuenta-negocio" };
 
 function tabDeParam(valor: string | null): Tab | null {
@@ -70,17 +68,11 @@ export function ConfiguracionClient({
   user,
   miembros,
   negocio,
-  iaRestantes,
-  variantes,
   tiendas = [],
 }: {
   user: SessionUser;
   miembros: Miembro[];
   negocio: Negocio | null;
-  /** Lecturas con IA que le quedan a la org por tipo de carga (solo admin). */
-  iaRestantes: Record<EntidadImportacion, number>;
-  /** Variantes activas de celulares (Importar datos las exige por fila). */
-  variantes: Variante[];
   /** Tiendas extra activas (Configuración → Agenda, texto del turno por tienda). */
   tiendas?: Tienda[];
 }) {
@@ -115,7 +107,6 @@ export function ConfiguracionClient({
             { value: "preferencias", label: "Preferencias" },
             { value: "recibos", label: "Recibos" },
             { value: "agenda", label: "Agenda" },
-            { value: "importar", label: "Importar datos" },
           ]}
         />
 
@@ -152,7 +143,7 @@ export function ConfiguracionClient({
                 </Card>
               ))}
               {miembros.length === 0 && (
-                <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+                <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
                   Sin usuarios todavía.
                 </p>
               )}
@@ -161,7 +152,7 @@ export function ConfiguracionClient({
             <Card className="hidden overflow-hidden md:block">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+                  <tr className="border-b border-neutral-100 text-xs text-neutral-500">
                     <th className={cn("px-5 py-3 text-center", thDivider)}>Nombre</th>
                     <th className={cn("px-5 py-3 text-center", thDivider)}>Email</th>
                     <th className={cn("px-5 py-3 text-center", thDivider)}>Instagram</th>
@@ -191,7 +182,7 @@ export function ConfiguracionClient({
                   ))}
                   {miembros.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="px-5 py-10 text-center text-sm text-neutral-400">
+                      <td colSpan={5} className="px-5 py-10 text-center text-sm text-neutral-500">
                         Sin usuarios todavía.
                       </td>
                     </tr>
@@ -214,10 +205,6 @@ export function ConfiguracionClient({
         {tab === "recibos" && negocio && <RecibosForm negocio={negocio} />}
 
         {tab === "agenda" && negocio && <TextoTurnoConfig negocio={negocio} tiendas={tiendas} />}
-
-        {tab === "importar" && (
-          <ImportarDatos iaRestantes={iaRestantes} variantes={variantes} />
-        )}
       </div>
 
       <InvitarUsuarioDialog open={invitando} onClose={() => setInvitando(false)} />
@@ -388,7 +375,7 @@ function InvitarUsuarioDialog({ open, onClose }: { open: boolean; onClose: () =>
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <CampoRoles roles={roles} onChange={setRoles} />
-        {enviada && <p className="text-xs text-emerald-600 sm:col-span-3">Invitación enviada.</p>}
+        {enviada && <p className="text-xs text-emerald-700 sm:col-span-3">Invitación enviada.</p>}
         {error && <p className="text-xs text-red-600 sm:col-span-3">{error}</p>}
       </GrillaCampos>
     </Dialog>
@@ -631,7 +618,7 @@ function EditarMiembroDialog({
             Todavía no aceptó la invitación. Si no le llegó el mail o el link venció, reenviásela.
           </p>
         )}
-        {aviso && <p className="mt-3 text-xs text-emerald-600">{aviso}</p>}
+        {aviso && <p className="mt-3 text-xs text-emerald-700">{aviso}</p>}
         {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
       </Dialog>
 
@@ -723,7 +710,7 @@ function NegocioForm({ negocio }: { negocio: Negocio }) {
         <Button loading={pending} onClick={guardar} disabled={pending} variant="primary">
           {pending ? "Guardando…" : "Guardar cambios"}
         </Button>
-        {saved && <p className="text-xs text-emerald-600">Cambios guardados.</p>}
+        {saved && <p className="text-xs text-emerald-700">Cambios guardados.</p>}
       </div>
     </Card>
   );
@@ -789,7 +776,7 @@ function PreferenciasForm({ negocio }: { negocio: Negocio }) {
     <div className="max-w-3xl space-y-5">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-5">
-          <p className="mb-3 border-b border-neutral-200 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+          <p className="mb-3 border-b border-neutral-200 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
             Apariencia
           </p>
           <div className="space-y-3">
@@ -849,7 +836,7 @@ function PreferenciasForm({ negocio }: { negocio: Negocio }) {
                   className="block w-full max-w-xs text-sm text-neutral-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-neutral-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-neutral-600 hover:file:bg-neutral-200 disabled:opacity-50"
                 />
                 {logoPending && (
-                  <span className="text-xs text-neutral-400">Subiendo…</span>
+                  <span className="text-xs text-neutral-500">Subiendo…</span>
                 )}
                 {negocio.logoUrl && !logoPending && (
                   <Button
@@ -867,7 +854,7 @@ function PreferenciasForm({ negocio }: { negocio: Negocio }) {
         <Card className="p-5">
           <div className="space-y-4">
             <div>
-              <p className="mb-2 border-b border-neutral-200 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+              <p className="mb-2 border-b border-neutral-200 pb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 Objetivo del mes
               </p>
               <Field label="Objetivo del mes (USD)">
@@ -911,7 +898,7 @@ function PreferenciasForm({ negocio }: { negocio: Negocio }) {
                     }));
                   }}
                 />
-                <span className="text-sm text-neutral-400">%</span>
+                <span className="text-sm text-neutral-500">%</span>
               </div>
               <p className="mt-2 text-[11px] text-neutral-500">
                 El recargo de las cajas (tarjeta, transferencia, etc.) se configura en cada caja.{" "}
@@ -931,7 +918,7 @@ function PreferenciasForm({ negocio }: { negocio: Negocio }) {
         >
           {pending ? "Guardando…" : "Guardar cambios"}
         </Button>
-        {saved && <p className="text-xs text-emerald-600">Cambios guardados.</p>}
+        {saved && <p className="text-xs text-emerald-700">Cambios guardados.</p>}
       </div>
     </div>
   );
@@ -1069,7 +1056,7 @@ function RecibosForm({ negocio }: { negocio: Negocio }) {
               </Field>
             </>
           )}
-          {saved && <p className="text-xs text-emerald-600">Cambios guardados.</p>}
+          {saved && <p className="text-xs text-emerald-700">Cambios guardados.</p>}
           <Button loading={pending}
             onClick={guardar}
             disabled={pending}
@@ -1127,7 +1114,7 @@ function MiCuenta({ user, conTitulo = true }: { user: SessionUser; conTitulo?: b
         <CampoInstagram value={instagram} onChange={setInstagram} error={igInvalido} />
         {error && <p className="text-xs text-red-600">{error}</p>}
         {saved && !error && (
-          <p className="text-xs text-emerald-600">Cambios guardados.</p>
+          <p className="text-xs text-emerald-700">Cambios guardados.</p>
         )}
         <Button
           onClick={guardar}

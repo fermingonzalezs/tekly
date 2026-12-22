@@ -106,7 +106,7 @@ export default async function AdminOverviewPage() {
                   <tr>
                     <td
                       colSpan={8}
-                      className="px-5 py-10 text-center text-sm text-neutral-400"
+                      className="px-5 py-10 text-center text-sm text-neutral-500"
                     >
                       Sin organizaciones todavía.
                     </td>

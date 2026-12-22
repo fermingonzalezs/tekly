@@ -146,7 +146,7 @@ export function RecuentosClient({
               label="Pendientes"
               value={kpisRecuentos.pendientes}
               hint="de revisar"
-              valueClassName={kpisRecuentos.pendientes ? "text-amber-600" : undefined}
+              valueClassName={kpisRecuentos.pendientes ? "text-amber-700" : undefined}
             />
             <StatCard align="left" label="Revisados" value={kpisRecuentos.revisados} />
             <StatCard
@@ -177,7 +177,7 @@ export function RecuentosClient({
             <Tabs
               value={vista}
               onChange={setVista}
-              className="w-full justify-between md:w-auto md:justify-start"
+              className="w-full md:w-auto"
               options={[
                 { value: "recuentos", label: "Recuentos", count: recuentos.length },
                 { value: "movimientos", label: "Movimientos", count: movimientos.length },
@@ -191,7 +191,7 @@ export function RecuentosClient({
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Buscar por ítem, usuario o detalle…"
+                  placeholder="Ítem, usuario o detalle…"
                   className={cn("w-full pl-9", filterPill)}
                   aria-label="Buscar movimientos"
                 />
@@ -638,7 +638,7 @@ function RevisarRecuentoDialog({
           )}
           {recuento.lineas.length === 0 && (
             <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-              Sin diferencias -- lo contado coincidió con el sistema en todo.
+              Sin diferencias — lo contado coincidió con el sistema en todo.
             </p>
           )}
           {recuento.lineas.map((linea) => {

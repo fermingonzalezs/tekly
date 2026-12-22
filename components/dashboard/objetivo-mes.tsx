@@ -111,7 +111,7 @@ export function ObjetivoMes({
             <span className={cn("tabular-nums", a.diffPts < 0 ? "text-red-600" : "text-emerald-700")}>
               {a.diffPts === 0
                 ? "Justo en el ritmo ideal"
-                : `Vas ${Math.abs(a.diffPts)} pts ${a.diffPts < 0 ? "atrás" : "adelante"} del ritmo ideal`}
+                : `Vas ${Math.abs(a.diffPts) === 1 ? "1 punto" : `${Math.abs(a.diffPts)} puntos`} ${a.diffPts < 0 ? "atrás" : "adelante"} del ritmo ideal`}
             </span>
           )}
         </div>
@@ -132,13 +132,13 @@ function Tile({
   return (
     <div
       className={cn(
-        "min-w-0 rounded-xl border px-4 py-3",
+        "min-w-0 rounded-xl border px-3 py-3 sm:px-4",
         destacada ? "border-table-header bg-table-header text-white" : "border-neutral-200 bg-white",
       )}
     >
       <p
         className={cn(
-          "truncate text-[10px] font-semibold uppercase tracking-wider",
+          "text-[10px] font-semibold uppercase tracking-wider",
           destacada ? "text-white/75" : "text-neutral-500",
         )}
       >
@@ -146,7 +146,7 @@ function Tile({
       </p>
       <p
         className={cn(
-          "mt-1.5 truncate font-grotesk text-xl font-semibold tabular-nums",
+          "mt-1.5 flex flex-wrap items-baseline gap-x-1.5 font-grotesk text-xl font-semibold tabular-nums",
           destacada ? "text-[#c9c5f5]" : "text-neutral-900",
         )}
       >
@@ -160,7 +160,7 @@ function Sufijo({ children, destacada }: { children: React.ReactNode; destacada?
   return (
     <span
       className={cn(
-        "ml-1.5 font-sans text-[11px] font-medium",
+        "font-sans text-[11px] font-medium",
         destacada ? "text-white/70" : "text-neutral-500",
       )}
     >

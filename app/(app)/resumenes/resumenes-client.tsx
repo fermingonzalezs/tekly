@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { ChartTitle } from "@/components/ui/chart-title";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, plural, fechaISOAR } from "@/lib/format";
 import { fmtDateSlash } from "@/lib/format";
 import { etiquetaPeriodo, periodoAnteriorA } from "@/lib/resumen-mensual";
 import type { ResumenGuardado } from "@/lib/db/resumenes";
@@ -59,7 +59,7 @@ export function ResumenesClient({
 
       <Card className="overflow-x-auto">
         <div className="px-5 pt-5">
-          <ChartTitle align="left" divider sub={`${resumenes.length} guardados`}>
+          <ChartTitle align="left" divider sub={`${plural(resumenes.length, "guardado")}`}>
             Historial mensual
           </ChartTitle>
         </div>
@@ -86,12 +86,12 @@ export function ResumenesClient({
                 }}
                 className="cursor-pointer border-t border-neutral-100 hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40"
               >
-                <td className="px-5 py-2 font-medium capitalize text-neutral-800">
+                <td className="px-5 py-2 font-medium text-neutral-800 first-letter:uppercase">
                   {etiquetaPeriodo(r.periodo)}
                 </td>
                 <td className="px-5 py-2 tabular-nums">
                   {fmtUsd(r.facturadoUsd)}
-                  <span className="block text-xs text-neutral-500">{r.ventasCantidad} ventas</span>
+                  <span className="block text-xs text-neutral-500">{plural(r.ventasCantidad, "venta")}</span>
                 </td>
                 <td className="px-5 py-2 tabular-nums">
                   {r.gananciaUsd === null ? "—" : fmtUsd(r.gananciaUsd)}
@@ -102,7 +102,7 @@ export function ResumenesClient({
                   {r.patrimonioUsd === null ? "—" : fmtUsd(r.patrimonioUsd)}
                 </td>
                 <td className="px-5 py-2 text-xs text-neutral-500">
-                  {fmtDateSlash(r.generadoAt)}
+                  {fmtDateSlash(fechaISOAR(r.generadoAt))}
                   <span className="mt-0.5 flex items-center justify-center gap-1.5">
                     <span className="inline-flex items-center gap-1 rounded-md bg-neutral-100 px-2 py-0.5 text-neutral-700">
                       <span
@@ -180,6 +180,7 @@ function GenerarDialog({
 
   return (
     <Dialog
+      formulario
       open={open}
       onClose={onClose}
       title="Generar resumen de un mes"

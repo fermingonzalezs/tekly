@@ -1,6 +1,6 @@
 import { diasEntre, hoyISO } from "@/lib/date-presets";
 import { fechaISOAR } from "@/lib/format";
-import { otroCantidad, otroValorStock } from "@/lib/otros";
+import { otroCantidad, otroValorStock, unidadEnStock } from "@/lib/otros";
 import { celularStatus } from "@/lib/status";
 import { categoriasOtros } from "@/lib/categorias";
 import type {
@@ -225,7 +225,7 @@ export type ValorInventario = {
   valorVenta: number;
   margenPotencial: number;
   porCategoria: CategoriaInventario[];
-  /** Costo de celulares/notebooks en estado «extraviado» -- no es activo,
+  /** Costo de celulares/notebooks/unidades de Otros en estado «extraviado» -- no es activo,
    *  se muestra como memo (pérdida potencial). */
   extraviadoACosto: number;
 };
@@ -241,7 +241,7 @@ const CATEGORIAS_INVENTARIO_LABEL: Record<CategoriaInventario["key"], string> = 
  *  o la cantidad, según sea serializado). */
 function otrosSinCosto(otros: OtroItem[]): number {
   return otros.reduce((a, o) => {
-    if (o.serializado) return a + o.unidades.filter((u) => u.costoUsd <= 0).length;
+    if (o.serializado) return a + o.unidades.filter((u) => unidadEnStock(u) && u.costoUsd <= 0).length;
     return a + (o.costoUsd <= 0 ? o.cantidad : 0);
   }, 0);
 }
@@ -318,7 +318,11 @@ export function valorInventario(input: {
       .reduce((a, e) => a + e.costoUsd, 0) +
     notebooks
       .filter((n) => n.estado === "extraviado")
-      .reduce((a, n) => a + n.costoUsd, 0);
+      .reduce((a, n) => a + n.costoUsd, 0) +
+    otros
+      .flatMap((o) => (o.serializado ? o.unidades : []))
+      .filter((u) => u.estado === "extraviado")
+      .reduce((a, u) => a + u.costoUsd, 0);
 
   return {
     total,

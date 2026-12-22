@@ -268,18 +268,21 @@ describe("motivoNoConfirmable", () => {
     );
   });
 
-  it("con permitirDiferencia, ni lo que falta ni lo que sobra bloquean (se confirma aparte)", () => {
+  it("con permitirSobrante, lo que sobra no bloquea pero lo que falta sí", () => {
     expect(
-      motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [{ montoUsd: 380, medio: "pesos" }] }),
-    ).toBeNull();
+      motivoNoConfirmable({ ...base, permitirSobrante: true, pagos: [{ montoUsd: 380, medio: "pesos" }] }),
+    ).toBe("Faltan U$ 120 por cobrar");
     expect(
-      motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [{ montoUsd: 530, medio: "pesos" }] }),
+      motivoNoConfirmable({ ...base, permitirSobrante: true, pagos: [{ montoUsd: 499.65, medio: "pesos" }] }),
+    ).toBe("Faltan U$ 0,35 por cobrar");
+    expect(
+      motivoNoConfirmable({ ...base, permitirSobrante: true, pagos: [{ montoUsd: 530, medio: "pesos" }] }),
     ).toBeNull();
     // Un pago en 0 sigue sin ser válido, y hace falta al menos un pago.
     expect(
-      motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [{ montoUsd: 0, medio: "pesos" }] }),
+      motivoNoConfirmable({ ...base, permitirSobrante: true, pagos: [{ montoUsd: 0, medio: "pesos" }] }),
     ).toBe("Completá el monto de cada pago");
-    expect(motivoNoConfirmable({ ...base, permitirDiferencia: true, pagos: [] })).toBe(
+    expect(motivoNoConfirmable({ ...base, permitirSobrante: true, pagos: [] })).toBe(
       "Cargá al menos un pago",
     );
   });

@@ -57,6 +57,7 @@ export function Bienvenida({ negocio }: { negocio: Negocio }) {
               >
                 <input
                   type="checkbox"
+                  aria-label={`Marcar como hecho: ${paso.titulo}`}
                   checked={hecho}
                   onChange={(e) => toggle(paso.id, e.target.checked)}
                   className="mt-1 h-4 w-4 shrink-0 rounded border-neutral-300 text-accent"
@@ -91,7 +92,7 @@ export function Bienvenida({ negocio }: { negocio: Negocio }) {
           <div>
             <p className="text-sm font-medium text-neutral-900">¿Ya está todo listo?</p>
             <p className="text-[13px] text-neutral-500">
-              Cargá tu primera venta -- el Dashboard se activa solo apenas hay una.
+              Cargá tu primera venta — el Dashboard se activa solo apenas hay una.
             </p>
           </div>
           <Button className="w-full sm:w-auto" onClick={() => router.push("/ventas")}>

@@ -2,13 +2,34 @@
 
 import { buscarVariante } from "@/lib/variantes";
 import { useTipoItemLabel } from "@/components/categorias-provider";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, Trash2, FileText, Smartphone, Laptop, Wrench, Package } from "lucide-react";
+import {
+  ArrowRight,
+  Ban,
+  Check,
+  FileText,
+  Laptop,
+  Package,
+  Plus,
+  Receipt,
+  Search,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  Upload,
+  Wallet,
+  Wrench,
+} from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, Input, Label, Select, Textarea } from "@/components/ui/field";
+import { CarritoCompra } from "@/components/compras/carrito-compra";
+import { seriesOcupadasOtros } from "@/lib/otros";
+import { OpcionTarjeta } from "@/components/ui/opcion-tarjeta";
+import type { CelularInput } from "@/lib/db/inventario";
+import type { NotebookInput } from "@/lib/notebooks";
 import { Tabs } from "@/components/ui/tabs";
 import { StatCard } from "@/components/ui/stat-card";
 import { SeccionTabla } from "@/components/ui/seccion-tabla";
@@ -22,7 +43,7 @@ import {
   ReciboNota,
 } from "@/components/recibos/recibo";
 import { medioPago as medioPagoCfg, MEDIOS_CAJA, compraEstado, dotClass } from "@/lib/status";
-import { fmtUsd, fmtArs, fmtDateSlash } from "@/lib/format";
+import { fmtUsd, fmtUsd1, fmtArs, fmtDateSlash, plural } from "@/lib/format";
 import { useDolar } from "@/lib/dolar";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
@@ -35,7 +56,10 @@ import {
   prorratearCostos,
   costoFinalUnitario,
   resumenCompraStock,
-  serieDeItem,
+  seriesDeItem,
+  agruparCarrito,
+  agruparLineas,
+  quitarSerie,
   type ItemCompraStock,
   type TipoItemCompra,
 } from "@/lib/compras";
@@ -57,6 +81,8 @@ import {
   NotebookFormDialog,
   IngresoDialog,
 } from "../inventario/inventario-client";
+import type { CupoIaCompra } from "@/lib/ia-lecturas";
+import { LeerConIaDialog } from "./leer-con-ia-dialog";
 import type { Negocio } from "@/lib/db/configuracion";
 import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
@@ -127,6 +153,12 @@ function equipoDeCanje(c: Compra) {
   };
 }
 
+/** «iPhone 18 Pro 256GB × 10 · Funda»: las líneas iguales, juntas. */
+const detalleDe = (c: Compra) =>
+  agruparLineas(c.items)
+    .map((i) => (i.cantidad > 1 ? `${i.detalle} × ${i.cantidad}` : i.detalle))
+    .join(" · ");
+
 function matchesQuery(c: Compra, q: string) {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
@@ -141,6 +173,8 @@ export function ComprasClient({
   negocio,
   cajas,
   stock,
+  puedeImportar,
+  cupoIaInicial,
 }: {
   initialCompras: Compra[];
   ingresos: IngresoStock[];
@@ -148,7 +182,12 @@ export function ComprasClient({
   negocio: Negocio;
   cajas: Caja[];
   stock: StockParaCompra;
+  /** Admin de una organización que todavía no cargó datos. */
+  puedeImportar: boolean;
+  /** Lecturas con IA del mes para Nueva compra. */
+  cupoIaInicial: CupoIaCompra;
 }) {
+  const [cupoIa, setCupoIa] = useState(cupoIaInicial);
   const tipoItemLabel = useTipoItemLabel();
   const { publish } = useRealtime();
   const esAdmin = tieneRol(user, "admin");
@@ -263,7 +302,7 @@ export function ComprasClient({
         <>
           <GraficoBarrasVerticales
             title="Gasto por mes"
-            sub={`${resumen.cantidad} compras`}
+            sub={plural(resumen.cantidad, "compra")}
             rows={porMes}
             fmt={fmtUsd}
             vacio="Sin compras en el período."
@@ -317,7 +356,7 @@ export function ComprasClient({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={
-                  vista === "compras" ? "Buscar por proveedor o ítem…" : "Buscar producto, IMEI/serie o proveedor…"
+                  vista === "compras" ? "Proveedor o ítem…" : "Producto, serie o proveedor…"
                 }
                 className={cn("w-full pl-9", filterPill)}
                 aria-label={vista === "compras" ? "Buscar compras" : "Buscar ingresos"}
@@ -356,12 +395,19 @@ export function ComprasClient({
             )
           }
           accion={
-            <Button icon={Plus}
-              onClick={() => setCreating(true)}
-              variant="tonal" fullOnMobile
-            >
-              Nueva compra
-            </Button>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              {puedeImportar && (
+                <ButtonLink href="/compras/importar" icon={Upload} variant="outline" fullOnMobile>
+                  Importar datos
+                </ButtonLink>
+              )}
+              <Button icon={Plus}
+                onClick={() => setCreating(true)}
+                variant="tonal" fullOnMobile
+              >
+                Nueva compra
+              </Button>
+            </div>
           }
         />
       }
@@ -394,21 +440,21 @@ export function ComprasClient({
             <div className="flex items-stretch gap-3 p-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-neutral-900">{contraparteDe(c)}</p>
-                <p className="mt-0.5 truncate text-xs text-neutral-500">
-                  {c.items.map((i) => i.detalle).join(" · ")}
+                <p className="mt-0.5 line-clamp-2 text-xs text-neutral-500">
+                  {detalleDe(c)}
                 </p>
                 {canjeSinIngresar(c) && (
-                  <p className="mt-0.5 text-[11px] font-medium text-amber-600">Canje · sin ingresar al stock</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-amber-700">Canje · sin ingresar al stock</p>
                 )}
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[c.medioPago].tone])}
                     />
                     {medioPagoCfg[c.medioPago].label}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full", dotClass[compraEstado[c.estado].tone])}
                     />
@@ -420,14 +466,14 @@ export function ComprasClient({
               <div className="flex shrink-0 flex-col items-center justify-center border-l border-neutral-100 pl-3 text-center">
                 <p className="text-base font-semibold tabular-nums">{fmtUsd(c.totalUsd)}</p>
                 {c.montoArs != null && (
-                  <p className="text-[11px] tabular-nums text-neutral-400">{fmtArs(c.montoArs)}</p>
+                  <p className="text-[11px] tabular-nums text-neutral-500">{fmtArs(c.montoArs)}</p>
                 )}
               </div>
             </div>
           </Card>
         ))}
         {filtered.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+          <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
             Sin compras para esta búsqueda.
           </p>
         )}
@@ -436,13 +482,13 @@ export function ComprasClient({
       <Card className="hidden overflow-hidden md:block">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Compra</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Proveedor</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Detalle</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Medio</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Estado</th>
-              <th className="px-5 py-3 text-center">Total</th>
+            <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Compra</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Proveedor</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Detalle</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Medio</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Estado</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Total</th>
             </tr>
           </thead>
           <tbody>
@@ -452,24 +498,24 @@ export function ComprasClient({
                 onClick={() => setOpenId(c.id)}
                 className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
               >
-                <td className="px-5 py-2 text-center font-medium text-neutral-500">
+                <td className="whitespace-nowrap px-3 py-2 lg:px-5 text-center font-medium text-neutral-500">
                   {c.id}
-                  <span className="block text-xs font-normal text-neutral-400">{c.fecha}</span>
+                  <span className="block text-xs font-normal text-neutral-500">{c.fecha}</span>
                 </td>
-                <td className="px-5 py-2 text-center font-medium">{contraparteDe(c)}</td>
-                <td className="max-w-[240px] truncate px-5 py-2 text-center text-neutral-500">
-                  {c.items.map((i) => i.detalle).join(" · ")}
+                <td className="px-3 py-2 lg:px-5 text-center font-medium">{contraparteDe(c)}</td>
+                <td className="max-w-[240px] truncate px-3 py-2 lg:px-5 text-center text-neutral-500" title={detalleDe(c) ?? undefined}>
+                  {detalleDe(c)}
                 </td>
-                <td className="px-5 py-2 text-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                <td className="px-3 py-2 lg:px-5 text-center">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[c.medioPago].tone])}
                     />
                     {medioPagoCfg[c.medioPago].label}
                   </span>
                 </td>
-                <td className="px-5 py-2 text-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                <td className="px-3 py-2 lg:px-5 text-center">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full", dotClass[compraEstado[c.estado].tone])}
                     />
@@ -484,17 +530,17 @@ export function ComprasClient({
                     <span
                       className={cn(
                         "mt-1 block text-[11px] font-medium",
-                        c.celularId ? "text-neutral-500" : "text-amber-600",
+                        c.celularId ? "text-neutral-500" : "text-amber-700",
                       )}
                     >
                       {c.celularId ? "Canje · en el stock" : "Canje · sin ingresar"}
                     </span>
                   )}
                 </td>
-                <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                <td className="whitespace-nowrap px-3 py-2 lg:px-5 text-center font-semibold tabular-nums">
                   {fmtUsd(c.totalUsd)}
                   {c.montoArs != null && (
-                    <span className="block text-[11px] font-normal text-neutral-400">
+                    <span className="block text-[11px] font-normal text-neutral-500">
                       {fmtArs(c.montoArs)}
                     </span>
                   )}
@@ -503,7 +549,7 @@ export function ComprasClient({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-5 py-10 text-center text-sm text-neutral-400">
+                <td colSpan={6} className="px-5 py-10 text-center text-sm text-neutral-500">
                   Sin compras para esta búsqueda.
                 </td>
               </tr>
@@ -652,7 +698,7 @@ export function ComprasClient({
                   ["Estado", eq.condicion || "—"],
                   [
                     "Batería",
-                    eq.condicion === "NUEVO" ? "No aplica" : eq.bateria !== undefined ? `${eq.bateria} %` : "—",
+                    eq.condicion === "NUEVO" ? "No aplica" : eq.bateria !== undefined ? `${eq.bateria}%` : "—",
                   ],
                 ]}
               />
@@ -752,6 +798,8 @@ export function ComprasClient({
         varianteInicialId={varianteInicial}
         categoriaInicialId={categoriaInicial}
         tipoInicial={tipoInicial}
+        cupoIa={cupoIa}
+        onCupoIa={setCupoIa}
       />
     </SeccionTabla>
   );
@@ -791,7 +839,7 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
               <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                 {f.label}
               </p>
-              <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">{f.value}</p>
+              <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{f.value}</p>
             </Card>
           ))}
         </div>
@@ -802,12 +850,12 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
           Ítems
         </p>
         <Card className="divide-y divide-neutral-100 overflow-hidden md:hidden">
-          {compra.items.map((i, idx) => (
+          {agruparLineas(compra.items).map((i, idx) => (
             <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
               <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">
                 {i.detalle}
               </span>
-              <span className="shrink-0 text-xs tabular-nums text-neutral-400">×{i.cantidad}</span>
+              <span className="shrink-0 text-xs tabular-nums text-neutral-500">×{i.cantidad}</span>
               <span className="shrink-0 text-sm font-semibold tabular-nums">
                 {fmtUsd(i.cantidad * i.costoUsd)}
               </span>
@@ -826,7 +874,7 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
         <div className="hidden overflow-hidden rounded-xl border border-neutral-200 md:block">
           <table className="w-full text-sm [&_td]:text-center [&_th]:text-center">
             <thead>
-              <tr className="border-b border-neutral-100 text-xs text-neutral-400">
+              <tr className="border-b border-neutral-100 text-xs text-neutral-500">
                 <th className={cn("px-4 py-2 text-center", thDivider)}>Detalle</th>
                 <th className={cn("px-4 py-2", thDivider)}>Cant</th>
                 <th className={cn("px-4 py-2", thDivider)}>Costo unit.</th>
@@ -834,7 +882,7 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
               </tr>
             </thead>
             <tbody>
-              {compra.items.map((i, idx) => (
+              {agruparLineas(compra.items).map((i, idx) => (
                 <tr key={idx} className="border-t border-neutral-100 first:border-t-0">
                   <td className="px-4 py-2.5">{i.detalle}</td>
                   <td className="px-4 py-2.5 tabular-nums">{i.cantidad}</td>
@@ -911,7 +959,7 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
                 {
                   label: "Batería",
                   value:
-                    eq.condicion === "NUEVO" ? "No aplica" : eq.bateria !== undefined ? `${eq.bateria} %` : "—",
+                    eq.condicion === "NUEVO" ? "No aplica" : eq.bateria !== undefined ? `${eq.bateria}%` : "—",
                 },
                 { label: "Precio de compra", value: fmtUsd(compra.totalUsd) },
                 { label: "Testeo", value: compra.checklist ? "Hecho" : "No se hizo" },
@@ -922,7 +970,7 @@ function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: Ingreso
                 <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                   {f.label}
                 </p>
-                <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">{f.value}</p>
+                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{f.value}</p>
               </Card>
             ))}
           </div>
@@ -964,7 +1012,38 @@ function IngresosTabla({
 }) {
   const tipoItemLabel = useTipoItemLabel();
   return (
-    <Card className="overflow-x-auto">
+    <>
+    <ul className="space-y-2 md:hidden">
+      {ingresos.map((i) => (
+        <li key={i.id}>
+          <button
+            type="button"
+            onClick={() => onOpenCompra(i.compraId)}
+            className="flex w-full items-start gap-3 rounded-2xl border border-neutral-200 bg-white p-3 text-start shadow-sm transition-colors hover:bg-neutral-50"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium text-neutral-900">{i.detalle}</span>
+              {i.serie && (
+                <span className="block break-all font-mono text-xs text-neutral-500">{i.serie}</span>
+              )}
+              <span className="mt-1 block text-xs text-neutral-500">
+                {[i.fecha, i.compraId, i.proveedor].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <span className="shrink-0 text-end">
+              <span className="block text-sm font-semibold tabular-nums">{fmtUsd(i.costoUsd)}</span>
+              <span className="block text-xs tabular-nums text-neutral-500">×{i.cantidad}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+      {ingresos.length === 0 && (
+        <li className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
+          Sin ingresos para los filtros elegidos.
+        </li>
+      )}
+    </ul>
+    <Card className="hidden overflow-x-auto md:block">
       <table className="w-full text-sm">
         <thead>
           <tr className="text-xs">
@@ -992,7 +1071,7 @@ function IngresosTabla({
                 <td className="whitespace-nowrap px-4 py-2 tabular-nums">{i.fecha}</td>
                 <td className="px-4 py-2 font-medium text-neutral-500">{i.compraId}</td>
                 <td className="px-4 py-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <Icono className="h-3.5 w-3.5" aria-hidden />
                     {tipoItemLabel[i.tipo]}
                   </span>
@@ -1023,13 +1102,14 @@ function IngresosTabla({
           {ingresos.length === 0 && (
             <tr>
               <td colSpan={9} className="px-5 py-10 text-center text-sm text-neutral-500">
-                Sin ingresos. Cargá una compra con «Subir al stock» para que aparezcan acá.
+                Sin ingresos. Cargá una compra de mercadería para que aparezcan acá.
               </td>
             </tr>
           )}
         </tbody>
       </table>
     </Card>
+    </>
   );
 }
 
@@ -1045,6 +1125,8 @@ function NuevaCompraDialog({
   varianteInicialId,
   categoriaInicialId,
   tipoInicial,
+  cupoIa,
+  onCupoIa,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1056,13 +1138,17 @@ function NuevaCompraDialog({
   categoriaInicialId?: string | null;
   /** Celulares/Notebooks: abre directo el alta de ese tipo. */
   tipoInicial?: "celular" | "notebook" | null;
+  cupoIa: CupoIaCompra;
+  onCupoIa: (c: CupoIaCompra) => void;
 }) {
+  const [paso, setPaso] = useState<"productos" | "pago">("productos");
+  const [leyendoIa, setLeyendoIa] = useState(false);
   const tipoItemLabel = useTipoItemLabel();
   const [proveedor, setProveedor] = useState("");
   // Medio y caja salen de las cajas reales (mismo criterio que el pago de
   // Ventas): solo se ofrecen los medios con alguna caja activa, y la caja
-  // dice la moneda. «Registrar movimiento» decide si la compra genera el
-  // egreso en esa caja (sin tildar: equipo propio, pago fuera del sistema).
+  // dice la moneda. «¿De dónde salió la plata?» decide si la compra genera el
+  // egreso en esa caja («No descontar»: equipo propio, pago fuera del sistema).
   const cajasActivas = cajas.filter((c) => c.activa);
   const mediosConCaja = MEDIOS.filter((m) => cajasActivas.some((c) => c.medioPago === m));
   const mediosSinCaja = MEDIOS.filter((m) => !mediosConCaja.includes(m));
@@ -1095,8 +1181,8 @@ function NuevaCompraDialog({
   const [pending, startTransition] = useTransition();
   const dolarVenta = useDolar().venta;
 
-  const totalLibre = items.reduce((a, i) => a + i.cantidad * i.costoUsd, 0);
   const itemsValidos = items.filter((i) => i.detalle.trim() && i.cantidad > 0);
+  const totalLibre = itemsValidos.reduce((a, i) => a + i.cantidad * i.costoUsd, 0);
   const resumen = resumenCompraStock(carrito, adicional);
   const adicionales = prorratearCostos(carrito, adicional);
   const total = subeStock ? resumen.totalUsd : totalLibre;
@@ -1104,33 +1190,56 @@ function NuevaCompraDialog({
     () => [
       ...stock.celulares.map((c) => c.imei).filter((x) => x && x !== "—"),
       ...stock.notebooks.map((n) => n.numeroSerie).filter(Boolean),
+      ...seriesOcupadasOtros(stock.otros),
     ],
-    [stock.celulares, stock.notebooks],
+    [stock.celulares, stock.notebooks, stock.otros],
   );
+  const ocupadas = { enStock: seriesEnStock, enCompra: carrito.flatMap(seriesDeItem) };
   const erroresStock = subeStock && carrito.length > 0 ? erroresCompraStock(carrito, seriesEnStock) : [];
   // Toda compra lleva proveedor (también las que suben al stock).
-  const valid =
-    !!proveedor.trim() &&
-    (subeStock
-      ? carrito.length > 0 && erroresStock.length === 0
-      : itemsValidos.length > 0 && totalLibre > 0);
+  const motivo = !proveedor.trim()
+    ? "Falta el proveedor"
+    : subeStock
+      ? carrito.length === 0
+        ? "Agregá al menos un producto"
+        : erroresStock.length > 0
+          ? "Hay productos para corregir"
+          : null
+      : itemsValidos.length === 0 || totalLibre <= 0
+        ? "Completá el detalle y el costo"
+        : null;
+  const unidades = (subeStock ? carrito : itemsValidos).reduce((a, i) => a + i.cantidad, 0);
 
-  const agregar = (it: ItemCompraStock) => setCarrito((p) => [...p, it]);
+  const agregar = (...its: ItemCompraStock[]) => setCarrito((p) => [...p, ...its]);
+  const itemCelular = (celular: CelularInput): ItemCompraStock => ({
+    tipo: "celular",
+    detalle: nombreCelular(celular),
+    cantidad: 1,
+    costoUsd: celular.costoUsd,
+    celular,
+  });
+  const itemNotebook = (notebook: NotebookInput): ItemCompraStock => ({
+    tipo: "notebook",
+    detalle: [notebook.modelo, notebook.memoria, notebook.almacenamiento].filter(Boolean).join(" "),
+    cantidad: 1,
+    costoUsd: notebook.costoUsd,
+    notebook,
+  });
   const updateItem = (idx: number, patch: Partial<CompraItem>) => {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   };
 
   function submit() {
     setError(null);
-    const totalUsd = subeStock ? resumen.totalUsd : itemsValidos.reduce((a, i) => a + i.cantidad * i.costoUsd, 0);
     startTransition(async () => {
       const res = await createCompraAction({
         proveedor: proveedor.trim(),
         items: subeStock ? [] : itemsValidos,
-        totalUsd,
-        medioPago,
+        totalUsd: total,
+        // Sin caja no hubo un medio de pago elegido: no se inventa uno.
+        medioPago: mueveCaja ? medioPago : "otro",
         ...(mueveCaja && cajaId ? { cajaId } : {}),
-        ...(pagaEnArs ? { montoArs: Math.round(totalUsd * dolarVenta), cotizacion: dolarVenta } : {}),
+        ...(pagaEnArs ? { montoArs: Math.round(total * dolarVenta), cotizacion: dolarVenta } : {}),
         ...(subeStock ? { stock: carrito, costosAdicionalesUsd: adicional } : {}),
         ...(notas.trim() ? { notas: notas.trim() } : {}),
       });
@@ -1149,6 +1258,19 @@ function NuevaCompraDialog({
     { tipo: "otro", label: "Otro producto" },
   ];
 
+  const botonesProducto = botonesTipo.map(({ tipo, label }) => (
+    <Button key={tipo} size="sm" icon={TIPO_ICONO[tipo]} variant="tonal" onClick={() => setAgregando(tipo)}>
+      {label}
+    </Button>
+  ));
+  const botonIa = (
+    <Button size="sm" icon={Sparkles} variant="primary" onClick={() => setLeyendoIa(true)}>
+      Leer con IA
+    </Button>
+  );
+  const GRILLA_GASTO =
+    "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.25rem] items-center gap-2.5 px-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_9rem_7.5rem_2.25rem]";
+
   return (
     <>
     <Dialog
@@ -1157,279 +1279,436 @@ function NuevaCompraDialog({
       size="4xl"
       title="Nueva compra"
       formulario
-      description="Se asigna un número al confirmar"
+      compacto
+      description="El número se asigna al guardar"
       footer={
-        <>
-          <Button onClick={onClose} variant="outline" fullOnMobile>
-            Cancelar
-          </Button>
-          <Button disabled={!valid} loading={pending} onClick={submit} variant="primary" fullOnMobile>
-            {subeStock ? "Guardar y subir al stock" : "Registrar compra"}
-          </Button>
-        </>
+        paso === "productos" ? (
+          <>
+            {motivo && (
+              <p className="w-full text-center text-[13px] text-neutral-600 sm:mr-auto sm:w-auto sm:self-center sm:text-start">{motivo}</p>
+            )}
+            <Button onClick={onClose} variant="outline" fullOnMobile>
+              Cancelar
+            </Button>
+            <Button disabled={!!motivo} onClick={() => setPaso("pago")} variant="primary" fullOnMobile>
+              Siguiente: pago
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button onClick={() => setPaso("productos")} disabled={pending} variant="outline" fullOnMobile>
+              Volver
+            </Button>
+            <Button disabled={!!motivo} loading={pending} onClick={submit} variant="primary" fullOnMobile>
+              {pending ? "Guardando…" : `Guardar compra · ${fmtUsd(total)}`}
+            </Button>
+          </>
+        )
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
+        <div className="flex items-center justify-center gap-1.5">
+          <Button
+            size="sm"
+            variant={paso === "productos" ? "primary" : "ghost"}
+            icon={paso === "pago" ? Check : undefined}
+            aria-current={paso === "productos" ? "step" : undefined}
+            disabled={pending}
+            onClick={() => setPaso("productos")}
+          >
+            {paso === "productos" ? "1 · Qué compraste" : "Qué compraste"}
+          </Button>
+          <ArrowRight aria-hidden className="h-5 w-5 shrink-0 text-accent" />
+          <Button
+            size="sm"
+            variant={paso === "pago" ? "primary" : "ghost"}
+            aria-current={paso === "pago" ? "step" : undefined}
+            disabled={!!motivo}
+            onClick={() => setPaso("pago")}
+          >
+            2 · Pago
+          </Button>
+        </div>
+
         {error && (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-        )}
-        <section>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Datos de la compra
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
           </p>
-          <GrillaCampos>
-            <Field label="Proveedor">
-              <Input
-                value={proveedor}
-                onChange={(e) => setProveedor(e.target.value)}
-                placeholder="Ej. Tecno Import"
-              />
-            </Field>
-            <Field label="Medio de pago">
-              <Select
-                value={medioPago}
-                onChange={(e) => {
-                  const medio = e.target.value as MedioPago;
-                  setMedioPago(medio);
-                  setCajaId(cajasActivas.find((c) => c.medioPago === medio)?.id ?? null);
-                }}
-                disabled={mediosConCaja.length === 0}
-              >
-                {mediosConCaja.length === 0 && <option value={medioPago}>Sin cajas activas</option>}
-                {mediosConCaja.map((m) => (
-                  <option key={m} value={m}>
-                    {medioPagoCfg[m].emoji} {medioPagoCfg[m].label}
-                  </option>
-                ))}
-                {mediosSinCaja.map((m) => (
-                  <option key={m} value={m} disabled>
-                    {medioPagoCfg[m].emoji} {medioPagoCfg[m].label} (sin caja)
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Caja">
-              <Select
-                value={cajaId ?? ""}
-                onChange={(e) => setCajaId(e.target.value || null)}
-                disabled={cajasDelMedio.length === 0}
-              >
-                {cajasDelMedio.length === 0 && <option value="">—</option>}
-                {cajasDelMedio.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </GrillaCampos>
-          <label className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[13px] font-medium text-neutral-700">
-            <input
-              type="checkbox"
-              checked={mueveCaja}
-              disabled={!cajaElegida}
-              onChange={(e) => setRegistrarMovimiento(e.target.checked)}
-              className="h-4 w-4 rounded border-neutral-300 text-accent focus:ring-accent"
-            />
-            Registrar movimiento
-            <span className="text-[11px] font-normal text-neutral-500">
-              {mueveCaja && cajaElegida
-                ? "(se registra el egreso en «" + cajaElegida.nombre + "» al guardar)"
-                : "(la compra no mueve plata de ninguna caja)"}
-            </span>
-          </label>
-          {mediosSinCaja.length > 0 && (
-            <p className="mt-1 text-center text-[11px] text-neutral-500">
-              ¿No aparece cómo pagaste? Cada forma de pago es una caja: creala en{" "}
-              <a
-                href="/cajas"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-accent hover:underline"
-              >
-                Cajas
-              </a>{" "}
-              con su medio y su moneda.
-            </p>
-          )}
-          <label className="mt-3 flex items-center justify-center gap-2 text-[13px] font-medium text-neutral-700">
-            <input
-              type="checkbox"
-              checked={subeStock}
-              onChange={(e) => setSubeStock(e.target.checked)}
-              className="h-4 w-4 rounded border-neutral-300 text-accent focus:ring-accent"
-            />
-            Subir al stock
-            <span className="text-[11px] font-normal text-neutral-500">
-              (los productos se cargan en Inventario al guardar)
-            </span>
-          </label>
-        </section>
+        )}
 
-        {subeStock ? (
-          <section className="border-t border-neutral-200 pt-4">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              Productos
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {botonesTipo.map(({ tipo, label }) => (
-                <Button key={tipo} icon={TIPO_ICONO[tipo]} variant="tonal" onClick={() => setAgregando(tipo)}>
-                  {label}
-                </Button>
-              ))}
-            </div>
-
-            {carrito.length > 0 ? (
-              <div className="mt-4 overflow-x-auto rounded-xl border border-neutral-200">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-xs">
-                      <th className="px-3 py-2">Tipo</th>
-                      <th className="px-3 py-2">Producto</th>
-                      <th className="px-3 py-2">IMEI / serie</th>
-                      <th className="px-3 py-2">Cant.</th>
-                      <th className="px-3 py-2">Costo unit.</th>
-                      <th className="px-3 py-2">Costo final</th>
-                      <th className="px-3 py-2" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {carrito.map((it, idx) => (
-                      <tr key={idx} className="border-t border-neutral-100">
-                        <td className="px-3 py-2">{tipoItemLabel[it.tipo]}</td>
-                        <td className="px-3 py-2">{it.detalle}</td>
-                        <td className="px-3 py-2 font-mono text-xs">{serieDeItem(it) || "—"}</td>
-                        <td className="px-3 py-2 tabular-nums">{it.cantidad}</td>
-                        <td className="px-3 py-2 tabular-nums">{fmtUsd(it.costoUsd)}</td>
-                        <td className="px-3 py-2 font-semibold tabular-nums">
-                          {fmtUsd(costoFinalUnitario(it, adicionales[idx] ?? 0))}
-                        </td>
-                        <td className="px-2 py-1">
-                          <IconButton
-                            aria-label={`Quitar ${it.detalle}`}
-                            icon={Trash2}
-                            variant="danger-ghost"
-                            size="sm"
-                            onClick={() => setCarrito((p) => p.filter((_, i) => i !== idx))}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="mt-4 rounded-xl border border-dashed border-neutral-200 px-4 py-6 text-sm text-neutral-500">
-                Agregá los productos de la compra con los botones de arriba.
-              </p>
-            )}
-
-            {erroresStock.length > 0 && (
-              <ul className="mt-3 space-y-1 text-sm text-red-600">
-                {erroresStock.map((e) => (
-                  <li key={e}>{e}</li>
-                ))}
-              </ul>
-            )}
-
-            <GrillaCampos className="mt-4">
-              <Field label="Costos adicionales (USD)">
-                <Input
-                  type="number"
-                  min={0}
-                  value={adicional || ""}
-                  placeholder="0"
-                  onChange={(e) => setAdicional(Math.max(0, Number(e.target.value) || 0))}
-                />
-              </Field>
-              <Field label="Notas" className="sm:col-span-2">
-                <Input value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Envío, factura, etc." />
-              </Field>
-            </GrillaCampos>
-            <p className="mt-1.5 text-[11px] text-neutral-500">
-              Envío, flete o comisiones: se reparten entre los productos según su costo.
-            </p>
-          </section>
-        ) : (
-          <section className="border-t border-neutral-200 pt-4">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-              Ítems
-            </p>
-            <div className="space-y-2.5">
-              {items.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="grid grid-cols-[minmax(0,1fr)_5rem_minmax(0,8rem)_auto] items-end gap-2.5 max-sm:grid-cols-[5rem_minmax(0,1fr)_auto] max-sm:rounded-lg max-sm:border max-sm:border-neutral-200 max-sm:p-2.5"
-                >
-                  <Field label="Detalle" className="max-sm:col-span-3">
-                    <Input
-                      value={item.detalle}
-                      onChange={(e) => updateItem(idx, { detalle: e.target.value })}
-                      placeholder="Ej. Herramientas, insumos"
-                    />
-                  </Field>
-                  <Field label="Cant.">
-                    <Input
-                      type="number"
-                      min={1}
-                      value={item.cantidad || ""}
-                      onChange={(e) => updateItem(idx, { cantidad: Number(e.target.value) })}
-                    />
-                  </Field>
-                  <Field label="Costo unit. (USD)">
-                    <Input
-                      type="number"
-                      min={0}
-                      value={item.costoUsd || ""}
-                      onChange={(e) => updateItem(idx, { costoUsd: Number(e.target.value) })}
-                    />
-                  </Field>
-                  <IconButton
-                    aria-label="Quitar ítem"
-                    icon={Trash2}
-                    variant="danger-ghost"
-                    onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                    disabled={items.length === 1}
+        {paso === "productos" ? (
+          <>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <Label>¿Qué compraste?</Label>
+                <div role="group" aria-label="¿Qué compraste?" className="grid gap-2.5 sm:grid-cols-2">
+                  <OpcionTarjeta
+                    icon={Package}
+                    titulo="Mercadería"
+                    detalle="Entra al stock al guardar"
+                    activa={subeStock}
+                    onClick={() => setSubeStock(true)}
+                  />
+                  <OpcionTarjeta
+                    icon={Receipt}
+                    titulo="Un gasto"
+                    detalle="No toca el stock"
+                    activa={!subeStock}
+                    onClick={() => setSubeStock(false)}
                   />
                 </div>
-              ))}
+              </div>
+              <Field label="¿A quién?">
+                <Input
+                  aria-label="Proveedor"
+                  className="!h-[58px]"
+                  value={proveedor}
+                  onChange={(e) => setProveedor(e.target.value)}
+                  placeholder="Nombre del proveedor"
+                />
+              </Field>
             </div>
-            <div className="mt-3 flex justify-center">
-              <Button
-                icon={Plus}
-                onClick={() => setItems((prev) => [...prev, { detalle: "", cantidad: 1, costoUsd: 0 }])}
-                variant="tonal"
-              >
-                Agregar ítem
-              </Button>
-            </div>
-            <Field label="Notas" className="mt-3">
-              <Textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={2} />
-            </Field>
-          </section>
-        )}
 
-        <div className="flex justify-end">
-          <div className="flex items-baseline gap-3 rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-2 text-sm">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Total</span>
-            <span className="text-end">
-              <span className="block text-base font-semibold tabular-nums">{fmtUsd(total)}</span>
-              {subeStock && resumen.adicionalUsd > 0 && (
-                <span className="block text-[11px] font-normal tabular-nums text-neutral-500">
-                  {fmtUsd(resumen.subtotalUsd)} + {fmtUsd(resumen.adicionalUsd)} adicionales
+            {subeStock ? (
+              <section>
+                <Label>Productos</Label>
+                {carrito.length === 0 ? (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-accent/25 bg-accent-soft p-5">
+                      <p className="text-[15px] font-semibold text-neutral-900">Tengo la lista del proveedor</p>
+                      <p className="max-w-[40ch] text-[13px] text-neutral-700">
+                        Pegás el mensaje de WhatsApp o el Excel y la IA carga todos los equipos juntos.
+                      </p>
+                      {botonIa}
+                    </div>
+                    <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-neutral-200 bg-white/70 p-5">
+                      <p className="text-[15px] font-semibold text-neutral-900">Cargo de a uno</p>
+                      <p className="text-[13px] text-neutral-700">Elegí qué es y completá sus datos.</p>
+                      <div className="flex flex-wrap justify-center gap-2">{botonesProducto}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="overflow-hidden rounded-[14px] border border-neutral-200 bg-white/70">
+                    <CarritoCompra
+                      items={carrito}
+                      iconos={TIPO_ICONO}
+                      onQuitarGrupo={(indices) => setCarrito((p) => p.filter((_, i) => !indices.includes(i)))}
+                      onQuitarSerie={(idx, serie) => setCarrito((p) => quitarSerie(p, idx, serie))}
+                    />
+                    <div className="flex flex-wrap items-center justify-center gap-2 border-t border-neutral-200 px-3 py-2.5 text-[13px] text-neutral-600">
+                      Agregar
+                      {botonesProducto}
+                      {botonIa}
+                    </div>
+                  </div>
+                )}
+                {erroresStock.length > 0 && (
+                  <ul className="mt-3 space-y-1 text-sm text-red-600">
+                    {erroresStock.map((e) => (
+                      <li key={e}>{e}</li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ) : (
+              <section>
+                <Label>Detalle del gasto</Label>
+                <div className="overflow-hidden rounded-[14px] border border-neutral-200 bg-white/70">
+                  <div
+                    aria-hidden
+                    className={cn(
+                      GRILLA_GASTO,
+                      "hidden bg-table-header py-2 text-xs font-bold uppercase text-white sm:grid",
+                    )}
+                  >
+                    <span>Detalle</span>
+                    <span>Cant.</span>
+                    <span>Costo unit. (U$)</span>
+                    <span>Subtotal</span>
+                  </div>
+                  <div className="divide-y divide-neutral-200">
+                    {items.map((item, idx) => (
+                      <div key={idx} className={cn(GRILLA_GASTO, "py-2.5")}>
+                        <Input
+                          aria-label={`Detalle del ítem ${idx + 1}`}
+                          className="max-sm:col-span-2"
+                          value={item.detalle}
+                          onChange={(e) => updateItem(idx, { detalle: e.target.value })}
+                          placeholder="Ej. Herramientas, insumos"
+                        />
+                        <Input
+                          aria-label={`Cantidad del ítem ${idx + 1}`}
+                          className="!text-center tabular-nums max-sm:row-start-2"
+                          type="number"
+                          min={1}
+                          placeholder="Cant."
+                          value={item.cantidad || ""}
+                          onChange={(e) => updateItem(idx, { cantidad: Number(e.target.value) })}
+                        />
+                        <Input
+                          aria-label={`Costo unitario en dólares del ítem ${idx + 1}`}
+                          className="!text-center tabular-nums max-sm:row-start-2"
+                          type="number"
+                          min={0}
+                          placeholder="U$ 0"
+                          value={item.costoUsd || ""}
+                          onChange={(e) => updateItem(idx, { costoUsd: Number(e.target.value) })}
+                        />
+                        <span className="text-[13px] font-semibold tabular-nums max-sm:col-span-2 max-sm:row-start-3 max-sm:text-end">
+                          {fmtUsd(item.cantidad * item.costoUsd)}
+                        </span>
+                        <IconButton
+                          aria-label={`Quitar ítem ${idx + 1}`}
+                          icon={Trash2}
+                          variant="danger-ghost"
+                          size="sm"
+                          onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                          disabled={items.length === 1}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex justify-center border-t border-neutral-200 py-2.5">
+                    <Button
+                      size="sm"
+                      icon={Plus}
+                      onClick={() => setItems((prev) => [...prev, { detalle: "", cantidad: 1, costoUsd: 0 }])}
+                      variant="tonal"
+                    >
+                      Agregar ítem
+                    </Button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {unidades > 0 && (
+              <p className="flex items-baseline justify-end gap-2.5 text-[13px] text-neutral-700">
+                Subtotal
+                <span className="font-grotesk text-xl font-semibold tabular-nums text-neutral-900">
+                  {fmtUsd(subeStock ? resumen.subtotalUsd : totalLibre)}
                 </span>
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            <div className="space-y-4">
+              <div>
+                <Label>Total de la compra</Label>
+                <div className="rounded-[14px] border border-neutral-200 bg-white/70 px-4 py-3 text-start text-[13px] text-neutral-700">
+                  <div className="flex min-h-[34px] items-center justify-between gap-3">
+                    <span>
+                      Subtotal · {unidades}{" "}
+                      {subeStock ? (unidades === 1 ? "producto" : "productos") : unidades === 1 ? "ítem" : "ítems"}
+                    </span>
+                    <span className="font-medium tabular-nums text-neutral-900">
+                      {fmtUsd(subeStock ? resumen.subtotalUsd : totalLibre)}
+                    </span>
+                  </div>
+                  {subeStock && (
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="compra-adicional">
+                        Envío y otros costos
+                        <span className="block text-xs text-neutral-500">Se reparte entre los productos</span>
+                      </label>
+                      <span className="flex h-[42px] w-36 shrink-0 items-center rounded-[14px] border border-neutral-300 bg-white/70 pl-3.5 text-neutral-500 transition-colors focus-within:border-accent">
+                        U$
+                        <input
+                          id="compra-adicional"
+                          type="number"
+                          min={0}
+                          value={adicional || ""}
+                          placeholder="0"
+                          onChange={(e) => setAdicional(Math.max(0, Number(e.target.value) || 0))}
+                          className="!h-full w-full min-w-0 !border-0 !bg-transparent pl-2 pr-3.5 !text-end font-medium tabular-nums text-neutral-900 outline-none"
+                        />
+                      </span>
+                    </div>
+                  )}
+                  <div className="mt-2.5 flex items-baseline justify-between gap-3 border-t border-neutral-200 pt-2.5">
+                    <span className="text-sm font-semibold text-neutral-900">Total</span>
+                    <span className="text-end">
+                      <span className="block font-grotesk text-[27px] font-semibold leading-tight tabular-nums text-neutral-900">
+                        {fmtUsd(total)}
+                      </span>
+                      <span className="block text-xs tabular-nums text-neutral-500">
+                        ≈ {fmtArs(Math.round(total * dolarVenta))} · dólar {fmtArs(dolarVenta)}
+                      </span>
+                    </span>
+                  </div>
+                  {subeStock && resumen.adicionalUsd > 0 && (
+                    <div className="mt-2.5 border-t border-neutral-200 pt-2.5">
+                      <p className="mb-1.5 text-xs font-medium">Costo final de cada uno</p>
+                      <ul className="max-h-40 space-y-1 overflow-y-auto text-xs text-neutral-600">
+                        {agruparCarrito(carrito).map((g) => (
+                          <li key={g.clave} className="flex justify-between gap-3">
+                            <span className="min-w-0 truncate" title={g.detalle}>
+                              {g.detalle}
+                              {g.cantidad > 1 && ` × ${g.cantidad}`}
+                            </span>
+                            <span className="shrink-0 tabular-nums">
+                              {fmtUsd(g.costoUsd)} →{" "}
+                              <span className="font-semibold text-neutral-900">
+                                {/* El último del grupo: los centavos del redondeo van al primero. */}
+                                {fmtUsd1(
+                                  costoFinalUnitario(
+                                    carrito[g.indices[g.indices.length - 1]],
+                                    adicionales[g.indices[g.indices.length - 1]] ?? 0,
+                                  ),
+                                )}
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <Field label="Notas (opcional)">
+                <Textarea
+                  aria-label="Notas"
+                  value={notas}
+                  onChange={(e) => setNotas(e.target.value)}
+                  rows={2}
+                  placeholder="N.º de factura, quién la retiró…"
+                />
+              </Field>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <Label>¿De dónde salió la plata?</Label>
+                <div role="group" aria-label="¿De dónde salió la plata?" className="grid gap-2.5 sm:grid-cols-2">
+                  <OpcionTarjeta
+                    icon={Wallet}
+                    titulo="De una caja"
+                    detalle={cajasActivas.length ? "Se descuenta al guardar" : "No tenés cajas activas"}
+                    activa={mueveCaja}
+                    disabled={cajasActivas.length === 0}
+                    onClick={() => setRegistrarMovimiento(true)}
+                  />
+                  <OpcionTarjeta
+                    icon={Ban}
+                    titulo="No descontar"
+                    detalle="No toca ninguna caja"
+                    activa={!mueveCaja}
+                    onClick={() => setRegistrarMovimiento(false)}
+                  />
+                </div>
+              </div>
+              {mueveCaja && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Medio de pago">
+                    <Select
+                      aria-label="Medio de pago"
+                      value={medioPago}
+                      onChange={(e) => {
+                        const medio = e.target.value as MedioPago;
+                        setMedioPago(medio);
+                        setCajaId(cajasActivas.find((c) => c.medioPago === medio)?.id ?? null);
+                      }}
+                    >
+                      {mediosConCaja.map((m) => (
+                        <option key={m} value={m}>
+                          {medioPagoCfg[m].label}
+                        </option>
+                      ))}
+                      {mediosSinCaja.map((m) => (
+                        <option key={m} value={m} disabled>
+                          {medioPagoCfg[m].label} (sin caja)
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Caja">
+                    <Select aria-label="Caja" value={cajaId ?? ""} onChange={(e) => setCajaId(e.target.value || null)}>
+                      {cajasDelMedio.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nombre} · {c.moneda === "ars" ? "$" : "U$"}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
               )}
-              {pagaEnArs && (
-                <span className="block text-[11px] font-normal tabular-nums text-neutral-500">
-                  {fmtArs(Math.round(total * dolarVenta))} · cotización {fmtArs(dolarVenta)}
-                </span>
+              {(mueveCaja || cajasActivas.length === 0) && mediosSinCaja.length > 0 && (
+                <p className="text-xs text-neutral-500">
+                  ¿No está cómo pagaste? Creá esa caja en{" "}
+                  <a
+                    href="/cajas"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    Cajas
+                  </a>
+                  .
+                </p>
               )}
-            </span>
+              <div className="rounded-[14px] border border-accent/25 bg-accent-soft px-4 py-3.5 text-start text-[13px] text-neutral-800">
+                <p className="mb-2 font-semibold text-accent">Al guardar</p>
+                <ul className="space-y-2 [&_svg]:mt-0.5 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-accent">
+                  <li className="flex gap-2.5">
+                    {subeStock ? <Package aria-hidden /> : <Receipt aria-hidden />}
+                    <span>
+                      {subeStock ? (
+                        <>
+                          {unidades === 1 ? "Entra" : "Entran"}{" "}
+                          <b className="font-semibold">
+                            {unidades} {unidades === 1 ? "producto" : "productos"}
+                          </b>{" "}
+                          al stock
+                        </>
+                      ) : (
+                        "Se registra un gasto. El stock no cambia"
+                      )}
+                    </span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    {mueveCaja ? <Wallet aria-hidden /> : <Ban aria-hidden />}
+                    <span>
+                      {mueveCaja ? (
+                        <>
+                          Salen{" "}
+                          <b className="font-semibold tabular-nums">
+                            {pagaEnArs ? fmtArs(Math.round(total * dolarVenta)) : fmtUsd(total)}
+                          </b>{" "}
+                          de {cajaElegida?.nombre}
+                        </>
+                      ) : (
+                        "No se mueve plata de ninguna caja"
+                      )}
+                    </span>
+                  </li>
+                  <li className="flex gap-2.5">
+                    <Check aria-hidden />
+                    <span>
+                      Queda la compra a <b className="font-semibold">{proveedor.trim()}</b>, como{" "}
+                      {subeStock ? "recibida" : "pendiente hasta que la marques recibida"}
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </Dialog>
 
+    <LeerConIaDialog
+      key={leyendoIa ? "ia-abierto" : "ia-cerrado"}
+      open={leyendoIa}
+      onClose={() => setLeyendoIa(false)}
+      cupo={cupoIa}
+      onCupo={onCupoIa}
+      variantes={variantes}
+      onVarianteCreada={(v) => setVariantes((p) => [...p, v])}
+      seriesEnStock={seriesEnStock}
+      seriesEnCompra={ocupadas.enCompra}
+      onAgregar={(nuevos) => setCarrito((p) => [...p, ...nuevos])}
+    />
     <CelularFormDialog
       key={agregando === "celular" ? `cc-${carrito.length}` : "cc0"}
       modoCompra
@@ -1441,9 +1720,9 @@ function NuevaCompraDialog({
       onClose={() => setAgregando(null)}
       onVarianteCreada={(v) => setVariantes((p) => [...p, v])}
       puedeVerCosto
-      onSubmit={(data) =>
-        agregar({ tipo: "celular", detalle: nombreCelular(data), cantidad: 1, costoUsd: data.costoUsd, celular: data })
-      }
+      ocupadas={ocupadas}
+      onSubmit={(data) => agregar(itemCelular(data))}
+      onSubmitVarios={(xs) => agregar(...xs.map(itemCelular))}
     />
     <NotebookFormDialog
       key={agregando === "notebook" ? `cn-${carrito.length}` : "cn0"}
@@ -1456,15 +1735,9 @@ function NuevaCompraDialog({
       onClose={() => setAgregando(null)}
       onVarianteCreada={(v) => setVariantes((p) => [...p, v])}
       puedeVerCosto
-      onSubmit={(data) =>
-        agregar({
-          tipo: "notebook",
-          detalle: [data.modelo, data.memoria, data.almacenamiento].filter(Boolean).join(" "),
-          cantidad: 1,
-          costoUsd: data.costoUsd,
-          notebook: data,
-        })
-      }
+      ocupadas={ocupadas}
+      onSubmit={(data) => agregar(itemNotebook(data))}
+      onSubmitVarios={(xs) => agregar(...xs.map(itemNotebook))}
     />
     <IngresoDialog
       key={agregando === "repuesto" ? `cr-${carrito.length}` : "cr0"}
@@ -1490,6 +1763,7 @@ function NuevaCompraDialog({
       categoria
       categoriaInicial={categoriaInicialId ?? undefined}
       onTipoFijo={(t) => setAgregando(t)}
+      ocupadas={ocupadas}
       existentes={stock.otros.map((o) => ({ id: o.id, label: o.nombre, serializado: o.serializado, categoriaId: o.categoriaId }))}
       onIngreso={(id, cantidad, precio, unidades) => {
         const o = stock.otros.find((x) => x.id === id);

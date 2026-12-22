@@ -314,16 +314,16 @@ export function LifecycleSankey({ flujo }: { flujo: FlujoClientes }) {
       <ChartTitle
         align="left"
         divider
-        sub={`el cruce 1ª→2ª operación es el cross-sell real · recurrentes = ${MIN_OPS_RECURRENTE}+ operaciones`}
+        sub={`el cruce 1ª→2ª operación es la que muestra quién vuelve · recurrentes = ${MIN_OPS_RECURRENTE}+ operaciones`}
       >
-        Customer lifecycle
+        Recorrido de los clientes
       </ChartTitle>
       {totalPrimera === 0 ? (
         <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Sin clientes con operaciones todavía -- no hay recorrido que mostrar.
+          Sin clientes con operaciones todavía — no hay recorrido que mostrar.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-neutral-500">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full" style={{ background: COLOR_COMPRA }} />
@@ -517,7 +517,7 @@ export function LifecycleSankey({ flujo }: { flujo: FlujoClientes }) {
 
           <p className="mt-1 text-[11px] leading-relaxed text-neutral-500">
             Inactivos: sin actividad hace más de {DIAS_RIESGO} días
-            {totalInactivos === 0 && " -- nadie superó la ventana todavía"}
+            {totalInactivos === 0 && " — nadie superó la ventana todavía"}
             {flujo.enCurso > 0 &&
               ` · ${flujo.enCurso} no volvieron pero siguen dentro de la ventana (pueden volver)`}
           </p>

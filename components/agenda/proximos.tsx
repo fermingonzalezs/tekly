@@ -108,7 +108,7 @@ function Tarjeta({
       title={[titulo, nombre, detalle].filter(Boolean).join(" · ")}
       className={cn(
         "relative flex w-full flex-col items-center overflow-hidden rounded-xl border py-2 text-center",
-        copiar ? "px-9" : "px-3",
+        copiar ? "px-8" : "px-3",
         " transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
         atrasado
           ? "border-2 border-red-400 bg-red-50/40 hover:bg-red-50"
@@ -125,7 +125,7 @@ function Tarjeta({
       />
       <span
         className={cn(
-          "relative w-full truncate text-xs tabular-nums",
+          "relative w-full text-xs tabular-nums",
           atrasado ? "text-red-600" : colorTitulo,
         )}
       >

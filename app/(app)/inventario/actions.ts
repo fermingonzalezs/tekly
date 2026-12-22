@@ -12,6 +12,7 @@ import {
   crearRecuentoRepuestos,
   deleteRepuesto,
   updateOtro,
+  setEstadoUnidadOtro,
   crearRecuentoOtros,
   deleteOtro,
   listMovimientos,
@@ -33,6 +34,7 @@ import {
 import type {
   Notebook,
   OtroItem,
+  OtroUnidadEstado,
   Variante,
   VarianteCategoria,
 } from "@/lib/types";
@@ -90,6 +92,23 @@ export async function updateOtroAction(id: string, item: OtroItem) {
   const otro = await updateOtro(id, item);
   revalidatePath("/inventario");
   return otro;
+}
+
+/** Estado de una unidad serializada de Otros. Devuelve el error en vez de
+ * tirarlo: en producción Next oculta el mensaje de una excepción. */
+export async function setEstadoUnidadOtroAction(
+  id: string,
+  serial: string,
+  estado: OtroUnidadEstado,
+): Promise<{ ok: true; otro: OtroItem } | { ok: false; error: string }> {
+  await requireEscritura();
+  try {
+    const otro = await setEstadoUnidadOtro(id, serial, estado);
+    revalidatePath("/inventario");
+    return { ok: true, otro };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo cambiar el estado." };
+  }
 }
 
 export async function crearRecuentoOtrosAction(

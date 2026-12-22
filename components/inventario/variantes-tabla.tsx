@@ -358,7 +358,7 @@ export function VariantesTabla({
             margen === null ? (
               ""
             ) : (
-              <span className="text-emerald-600">{margen}%</span>
+              <span className="text-emerald-700">{margen}%</span>
             ),
           dias: diasDeLaMasVieja([unidad], hoy) ?? "",
           acciones: (

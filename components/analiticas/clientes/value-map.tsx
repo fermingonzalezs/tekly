@@ -67,14 +67,14 @@ export function ValueMap({
         divider
         sub="X: operaciones · Y: gasto total · tamaño: antigüedad · color: canal de adquisición · click abre la ficha"
       >
-        Customer value map
+        Mapa de valor de clientes
       </ChartTitle>
       {visibles.length === 0 ? (
         <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Sin clientes con operaciones todavía -- el mapa necesita actividad.
+          Sin clientes con operaciones todavía — el mapa necesita actividad.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="relative h-80">
             {/* grilla horizontal de referencia */}
             {[0.25, 0.5, 0.75].map((f) => (
@@ -111,6 +111,7 @@ export function ValueMap({
                 <Link
                   key={c.id}
                   href={`/clientes?open=${c.id}`}
+                  aria-label={`Ver la ficha de ${c.nombre}`}
                   onMouseEnter={() => setHover({ cliente: c, left, bottom, d })}
                   onMouseLeave={() => setHover((h) => (h?.cliente.id === c.id ? null : h))}
                   className={cn(
@@ -160,7 +161,7 @@ export function ValueMap({
           </div>
 
           {/* eje X: operaciones */}
-          <div className="relative mt-1 border-t border-neutral-200 pt-1 text-[10px] tabular-nums text-neutral-500">
+          <div className="relative mt-1 h-5 border-t border-neutral-200 pt-1 text-[10px] tabular-nums text-neutral-500">
             <span className="absolute left-1">0</span>
             <span className="absolute left-1/2 -translate-x-1/2">{Math.round(maxX / 2)}</span>
             <span className="absolute right-1">{maxX}</span>

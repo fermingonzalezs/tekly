@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
 import { chartColor } from "@/lib/chart";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import { agingBuckets, type AgingCelda } from "@/lib/analiticas";
 
 /** Semáforo de antigüedad: qué tan "trabado" está el stock. Los rangos
@@ -23,7 +23,7 @@ export function AgingRing({ buckets }: { buckets: ReturnType<typeof agingBuckets
 
   const detalle = (c: AgingCelda, rango: string) => {
     const pct = totalUnidades > 0 ? (c.unidades / totalUnidades) * 100 : 0;
-    return `${rango} días: ${c.unidades} u · ${fmtUsd(c.valor)} · ${pct.toFixed(0)}% del stock · ${c.productos} productos`;
+    return `${rango} días: ${c.unidades} u · ${fmtUsd(c.valor)} · ${fmtPorc(pct)} del stock · ${c.productos} productos`;
   };
 
   const activo = sel != null ? buckets[sel] : null;
@@ -35,11 +35,11 @@ export function AgingRing({ buckets }: { buckets: ReturnType<typeof agingBuckets
       </ChartTitle>
       {totalUnidades === 0 ? (
         <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Sin registros de ingreso para medir la antigüedad -- los ítems anteriores a los
+          Sin registros de ingreso para medir la antigüedad — los ítems anteriores a los
           movimientos de stock no tienen fecha.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="relative mx-auto aspect-square max-w-[240px]">
             <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
               <circle

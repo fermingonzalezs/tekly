@@ -220,6 +220,85 @@ export function serieDeItem(item: ItemCompraStock): string {
   return "";
 }
 
+/** Todas las series de un ítem: la suya, o las de sus unidades si es un
+ * producto serializado de Otros. */
+export function seriesDeItem(item: ItemCompraStock): string[] {
+  if (item.tipo === "otro") return (item.unidades ?? []).map((u) => u.serial.trim()).filter(Boolean);
+  const serie = serieDeItem(item);
+  return serie ? [serie] : [];
+}
+
+/** Una fila de la tabla de Nueva compra: productos iguales juntos («× 10»). */
+export type GrupoCarrito = {
+  clave: string;
+  tipo: TipoItemCompra;
+  detalle: string;
+  cantidad: number;
+  costoUsd: number;
+  subtotalUsd: number;
+  /** Posiciones en el carrito de los ítems del grupo. */
+  indices: number[];
+  /** Cada serie con su ítem, para sacar una sola unidad (`quitarSerie`). */
+  series: { serie: string; idx: number }[];
+};
+
+/** Junta los celulares/notebooks con los mismos datos (todo igual salvo la
+ * serie). Repuestos y Otros ya son una fila por producto. */
+export function agruparCarrito(items: ItemCompraStock[]): GrupoCarrito[] {
+  const grupos = new Map<string, GrupoCarrito>();
+  items.forEach((it, idx) => {
+    const datos =
+      it.tipo === "celular"
+        ? { ...it.celular, imei: "" }
+        : it.tipo === "notebook"
+          ? { ...it.notebook, numeroSerie: "" }
+          : idx;
+    const clave = JSON.stringify([it.tipo, it.detalle, it.costoUsd, datos]);
+    const g = grupos.get(clave) ?? {
+      clave,
+      tipo: it.tipo,
+      detalle: it.detalle,
+      cantidad: 0,
+      costoUsd: it.costoUsd,
+      subtotalUsd: 0,
+      indices: [],
+      series: [],
+    };
+    g.cantidad += it.cantidad;
+    g.subtotalUsd = (centavos(g.subtotalUsd) + centavos(it.cantidad * it.costoUsd)) / 100;
+    g.indices.push(idx);
+    g.series.push(...seriesDeItem(it).map((serie) => ({ serie, idx })));
+    grupos.set(clave, g);
+  });
+  return [...grupos.values()];
+}
+
+/** Saca del carrito la unidad `serie` del ítem `idx`; en un producto de Otros
+ * con varias unidades saca solo esa. */
+export function quitarSerie(items: ItemCompraStock[], idx: number, serie: string): ItemCompraStock[] {
+  return items.flatMap((it, i) => {
+    if (i !== idx) return [it];
+    if (it.tipo !== "otro" || !it.unidades) return [];
+    const pos = it.unidades.findIndex((u) => u.serial.trim() === serie);
+    const unidades = it.unidades.filter((_, j) => j !== pos);
+    if (unidades.length === 0) return [];
+    const costoUsd = Math.round(unidades.reduce((a, u) => a + u.costoUsd, 0) / unidades.length);
+    return [{ ...it, unidades, cantidad: unidades.length, costoUsd }];
+  });
+}
+
+/** Líneas de una compra guardada con las iguales juntas (la compra guarda una
+ * por equipo). */
+export function agruparLineas(items: CompraItem[]): CompraItem[] {
+  const lineas = new Map<string, CompraItem>();
+  for (const it of items) {
+    const clave = JSON.stringify([it.detalle, it.costoUsd]);
+    const previa = lineas.get(clave);
+    lineas.set(clave, previa ? { ...previa, cantidad: previa.cantidad + it.cantidad } : { ...it });
+  }
+  return [...lineas.values()];
+}
+
 /**
  * Errores que impiden guardar una compra que sube al stock (vacío = OK).
  * `seriesExistentes` son IMEIs/series ya cargados en la organización.
@@ -249,8 +328,7 @@ export function erroresCompraStock(
     if (it.tipo === "otro" && !it.otroId && it.nuevo && !it.nuevo.categoriaId) {
       errores.push(`${n}: falta la categoría del producto.`);
     }
-    const serie = serieDeItem(it).toUpperCase();
-    if (serie) {
+    for (const serie of seriesDeItem(it).map((s) => s.toUpperCase())) {
       if (vistas.has(serie)) errores.push(`${n}: el IMEI/serie ${serie} está repetido en la compra.`);
       else if (existentes.has(serie)) errores.push(`${n}: el IMEI/serie ${serie} ya está cargado en el inventario (puede estar vendido o reservado).`);
       vistas.add(serie);

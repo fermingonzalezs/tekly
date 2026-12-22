@@ -1,4 +1,5 @@
 import { Card } from "@/components/ui/card";
+import { fmtPorc } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Variación porcentual como pill verde/rojo (sin flecha). */
@@ -14,12 +15,12 @@ export function Delta({
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold leading-none tabular-nums",
-        up ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-500",
+        up ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600",
         className,
       )}
     >
       {up ? "+" : "−"}
-      {Math.abs(value).toFixed(1)}%
+      {fmtPorc(Math.abs(value), 1)}
     </span>
   );
 }
@@ -51,7 +52,7 @@ export function StatCard({
   /** Nota secundaria cuando no hay `delta`. */
   hint?: string;
   align?: "center" | "left";
-  /** Para teñir el valor, ej. "text-emerald-600". */
+  /** Para teñir el valor, ej. "text-emerald-700". */
   valueClassName?: string;
   className?: string;
   /** Vuelve la card clickeable (ej. filtro tipo pipeline). */
@@ -71,12 +72,12 @@ export function StatCard({
         className,
       )}
     >
-      <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-neutral-500 sm:text-[11px]">
+      <p className="text-[10px] font-semibold uppercase leading-tight tracking-wider text-neutral-500 sm:text-[11px]">
         {label}
       </p>
       <p
         className={cn(
-          "mt-1 font-grotesk text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-3xl",
+          "mt-1 whitespace-nowrap font-grotesk text-xl font-semibold tracking-tight tabular-nums sm:mt-2 sm:text-3xl",
           valueClassName,
         )}
       >
@@ -85,15 +86,15 @@ export function StatCard({
       {delta !== undefined ? (
         <div
           className={cn(
-            "mt-1.5 flex items-center gap-1 whitespace-nowrap",
+            "mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-0.5",
             center && "justify-center",
           )}
         >
           <Delta value={delta} />
-          <span className="text-[11px] text-neutral-400">{deltaHint}</span>
+          <span className="text-[11px] text-neutral-500">{deltaHint}</span>
         </div>
       ) : hint ? (
-        <p className="mt-1 text-[11px] text-neutral-400">{hint}</p>
+        <p className="mt-1 text-[11px] text-neutral-500">{hint}</p>
       ) : null}
     </Card>
   );

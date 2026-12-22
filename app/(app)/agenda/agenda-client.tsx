@@ -1,5 +1,6 @@
 "use client";
 
+import { plural } from "@/lib/format";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Package, Plus } from "lucide-react";
@@ -245,7 +246,7 @@ export function AgendaClient({
           label="Vencidos"
           value={kpis.vencidos.turnos + kpis.vencidos.pedidos}
           hint={desglose(kpis.vencidos)}
-          valueClassName={kpis.vencidos.turnos + kpis.vencidos.pedidos > 0 ? "text-red-500" : undefined}
+          valueClassName={kpis.vencidos.turnos + kpis.vencidos.pedidos > 0 ? "text-red-600" : undefined}
         />
         <StatCard label="Atendidos última semana" value={kpis.atendidosSemana} hint="últimos 7 días" />
       </div>
@@ -278,21 +279,24 @@ export function AgendaClient({
             { value: "mes", label: "Mes" },
           ]}
         />
-        <Button
-          icon={Package}
-          variant="tonal"
-          className="ml-auto"
-          onClick={() => nuevoPedido(hoy)}
-        >
-          Nuevo pedido
-        </Button>
-        <Button
-          icon={Plus}
-          variant="primary"
-          onClick={() => setDialogo({ modo: "nuevo", fecha: hoy, hora: "09:00" })}
-        >
-          Agendar turno
-        </Button>
+        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <Button
+            icon={Package}
+            variant="tonal"
+            fullOnMobile
+            onClick={() => nuevoPedido(hoy)}
+          >
+            Nuevo pedido
+          </Button>
+          <Button
+            icon={Plus}
+            variant="primary"
+            fullOnMobile
+            onClick={() => setDialogo({ modo: "nuevo", fecha: hoy, hora: "09:00" })}
+          >
+            Agendar turno
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-600">
@@ -306,12 +310,12 @@ export function AgendaClient({
           );
         })}
         <span className="text-neutral-500">
-          · <Package aria-hidden className="inline h-3 w-3" /> Pedido (todo el día)
+          <Package aria-hidden className="inline h-3 w-3" /> Pedido (todo el día)
           · Apagado: atendido / no vino · Tachado: cancelado
         </span>
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="relative min-w-0" aria-busy={pendiente}>
           {pendiente && (
             <div
@@ -465,7 +469,6 @@ export function AgendaClient({
   );
 }
 
-const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** «2 turnos · 1 pedido» para el hint de las tarjetas que suman los dos. */
 const desglose = (k: { turnos: number; pedidos: number }) =>

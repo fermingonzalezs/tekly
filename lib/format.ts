@@ -14,7 +14,7 @@ const num1 = new Intl.NumberFormat("es-AR", {
 
 /** Montos en dólares: "U$ 48.250" (separador de miles con punto, es-AR). */
 export const fmtUsd = (n: number) =>
-  `U$ ${num.format(Math.round(n))}`;
+  `${Math.round(n) < 0 ? "-" : ""}U$ ${num.format(Math.abs(Math.round(n)))}`;
 
 const num1Fijo = new Intl.NumberFormat("es-AR", {
   minimumFractionDigits: 1,
@@ -43,7 +43,14 @@ export function nombrePropio(s: string): string {
     )
     .join("");
 }
-export const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
+export const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1).replace(".", ",")}%`;
+/** Porcentaje en formato argentino: "31,7%" (coma, sin espacio). Único formato
+ * de porcentajes de la app; `decimales` fijos (0 por defecto). */
+export const fmtPorc = (n: number, decimales = 0) =>
+  `${n.toFixed(decimales).replace(".", ",")}%`;
+/** "1 ticket" / "3 tickets": el plural suma una "s" salvo que se pase. */
+export const plural = (n: number, uno: string, varios = `${uno}s`) =>
+  `${num.format(n)} ${n === 1 ? uno : varios}`;
 export const fmtNum = (n: number) => num.format(n);
 /** Un decimal máximo, con miles agrupados ("12.345,6"). */
 export const fmtNum1 = (n: number) => num1.format(n);

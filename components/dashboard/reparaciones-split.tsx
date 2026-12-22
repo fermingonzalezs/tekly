@@ -1,3 +1,4 @@
+import { plural } from "@/lib/format";
 import { GraficoCard } from "@/components/ui/grafico-card";
 import { GHOST_STRIPES, CHART_ACCENT } from "@/lib/chart";
 import type { Ticket } from "@/lib/types";
@@ -19,7 +20,7 @@ export function ReparacionesSplit({
   return (
     <GraficoCard
       title="Reparaciones"
-      sub={`${tickets.length} tickets en el período`}
+      sub={`${plural(tickets.length, "ticket")} en el período`}
       className={className}
     >
       <div className="flex flex-1 flex-col justify-center">

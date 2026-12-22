@@ -268,7 +268,7 @@ export function CategoriaDialog({
             <Field label="En Inventario">
               <Select value={enPestana ? "si" : "no"} onChange={(e) => setEnPestana(e.target.value === "si")}>
                 <option value="si">Pestaña propia</option>
-                <option value="no">Dentro de «Otros»</option>
+                <option value="no">En «Otros»</option>
               </Select>
             </Field>
             <Field label="Serializada">

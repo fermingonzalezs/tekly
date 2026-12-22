@@ -261,7 +261,7 @@ export function resumenVentas(
       meses = Math.min(12, n);
     }
   }
-  const rubroMesData = ventasPorRubroMes(filtradas, meses, ctx.hoy);
+  const rubroMesData = ventasPorRubroMes(ventas, meses, new Date(Number(hasta.slice(0, 4)), Number(hasta.slice(5, 7)) - 1, 1));
 
   return {
     facturacion,
@@ -518,7 +518,7 @@ export function resumenFinanzas(
     },
     sinCotizacion: sinCotizacion(actual.movs, cajas),
     porMedio: porMedioSlices,
-    rentabilidadMes: rentabilidadPorMes(ventasFiltradas),
+    rentabilidadMes: rentabilidadPorMes(ventas, 6, ctx.hoy),
     margenPorTipo: margenTipo,
     flujoMes,
     gastosPorCategoria,

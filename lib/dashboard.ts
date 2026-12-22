@@ -1,6 +1,6 @@
 import type { Celular, Ticket, TicketStatus, Turno, TurnoTipo, Venta } from "@/lib/types";
 import type { DashPeriodo } from "@/lib/mock-data";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, margenPonderado, margenVenta, type RubroLabels } from "@/lib/ventas";
 import { TICKET_FLOW, turnoTipo } from "@/lib/status";
 
@@ -20,6 +20,23 @@ function esDelMes(fechaISO: string, anio: number, mes0: number): boolean {
 
 function mesAnterior(anio: number, mes0: number): { anio: number; mes0: number } {
   return mes0 === 0 ? { anio: anio - 1, mes0: 11 } : { anio, mes0: mes0 - 1 };
+}
+
+/** Ventas del mes anterior **en el mismo tramo** (del 1 al mismo día que hoy):
+ * comparar 21 días contra un mes entero siempre daba de menos, y no coincidía
+ * con el delta de Ventas/Analíticas (`periodoAnterior`). El último día del mes
+ * (o un mes ya cerrado) se compara contra el mes anterior completo. */
+function esDelTramoAnterior(fechaISO: string, hoy: Date): boolean {
+  const prev = mesAnterior(hoy.getFullYear(), hoy.getMonth());
+  if (!esDelMes(fechaISO, prev.anio, prev.mes0)) return false;
+  const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate();
+  return hoy.getDate() === ultimoDia || Number(fechaISO.slice(8, 10)) <= hoy.getDate();
+}
+
+/** Variación %, o `undefined` si no hay contra qué comparar (un «+0,0%»
+ * inventado se lee como «vendiste lo mismo»). */
+function variacion(actual: number, previo: number): number | undefined {
+  return previo > 0 ? round1(((actual - previo) / previo) * 100) : undefined;
 }
 
 export type MetricaDashboard = {
@@ -50,14 +67,12 @@ export function metricasDashboard(params: {
   const hoy = params.hoy ?? new Date();
   const anio = hoy.getFullYear();
   const mes0 = hoy.getMonth();
-  const prev = mesAnterior(anio, mes0);
-
   const ventasMes = params.ventas.filter((v) => esDelMes(v.fechaISO, anio, mes0));
-  const ventasMesPrev = params.ventas.filter((v) => esDelMes(v.fechaISO, prev.anio, prev.mes0));
+  const ventasMesPrev = params.ventas.filter((v) => esDelTramoAnterior(v.fechaISO, hoy));
 
   const totalMes = ventasMes.reduce((a, v) => a + v.totalUsd, 0);
   const totalMesPrev = ventasMesPrev.reduce((a, v) => a + v.totalUsd, 0);
-  const deltaVentas = totalMesPrev > 0 ? ((totalMes - totalMesPrev) / totalMesPrev) * 100 : 0;
+  const deltaVentas = variacion(totalMes, totalMesPrev);
 
   // Ponderado por facturación y solo ítems con costo (`margenPonderado`)
   // -- el promedio simple de `margenPct` hacía que una venta de U$ 20
@@ -76,20 +91,18 @@ export function metricasDashboard(params: {
     vs.reduce((a, v) => a + margenVenta(v.items).gananciaUsd, 0);
   const gananciaMes = gananciaDe(ventasMes);
   const gananciaMesPrev = gananciaDe(ventasMesPrev);
-  const deltaGanancia =
-    gananciaMesPrev > 0 ? ((gananciaMes - gananciaMesPrev) / gananciaMesPrev) * 100 : 0;
+  const deltaGanancia = variacion(gananciaMes, gananciaMesPrev);
 
   const ticketProm = ventasMes.length ? totalMes / ventasMes.length : 0;
   const ticketPromPrev = ventasMesPrev.length ? totalMesPrev / ventasMesPrev.length : 0;
-  const deltaTicket =
-    ticketPromPrev > 0 ? ((ticketProm - ticketPromPrev) / ticketPromPrev) * 100 : 0;
+  const deltaTicket = variacion(ticketProm, ticketPromPrev);
 
   return [
-    { key: "ventas", label: "Ventas del mes", value: fmtUsd(totalMes), delta: round1(deltaVentas), deltaHint: "vs mes anterior", destacada: true },
-    { key: "ganancia", label: "Ganancia del mes", value: fmtUsd(Math.round(gananciaMes)), delta: round1(deltaGanancia), deltaHint: "vs mes anterior" },
-    { key: "margen", label: "Margen promedio", value: margenMes !== null ? `${margenMes.toFixed(1)} %` : "—", ...(deltaMargen !== undefined ? { delta: round1(deltaMargen) } : {}), deltaHint: "vs mes anterior" },
+    { key: "ventas", label: "Ventas del mes", value: fmtUsd(totalMes), delta: deltaVentas, deltaHint: "vs mes anterior", destacada: true },
+    { key: "ganancia", label: "Ganancia del mes", value: fmtUsd(Math.round(gananciaMes)), delta: deltaGanancia, deltaHint: "vs mes anterior" },
+    { key: "margen", label: "Margen promedio", value: margenMes !== null ? fmtPorc(margenMes, 1) : "—", ...(deltaMargen !== undefined ? { delta: round1(deltaMargen) } : {}), deltaHint: "vs mes anterior" },
     { key: "abiertos", label: "Tickets abiertos", value: String(params.ticketsAbiertos), deltaHint: "sin entregar" },
-    { key: "ticket", label: "Ticket promedio", value: fmtUsd(Math.round(ticketProm)), delta: round1(deltaTicket), deltaHint: "vs mes anterior" },
+    { key: "ticket", label: "Ticket promedio", value: fmtUsd(Math.round(ticketProm)), delta: deltaTicket, deltaHint: "vs mes anterior" },
     { key: "turnos", label: "Turnos hoy", value: String(params.turnosHoy), deltaHint: "agendados" },
   ];
 }
@@ -109,16 +122,15 @@ export function metricasEmpleado(params: {
   hoy?: Date;
 }): MetricaDashboard[] {
   const hoy = params.hoy ?? new Date();
-  const prev = mesAnterior(hoy.getFullYear(), hoy.getMonth());
 
   const mias = params.ventas.filter((v) => v.vendedorId === params.userId);
   const totalMes = mias
     .filter((v) => esDelMes(v.fechaISO, hoy.getFullYear(), hoy.getMonth()))
     .reduce((a, v) => a + v.totalUsd, 0);
   const totalPrev = mias
-    .filter((v) => esDelMes(v.fechaISO, prev.anio, prev.mes0))
+    .filter((v) => esDelTramoAnterior(v.fechaISO, hoy))
     .reduce((a, v) => a + v.totalUsd, 0);
-  const delta = totalPrev > 0 ? ((totalMes - totalPrev) / totalPrev) * 100 : 0;
+  const delta = variacion(totalMes, totalPrev);
 
   const turnosHoy = params.turnos.filter(
     (t) => t.dayOffset === 0 && t.estado !== "cancelado",
@@ -126,7 +138,7 @@ export function metricasEmpleado(params: {
   const abiertos = params.tickets.filter((t) => t.estado !== "entregado").length;
 
   return [
-    { key: "mis-ventas", label: "Mis ventas", value: fmtUsd(totalMes), delta: round1(delta), deltaHint: "vs mes anterior", destacada: true },
+    { key: "mis-ventas", label: "Mis ventas", value: fmtUsd(totalMes), delta, deltaHint: delta === undefined ? "en el mes" : "vs mes anterior", destacada: true },
     { key: "turnos", label: "Turnos hoy", value: String(turnosHoy), deltaHint: "agendados" },
     { key: "abiertos", label: "Tickets abiertos", value: String(abiertos), deltaHint: "sin entregar" },
   ];

@@ -17,7 +17,7 @@ import {
 import { ClientePicker } from "@/components/ui/cliente-picker";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { dotClass } from "@/lib/status";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, plural } from "@/lib/format";
 import {
   cargosPagosPorMes,
   deudaPorCliente,
@@ -33,10 +33,6 @@ import { createMovimientoCCAction, deleteMovimientoCCAction } from "./actions";
 
 /** Grilla de la tabla de movimientos -- columna extra al final solo si hay
  * botón de eliminar (admin), para que header y filas queden alineados. */
-function movRowCols(esAdmin: boolean) {
-  return esAdmin ? "grid-cols-[110px_1fr_100px_100px_28px]" : "grid-cols-[110px_1fr_100px_100px]";
-}
-
 const MES_IDX: Record<string, number> = Object.fromEntries(
   ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"].map(
     (m, i) => [m, i],
@@ -196,7 +192,7 @@ export function CuentasCorrientesClient({
             align="left"
             label="Total por cobrar"
             value={fmtUsd(totalPorCobrar)}
-            valueClassName={totalPorCobrar > 0 ? "text-red-500" : undefined}
+            valueClassName={totalPorCobrar > 0 ? "text-red-600" : undefined}
             hint="saldo pendiente"
           />
           <StatCard
@@ -216,7 +212,7 @@ export function CuentasCorrientesClient({
               <Input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar cliente por nombre o teléfono…"
+                placeholder="Nombre o teléfono…"
                 className={cn("w-full pl-9", filterPill)}
                 aria-label="Buscar cuentas corrientes"
               />
@@ -244,13 +240,13 @@ export function CuentasCorrientesClient({
             className="cursor-pointer overflow-hidden p-0"
           >
             <div className="bg-table-header px-4 py-2 text-white">
-              <p className="truncate text-sm font-semibold">{r.cliente.nombre}</p>
+              <p className="break-words text-sm font-semibold">{r.cliente.nombre}</p>
             </div>
             <div className="flex items-stretch gap-3 p-3">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs text-neutral-500">{r.cliente.telefono}</p>
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
-                  <span>{r.movs.length} movimientos</span>
+                  <span>{plural(r.movs.length, "movimiento")}</span>
                   <span>{r.ultimo ? `${r.ultimo.fecha} · ${r.ultimo.hora}` : "—"}</span>
                 </div>
               </div>
@@ -259,9 +255,9 @@ export function CuentasCorrientesClient({
                   className={cn(
                     "text-base font-semibold tabular-nums",
                     r.saldo > 0
-                      ? "text-red-500"
+                      ? "text-red-600"
                       : r.saldo < 0
-                        ? "text-emerald-600"
+                        ? "text-emerald-700"
                         : "text-neutral-500",
                   )}
                 >
@@ -298,7 +294,7 @@ export function CuentasCorrientesClient({
                 onClick={() => setOpenClienteId(r.cliente.id)}
                 className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
               >
-                <td className="max-w-[160px] truncate px-5 py-2 font-medium">
+                <td className="max-w-[160px] truncate px-5 py-2 font-medium" title={r.cliente.nombre ?? undefined}>
                   {r.cliente.nombre}
                 </td>
                 <td className="px-5 py-2 text-center text-neutral-500">{r.cliente.telefono}</td>
@@ -312,9 +308,9 @@ export function CuentasCorrientesClient({
                   className={cn(
                     "px-5 py-2 text-center font-semibold tabular-nums",
                     r.saldo > 0
-                      ? "text-red-500"
+                      ? "text-red-600"
                       : r.saldo < 0
-                        ? "text-emerald-600"
+                        ? "text-emerald-700"
                         : "text-neutral-500",
                   )}
                 >
@@ -400,7 +396,7 @@ export function CuentasCorrientesClient({
                     <span
                       className={cn(
                         "shrink-0 text-sm font-semibold tabular-nums",
-                        m.tipo === "cargo" ? "text-red-500" : "text-emerald-600",
+                        m.tipo === "cargo" ? "text-red-600" : "text-emerald-700",
                       )}
                     >
                       {m.tipo === "cargo" ? "+" : "−"}
@@ -414,60 +410,60 @@ export function CuentasCorrientesClient({
               )}
             </Card>
 
-            <div className="hidden overflow-hidden rounded-xl border border-neutral-200 font-mono md:block">
-              <div
-                className={cn(
-                  "grid items-center gap-2 border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500",
-                  movRowCols(esAdmin),
-                )}
-              >
-                <span>Fecha</span>
-                <span className="text-start">Concepto</span>
-                <span>Tipo</span>
-                <span>Monto</span>
-                {esAdmin && <span />}
-              </div>
-              {openRow.movs.length === 0 ? (
-                <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
-                  Sin movimientos registrados.
-                </p>
-              ) : (
-                openRow.movs.map((m) => (
-                  <div
-                    key={m.id}
-                    className={cn(
-                      "grid items-center gap-2 border-t border-neutral-100 px-4 py-2 text-[12px] first:border-t-0",
-                      movRowCols(esAdmin),
-                    )}
-                  >
-                    <span className="text-center text-neutral-500">
-                      {m.fecha} · {m.hora}
-                    </span>
-                    <span className="truncate text-start text-neutral-800">{m.concepto}</span>
-                    <span className="flex items-center justify-center gap-1.5 text-neutral-700">
-                      <span
+            <div className="hidden overflow-hidden rounded-xl border border-neutral-200 md:block">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="text-xs">
+                    <th className="px-3 py-2.5">Fecha</th>
+                    <th className="px-3 py-2.5">Concepto</th>
+                    <th className="px-3 py-2.5">Tipo</th>
+                    <th className="px-3 py-2.5">Monto</th>
+                    {esAdmin && <th className="w-10 px-2 py-2.5" aria-label="Acciones" />}
+                  </tr>
+                </thead>
+                <tbody>
+                  {openRow.movs.length === 0 && (
+                    <tr>
+                      <td colSpan={esAdmin ? 5 : 4} className="px-4 py-6 text-neutral-500">
+                        Sin movimientos registrados.
+                      </td>
+                    </tr>
+                  )}
+                  {openRow.movs.map((m) => (
+                    <tr key={m.id} className="border-t border-neutral-100 first:border-t-0">
+                      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-neutral-500">
+                        {m.fecha} · {m.hora}
+                      </td>
+                      <td className="px-3 py-2 text-neutral-800">{m.concepto}</td>
+                      <td className="px-3 py-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 shrink-0 rounded-full",
+                              m.tipo === "cargo" ? dotClass.red : dotClass.green,
+                            )}
+                          />
+                          {m.tipo === "cargo" ? "Cargo" : "Pago"}
+                        </span>
+                      </td>
+                      <td
                         className={cn(
-                          "h-1.5 w-1.5 shrink-0 rounded-full",
-                          m.tipo === "cargo" ? dotClass.red : dotClass.green,
+                          "whitespace-nowrap px-3 py-2 font-semibold tabular-nums",
+                          m.tipo === "cargo" ? "text-red-600" : "text-emerald-700",
                         )}
-                      />
-                      {m.tipo === "cargo" ? "Cargo" : "Pago"}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-end font-semibold tabular-nums",
-                        m.tipo === "cargo" ? "text-red-500" : "text-emerald-600",
+                      >
+                        {m.tipo === "cargo" ? "+" : "−"}
+                        {fmtUsd(m.montoUsd)}
+                      </td>
+                      {esAdmin && (
+                        <td className="px-2 py-1">
+                          <IconButton aria-label="Eliminar movimiento" icon={Trash2} variant="danger-ghost" size="sm" onClick={() => setConfirmDeleteId(m.id)} title="Eliminar movimiento" />
+                        </td>
                       )}
-                    >
-                      {m.tipo === "cargo" ? "+" : "−"}
-                      {fmtUsd(m.montoUsd)}
-                    </span>
-                    {esAdmin && (
-                      <IconButton aria-label="Eliminar movimiento" icon={Trash2} variant="danger-ghost" size="sm" onClick={() => setConfirmDeleteId(m.id)} title="Eliminar movimiento" />
-                    )}
-                  </div>
-                ))
-              )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         )}

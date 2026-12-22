@@ -30,7 +30,9 @@ export type CrearVentaDemoInput = {
   /** Ignorados: se recalculan desde los ítems + diferencia. */
   totalUsd: number;
   pagos: (Pago & { canje?: CanjeEquipo })[];
-  /** Faltante de cobro aceptado en el cartel «¿Seguro…?» (U$). */
+  /** Aclaraciones libres (uso interno). */
+  observaciones?: string;
+  /** Lo que sobró, aceptado en el cartel «¿Seguro…?» (U$, < 0). */
   diferenciaAceptadaUsd?: number;
   margenPct: number;
   tipo: "venta" | "reparacion";
@@ -161,6 +163,7 @@ export function crearVentaDemo(
     totalUsd,
     ajusteUsd: conDif ? conDif.ajusteUsd || undefined : undefined,
     regalo: input.regalo || undefined,
+    observaciones: input.observaciones?.trim() || undefined,
     pagos,
     // Una sola cotización por venta, como `createVenta`.
     cotizacion: input.dolarVenta > 0 ? input.dolarVenta : undefined,

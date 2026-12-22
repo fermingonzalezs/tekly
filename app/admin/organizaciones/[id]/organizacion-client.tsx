@@ -234,7 +234,7 @@ export function OrganizacionClient({
                   <tr>
                     <td
                       colSpan={5}
-                      className="px-5 py-10 text-center text-sm text-neutral-400"
+                      className="px-5 py-10 text-center text-sm text-neutral-500"
                     >
                       Sin usuarios.
                     </td>
@@ -255,7 +255,7 @@ export function OrganizacionClient({
         title="¿Desactivar usuario?"
         confirmLabel="Desactivar"
       >
-        Se desactivará a «{confirmDesactivar?.nombre}» -- pierde acceso a Tekly
+        Se desactivará a «{confirmDesactivar?.nombre}» — pierde acceso a Tekly
         de inmediato (ban en Supabase Auth, corta también sesiones ya abiertas).
         Su historial (ventas, tickets, movimientos) se conserva, y se puede
         reactivar desde esta misma tabla.

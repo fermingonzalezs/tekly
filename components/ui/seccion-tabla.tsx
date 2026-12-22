@@ -8,7 +8,7 @@ import type { BloqueVisible } from "@/lib/visibilidad-bloques";
 const GRID_TARJETAS: Record<number, string> = {
   4: "grid-cols-2 gap-3 lg:grid-cols-4",
   5: "grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5",
-  8: "grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8",
+  8: "grid-cols-2 gap-3 sm:grid-cols-4 min-[1440px]:grid-cols-8",
 };
 
 function BotonBloque({
@@ -29,7 +29,7 @@ function BotonBloque({
       type="button"
       onClick={onToggle}
       aria-pressed={!visible}
-      aria-controls={`${id}-${bloque}`}
+      aria-controls={visible ? `${id}-${bloque}` : undefined}
       className={cn(
         "flex h-9 items-center gap-1.5 rounded-full border border-neutral-900/10 px-3.5 text-sm font-semibold transition-colors",
         "text-neutral-600 hover:border-neutral-900/20 hover:text-neutral-900",
@@ -109,7 +109,7 @@ export function SeccionTabla({
       )}
 
       {hayGraficos && verGraficos && (
-        <div id={`${id}-graficos`} className="grid gap-5 xl:grid-cols-2">
+        <div id={`${id}-graficos`} className="grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-2">
           {graficos}
         </div>
       )}

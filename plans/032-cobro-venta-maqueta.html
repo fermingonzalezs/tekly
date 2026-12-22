@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta cobro de venta</title>
+<meta name="claude:search" content="Maqueta interactiva del paso Cobro del modal Nueva venta. Se cambia entre dos diseños (tabla o resumen al costado), el selector de moneda, el subtotal y ejemplos de cobro, y se cargan precios, pagos, seña, vuelto y canje con totales en vivo. Prototipo de punto de venta en índigo y blanco.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--accent:#4f49bd;--head:#352f86;--soft:#edecf8;--ink:#171717;--mut:#737373;--line:#e5e5e5;--field:#d4d4d4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dcdbe8;color:var(--ink);font:14px/1.45 Sora,system-ui,sans-serif;padding:0 16px 40px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+[hidden]{display:none!important}
+
+/* Controles de la maqueta */
+.lab{max-width:1150px;margin:0 auto;padding:16px 0;display:flex;flex-wrap:wrap;gap:12px 24px}
+.lab>div{display:grid;gap:5px}
+.lab span{font-size:13px;color:#4a4a57}
+.seg{display:inline-flex;flex-wrap:wrap;background:#fff;border-radius:18px;padding:3px}
+.seg button{border:0;background:none;border-radius:16px;min-height:32px;padding:0 13px;font-size:13px;font-weight:500;color:#444}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+
+/* Modal */
+.modal{max-width:1150px;margin:0 auto;background:#fbfbfd;border:1px solid var(--accent);border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(30,27,75,.25)}
+.mh{height:48px;background:var(--head);color:#fff;display:flex;align-items:center;gap:12px;padding:0 10px 0 20px}
+.mh h1{margin:0;font-size:15px;font-weight:600;text-transform:uppercase;letter-spacing:.02em;white-space:nowrap}
+.mh p{margin:0;flex:1;font-size:12px;color:#d3d1ee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mh button{border:0;background:none;color:#fff;width:36px;height:36px;border-radius:50%;display:grid;place-items:center}
+.mb{padding:14px 20px 18px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;margin-bottom:14px}
+.steps{display:flex;align-items:center;gap:8px}
+.steps button{display:flex;align-items:center;gap:7px;height:34px;padding:0 14px;border:0;border-radius:99px;background:none;font-size:13px;font-weight:600;color:#444;white-space:nowrap}
+.steps button[aria-current]{background:var(--accent);color:#fff}
+.steps>svg{color:var(--accent);width:20px;height:20px}
+.done{color:var(--accent)}
+.cot{display:flex;align-items:center;gap:8px;font-size:13px;color:#444}
+.cot label{font-weight:500}
+.cot small{font-size:12px;color:var(--mut)}
+.cot button{border:0;background:none;padding:0;color:var(--accent);font-weight:600;font-size:12px}
+
+/* Casillas */
+.f{display:flex;align-items:center;height:40px;border:1px solid var(--field);border-radius:12px;background:#fff;overflow:hidden}
+.f:focus-within{border-color:var(--accent)}
+.f input{width:100%;height:100%;border:0;background:none;outline:0;padding:0 12px;font-variant-numeric:tabular-nums}
+.f>i{font-style:normal;color:var(--mut);padding-left:12px;white-space:nowrap}
+.f>i+input{padding-left:6px}
+.price input{font-weight:600}
+.cot .f{width:104px;height:34px}
+select{appearance:none;width:100%;height:40px;border:1px solid var(--field);border-radius:12px;padding:0 30px 0 12px;font-size:13px;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 5l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 11px center}
+.f select{width:76px;flex:none;height:100%;border:0;border-right:1px solid var(--line);border-radius:0;background-color:#f4f4f8;font-weight:600}
+.mon{display:flex;flex:none;gap:2px;padding:0 0 0 4px}
+.mon button{width:36px;height:30px;border:0;border-radius:9px;background:none;font-size:13px;font-weight:600;color:var(--mut)}
+.mon button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.sub{display:block;font-size:12px;color:var(--mut);margin-top:3px;min-height:17px;padding-left:2px}
+.it .sub{padding-left:0}
+.it b{display:block;font-size:13px;font-weight:500;line-height:1.35}
+.tag{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
+.tag svg{color:var(--accent)}
+.del{border:0;background:none;width:32px;height:40px;border-radius:10px;color:#777;display:grid;place-items:center}
+.del:hover{color:#dc2626;background:#fef2f2}
+.sincaja{display:flex;align-items:center;height:40px;color:var(--mut);font-size:13px;padding-left:4px}
+
+/* Líneas de cobro (sirven para los dos diseños) */
+.lines{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.row{display:grid;grid-template-columns:minmax(0,1.5fr) 204px 204px 146px 146px 32px;gap:10px;padding:10px 8px 6px 14px;align-items:start}
+.row.h{background:var(--head);color:#fff;padding-block:9px;font-size:12px;font-weight:700;text-transform:uppercase}
+.row:nth-child(odd):not(.h){background:#f0eff9}
+.row .it{align-self:start;padding-top:2px}
+.row.x .it{grid-column:1/3}
+.row.x .tag{height:26px}
+.k{display:none;font-size:12px;color:var(--mut);margin-bottom:3px}
+.add{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+.add button{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:99px;border:1px solid #cfcdea;background:#fff;color:var(--accent);font-size:13px;font-weight:600}
+.add button:hover{background:var(--soft)}
+
+/* Resumen */
+.sum{display:grid;gap:12px;margin-top:12px}
+.box{border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px 16px}
+.l{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px;font-size:13px;color:#444}
+.l .num{font-weight:500;color:var(--ink)}
+.desc .f{width:214px}
+.tot{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
+.tot b{font-size:14px;font-weight:600}
+.tot div{text-align:right}
+.big{font:600 26px/1.1 "Space Grotesk",Sora,sans-serif;display:block}
+.tot small,.st small{font-size:12px;color:var(--mut)}
+.ren{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:8px;padding:10px 16px;font-size:12px;color:var(--mut)}
+.ren b{display:block;font-size:14px;font-weight:600;color:var(--ink)}
+.ren .pos{color:#047857}.ren .neg{color:#dc2626}
+.st{background:var(--soft);border-color:#cfcdea}
+.st .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.st .lbl{font-size:13px;font-weight:600;color:var(--accent)}
+.st .big{color:var(--head)}
+.st .ars{font:600 15px "Space Grotesk",Sora,sans-serif;color:var(--head)}
+.track{height:8px;border-radius:9px;background:#fff;margin:11px 0 8px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--accent);border-radius:9px;transition:width .15s}
+.st p{margin:6px 0 0;font-size:12px;color:#444}
+.st button{border:0;background:none;padding:0;color:var(--accent);font-weight:600;text-decoration:underline;font-size:12px}
+.full{display:flex;align-items:center;gap:9px;font-weight:600;color:var(--head)}
+.full svg{width:22px;height:22px;padding:4px;border-radius:50%;background:var(--accent);color:#fff;stroke-width:3}
+.help{font-size:12px;color:var(--mut);margin:12px 2px 0}
+.help b{color:var(--accent)}
+.paso1{padding:50px 20px;text-align:center;color:var(--mut)}
+.mf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:#fff}
+.mf p{flex:1 1 200px;margin:0;font-size:13px;color:var(--mut)}
+.btn{height:38px;padding:0 18px;border-radius:99px;border:1px solid var(--line);background:#fff;font-weight:600;white-space:nowrap}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+
+@media(min-width:900px){
+ .A .sum{grid-template-columns:1fr 1fr;align-items:stretch}
+ .A .side{display:grid;gap:12px;grid-template-rows:1fr auto}
+ .B .cobro{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+ .B .sum{margin:0}.B .desc .f{width:190px}
+}
+/* Diseño B: cada ítem es una tarjeta de dos renglones */
+.B .side{display:grid;gap:12px}
+.B .row.h{display:none}
+.B .lines{border:0;background:none;overflow:visible;display:grid;gap:10px;border-radius:0}
+.B .row,.B .row:nth-child(odd):not(.h){background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px 8px;grid-template-columns:1fr 1fr 1fr}
+.B .row .it{grid-column:1/3}
+.B .row .pf{grid-column:3}
+.B .row .d{display:none}
+.B .row.x .it{grid-column:1/3}
+.B .row.x .d{display:block;grid-column:3;grid-row:1;justify-self:end}.B .row.x .del{height:30px}
+.B .add{border:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr)}
+.B .add>span{display:none}
+.B .add button{height:auto;min-height:62px;border-radius:14px;padding:10px 14px;justify-content:flex-start;text-align:left}
+.B .add button small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+.A .add small{display:none}
+/* Sistema de diseño de la app: todo centrado, separadores entre encabezados,
+   cebra rayada, casillas 42px/radio 14, labels en mayúscula */
+.mh h1{font-size:16px;letter-spacing:.025em}
+.bar{display:grid;grid-template-columns:1fr auto 1fr}
+.steps{grid-column:2}.cot{grid-column:3;justify-self:end}
+.f,select{height:42px;border-radius:14px;background-color:rgba(255,255,255,.7)}
+.f select{height:100%;border-radius:0}
+.cot .f{height:36px}
+.f input{text-align:center;padding:0 8px}
+select{text-align:center;text-align-last:center;padding:0 28px 0 14px}
+.f select{padding:0 26px 0 10px}
+.row{text-align:center;grid-template-columns:minmax(0,1.5fr) 208px 208px 150px 150px;padding-inline:14px}
+.hasx .row{grid-template-columns:minmax(0,1.5fr) 208px 208px 150px 150px 32px;padding-right:8px}
+.row.h{letter-spacing:.03em;padding-block:0}
+.row.h span{position:relative;padding:10px 0}
+.row.h span+span:not(:empty)::before{content:"";position:absolute;left:-5px;top:25%;height:50%;width:1px;background:rgba(255,255,255,.3)}
+.lines:not(.hasx) .d,.lines:not(.hasx) .row.h span:empty{display:none}
+.row:nth-child(odd):not(.h){background:repeating-linear-gradient(45deg,rgba(0,0,0,.012) 0 4px,transparent 4px 8px)}
+.sub{padding-left:0}
+.row .it{text-align:start}
+.desc .f input{text-align:end;padding-right:14px}
+.desc small{display:block;font-size:12px;color:var(--mut)}
+.A .desc .f{width:250px}.B .desc .f{width:204px}
+.sincaja{justify-content:center;padding:0;height:42px}
+.del{height:42px}
+.k,.ren div{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+.add{justify-content:center}
+.add button{height:32px;padding:0 4px 0 14px;border:0;background:var(--soft);gap:8px}
+.add button:hover{background:#e0def3}
+.add button svg{width:24px;height:24px;padding:5px;border-radius:50%;background:rgba(79,73,189,.1);order:2}
+.ren{grid-template-columns:repeat(3,1fr);text-align:center}
+.ren b{letter-spacing:0;font-variant-numeric:tabular-nums}
+.btn{height:36px;border-color:rgba(23,23,23,.1)}
+.help{text-align:center}
+.B .add button{height:auto;padding:10px 12px;justify-content:center;text-align:center}
+.B .row,.B .row:nth-child(odd):not(.h){grid-template-columns:1fr 1fr 1fr;padding:12px 14px 8px}
+
+@media(max-width:899px){
+ .A .row.h{display:none}.k{display:block}
+ .bar{grid-template-columns:1fr}.steps,.cot{grid-column:1;justify-self:center}
+ .A .row,.B .row,.B .row:nth-child(odd):not(.h){grid-template-columns:1fr 1fr;padding:12px 14px 8px}
+ .row .it,.A .row.x .it,.B .row .it{grid-column:1/-1}
+ .B .row .pf{grid-column:auto}
+ .row .d{display:none}
+ .A .row.x .d,.B .row.x .d{display:block;grid-column:2;grid-row:1;justify-self:end}.row.x .del{height:28px}
+ .row.x .it{grid-row:1}
+}
+@media(max-width:560px){
+ body{padding-inline:8px}.mb{padding:12px}.mh p{visibility:hidden}
+ .steps{gap:3px}.steps button{padding:0 10px;font-size:12px}
+ input,select{font-size:16px!important}
+ .row .pf{grid-column:1/-1!important}
+ .B .add{grid-template-columns:1fr}.B .add button{min-height:48px}
+ .row .pg{grid-column:1/-1}
+ .btn{flex:1 1 auto}.A .desc .f,.B .desc .f{width:216px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="lab" id="lab"></div>
+<main class="modal" id="modal">
+  <header class="mh"><h1>Nueva venta</h1><p>El número se asigna al confirmar</p><button aria-label="Cerrar (sin efecto en la maqueta)"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+  <div class="mb">
+    <div class="bar">
+      <div class="steps">
+        <button id="p1"></button>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <button id="p2">2 · Cobro</button>
+      </div>
+      <div class="cot"><label for="dolar">Dólar</label><div class="f"><input id="dolar" inputmode="numeric"></div><small id="cotn"></small></div>
+    </div>
+    <div class="paso1" id="paso1" hidden>El paso 1 queda como está hoy. Tocá «2 · Cobro» para volver.</div>
+    <div class="cobro" id="cobro">
+      <div><div class="lines" id="lines"></div></div>
+      <div class="sum">
+        <div class="box" id="cuenta"></div>
+        <div class="side"><div class="box st" id="estado" role="status"></div><div class="box ren" id="ren"></div></div>
+      </div>
+    </div>
+    <p class="help" id="help">¿Falta una forma de cobro? Creala en <b>Cajas</b> con su medio y su moneda.</p>
+  </div>
+  <footer class="mf"><p id="msg" aria-live="polite"></p><button class="btn" id="volver">Volver</button><button class="btn p" id="ok"></button></footer>
+</main>
+
+<script type="module">
+{
+const $=i=>document.getElementById(i), BLUE=1705;
+const n=v=>Math.round(v).toLocaleString('es-AR',{useGrouping:'always'});
+const U=v=>(v<0?'−':'')+'U$ '+n(Math.abs(v)), P=v=>(v<0?'−':'')+'$ '+n(Math.abs(v));
+const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={check:ic('<path d="M20 6 9 17l-5-5"/>'),
+ sena:ic('<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
+ vuelto:ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 11h-4"/>'),
+ canje:ic('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>'),
+ del:ic('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>')};
+const MED={pesos:'💵 Efectivo (pesos)',dolares:'💲 Efectivo (dólares)',transferencia:'🏦 Transferencia',cripto:'🪙 Cripto',tarjeta:'💳 Tarjeta de crédito',cc:'📒 Cuenta corriente'};
+const CAJ=[['ars','Caja ARS','ars','pesos'],['tal','Taller','ars','pesos'],['usd','Caja USD','usd','dolares'],['bco','Banco','ars','transferencia'],['usdt','USDT','usd','cripto'],['pos','Posnet','ars','tarjeta']].map(([id,nom,m,med])=>({id,nom,m,med}));
+const EXT={sena:['Seña','Plata que ya había dejado'],vuelto:['Vuelto','Lo que le devolvés'],canje:['Canje','Equipo en parte de pago']};
+const items=()=>[
+ {id:'a',nom:'IPHONE 15 PRO 256GB NATURAL',stock:850,costo:700,cur:'usd',precio:850,med:'pesos',caja:'ars',pago:0},
+ {id:'b',nom:'MACBOOK M1 PRO 10C 32GB 512GB 14"',stock:1150,costo:980,cur:'usd',precio:1150,med:'pesos',caja:'ars',pago:0},
+ {id:'c',nom:'FUNDA MAGSAFE',stock:0,stockArs:35000,costo:8,cur:'ars',precio:35000,med:'pesos',caja:'ars',pago:0}];
+const EJ={
+ nada:s=>{},
+ parte:s=>{pg(s,0,'dolares','usd',850);pg(s,1,'pesos','ars',1000000)},
+ completo:s=>{pg(s,0,'dolares','usd',850);pg(s,1,'dolares','usd',1150);pg(s,2,'transferencia','bco',35000)},
+ sobra:s=>{pg(s,0,'dolares','usd',900);pg(s,1,'dolares','usd',1150);pg(s,2,'transferencia','bco',35000)},
+ extras:s=>{pg(s,0,'dolares','usd',700);pg(s,1,'pesos','ars',1000000);s.ext=[{id:'x1',t:'sena',med:'pesos',caja:'ars',pago:170500},{id:'x2',t:'canje',pago:450}]}};
+const pg=(s,i,med,caja,pago)=>Object.assign(s.items[i],{med,caja,pago});
+const LAB=[['dis','Diseño',[['A','Tabla'],['B','Resumen al costado']]],
+ ['sel','Moneda del precio',[['seg','Botones'],['drop','Desplegable ancho']]],
+ ['subt','Subtotal',[['mon','Pesos y dólares aparte'],['eq','Total en las dos monedas']]],
+ ['ej','Ejemplo',[['nada','Sin cobrar'],['parte','Falta'],['completo','Completo'],['sobra','Sobra'],['extras','Seña y canje']]]];
+let s={dis:'A',sel:'seg',subt:'mon',ej:'nada',step:2,dolar:BLUE,dt:'usd',desc:0,items:items(),ext:[],k:9};
+
+const cajaDe=x=>CAJ.find(c=>c.id===x.caja), curDe=x=>x.t==='canje'||x.med==='cc'?'usd':cajaDe(x).m;
+const usd=(v,c)=>c==='ars'?v/s.dolar:v;
+const num=t=>+t.replace(/\D/g,'')||0, show=(v,c)=>v?(c?c+' ':'')+n(v):'', sim=c=>c==='ars'?'$':'U$';
+const opt=(l,v)=>l.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('');
+const mon=(id,val,ops,lbl)=>s.sel==='seg'
+ ?`<div class="mon" role="group" aria-label="${lbl}">${ops.map(([a,b])=>`<button data-mon="${id}" data-v="${a}" aria-pressed="${a===val}">${b}</button>`).join('')}</div>`
+ :`<select data-mon="${id}" id="mon-${id}" aria-label="${lbl}">${opt(ops,val)}</select>`;
+
+function pago(x,nom){
+ const c=curDe(x), mds=Object.entries(MED).filter(([m])=>!x.t||m!=='cc');
+ const cajas=x.t?CAJ:CAJ.filter(k=>k.med===x.med);
+ return (x.t==='canje'
+  ?`<div><span class="k">Medio</span><div class="sincaja">📦 Mercadería</div></div><div><span class="k">Caja</span><div class="sincaja">Sin caja</div></div>`
+  :`<div><span class="k">Medio</span><select id="med-${x.id}" data-med="${x.id}" aria-label="Medio de ${nom}">${opt(mds,x.med)}</select></div>
+   <div><span class="k">Caja</span>${x.med==='cc'?'<div class="sincaja">Sin caja</div>':`<select id="caja-${x.id}" data-caja="${x.id}" aria-label="Caja de ${nom}">${opt(cajas.map(k=>[k.id,k.nom]),x.caja)}</select>`}</div>`)
+ +`<div class="pg"><span class="k">${x.t==='vuelto'?'Devuelto':x.t==='canje'?'Valor del equipo':'Cobrado'}</span><div class="f"><input id="pago-${x.id}" data-pago="${x.id}" inputmode="numeric" placeholder="${sim(c)} 0" value="${show(x.pago,sim(c))}" aria-label="Monto de ${nom}"></div><span class="sub num" id="eq-${x.id}"></span></div>
+ <div class="d">${x.t?`<button class="del" data-del="${x.id}" aria-label="Quitar ${nom}">${I.del}</button>`:''}</div>`;
+}
+function draw(){
+ $('lab').innerHTML=LAB.map(([k,t,o])=>`<div><span>${t}</span><div class="seg" role="group" aria-label="${t}">${o.map(([a,b])=>`<button data-lab="${k}" data-v="${a}" aria-pressed="${s[k]===a}">${b}</button>`).join('')}</div></div>`).join('');
+ $('modal').className='modal '+s.dis;
+ $('p1').innerHTML=(s.step===2?`<span class="done">${I.check}</span>`:'1 · ')+'Datos de la venta';
+ for(const i of[1,2])s.step===i?$('p'+i).setAttribute('aria-current','step'):$('p'+i).removeAttribute('aria-current');
+ $('paso1').hidden=s.step===2;$('cobro').hidden=$('help').hidden=s.step===1;
+ $('dolar').value=P(s.dolar);
+ const libres=Object.keys(EXT).filter(t=>t==='canje'||!s.ext.some(e=>e.t===t));
+ $('lines').className='lines'+(s.ext.length?' hasx':'');
+ $('lines').innerHTML=`<div class="row h"><span>Ítem</span><span>Precio final</span><span>Medio</span><span>Caja</span><span>Cobrado</span><span></span></div>`
+ +s.items.map(x=>`<div class="row"><div class="it"><b>${x.nom}</b><span class="sub num">Stock ${x.stockArs?P(x.stockArs):U(x.stock)}</span></div>
+  <div class="pf"><span class="k">Precio final</span><div class="f price">${mon(x.id,x.cur,[['usd','U$'],['ars','$']],'Moneda del precio')}<input id="precio-${x.id}" data-precio="${x.id}" inputmode="numeric" value="${show(x.precio)}" placeholder="0" aria-label="Precio final de ${x.nom}"></div><span class="sub num" id="pe-${x.id}"></span></div>${pago(x,x.nom)}</div>`).join('')
+ +s.ext.map(x=>`<div class="row x"><div class="it"><span class="tag">${I[x.t]}${EXT[x.t][0]}</span><span class="sub">${EXT[x.t][1]}</span></div>${pago(x,EXT[x.t][0])}</div>`).join('')
+ +`<div class="add"><span>Agregar</span>${libres.map(t=>`<button data-add="${t}">${I[t]}<span>${EXT[t][0]}<small>${EXT[t][1]}</small></span></button>`).join('')}</div>`;
+ $('cuenta').innerHTML=`<div id="subs"></div><div class="l desc"><label for="desc">Descuento<small class="num" id="de"></small></label><div class="f">${mon('desc',s.dt,[['usd','U$'],['ars','$'],['pct','%']],'Tipo de descuento')}<input id="desc" inputmode="numeric" placeholder="0" value="${show(s.desc)}"></div></div><div class="tot"><b>Total</b><div><span class="big num" id="tu"></span><small class="num" id="ta"></small></div></div>`;
+ calc();
+}
+function calc(){
+ const sum=(l,f)=>l.reduce((a,x)=>a+f(x),0), otra=(v,c)=>c==='ars'?'≈ '+U(v/s.dolar):'≈ '+P(v*s.dolar);
+ for(const x of s.items)$('pe-'+x.id).textContent=x.precio?otra(x.precio,x.cur):'';
+ for(const x of[...s.items,...s.ext])$('eq-'+x.id).textContent=x.pago?otra(x.pago,curDe(x)):'';
+ const sub=sum(s.items,x=>usd(x.precio,x.cur)), de=c=>sum(s.items.filter(x=>x.cur===c),x=>x.precio);
+ const desc=Math.min(sub,s.dt==='pct'?sub*Math.min(100,s.desc)/100:usd(s.desc,s.dt)), total=sub-desc;
+ const pagos=[...s.items,...s.ext], sg=x=>x.t==='vuelto'?-1:1;
+ const cob=c=>sum(pagos.filter(x=>curDe(x)===c),x=>sg(x)*x.pago), cobU=cob('usd'),cobA=cob('ars'),cobrado=cobU+cobA/s.dolar;
+ const hay=pagos.some(x=>x.pago&&x.t!=='vuelto'), r=Math.abs(total-cobrado)<.5?0:total-cobrado;
+ const li=(a,b)=>`<div class="l"><span>${a}</span><span class="num">${b}</span></div>`;
+ $('subs').innerHTML=s.subt==='mon'?li('Subtotal en dólares',U(de('usd')))+li('Subtotal en pesos',P(de('ars'))):li('Subtotal',U(sub)+' <span style="color:var(--mut)">· '+P(sub*s.dolar)+'</span>');
+ $('de').textContent=desc?U(-desc)+(s.dt==='ars'?'':' · '+P(-desc*s.dolar)):'';
+ $('tu').textContent=U(total);$('ta').textContent='≈ '+P(total*s.dolar);
+ const partes=[cobU&&U(cobU),cobA&&P(cobA)].filter(Boolean).join(' + ')||'U$ 0';
+ $('estado').innerHTML=r===0&&hay?`<div class="full">${I.check}Pago completo</div><div class="track"><i style="width:100%"></i></div><small class="num">Cobrado ${partes}</small>`
+ :`<div class="top"><div><span class="lbl">${r>0?'Falta cobrar':'Sobra'}</span><span class="big num">${U(Math.abs(r))}</span></div><span class="ars num">≈ ${P(Math.abs(r)*s.dolar)}</span></div>
+  <div class="track"><i style="width:${total>0?Math.max(0,Math.min(100,cobrado/total*100)):0}%"></i></div><small class="num">Cobrado ${partes}</small>
+  ${hay?`<p>${r>0?'Podés confirmar igual: la diferencia baja la ganancia.':'Podés confirmar igual: la diferencia sube la ganancia.'}${r<0&&!s.ext.some(e=>e.t==='vuelto')?' <button data-vuelto>Agregar vuelto</button>':''}</p>`:''}`;
+ const costo=sum(s.items,x=>x.costo), base=hay?cobrado:total, g=base-costo;
+ $('ren').innerHTML=`<div>Costo<b class="num">${U(costo)}</b></div><div>${hay?'Ganancia':'Ganancia estimada'}<b class="num ${g<0?'neg':'pos'}">${U(g)}</b></div><div>Margen<b class="num">${base>0?(g/base*100).toFixed(1).replace('.',','):'0'}%</b></div>`;
+ $('cotn').innerHTML=s.dolar===BLUE?'blue de hoy':`<button data-blue>Usar ${P(BLUE)}</button>`;
+ $('ok').textContent=s.step===1?'Siguiente: cobro':'Confirmar venta · '+U(total);$('ok').disabled=s.step===2&&!hay;
+ $('volver').textContent=s.step===1?'Cancelar':'Volver';
+ $('msg').textContent=s.step===2&&!hay?'Cargá al menos un pago':'';
+ s.resto=r;
+}
+const hall=id=>[...s.items,...s.ext].find(x=>x.id===id);
+const setMon=(id,v)=>{if(id==='desc'){if(s.dt!==v)s.desc=s.dt==='pct'||v==='pct'?0:conv(s.desc,s.dt,v);s.dt=v}else{const x=hall(id);if(x.cur!==v){x.precio=Math.round(v==='ars'?x.precio*s.dolar:x.precio/s.dolar);x.cur=v}}draw()};
+const setCaja=(x,id)=>{const a=curDe(x);x.caja=id;x.pago=conv(x.pago,a,curDe(x))};
+const conv=(v,a,b)=>a===b?v:Math.round(b==='ars'?v*s.dolar:v/s.dolar);
+const add=t=>{const x={id:'x'+s.k++,t,med:'pesos',caja:'ars',pago:0};if(t==='vuelto'&&s.resto<0)x.pago=Math.round(-s.resto*s.dolar);s.ext.push(x);draw();$('pago-'+x.id).focus()};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.lab){s[d.lab]=d.v;if(d.lab==='ej'){Object.assign(s,{items:items(),ext:[],desc:0,dolar:BLUE,step:2});EJ[d.v](s)}draw();document.querySelector(`[data-lab=${d.lab}][data-v=${d.v}]`).focus()}
+ else if(d.mon){setMon(d.mon,d.v);document.querySelector(`[data-mon=${d.mon}][data-v=${d.v}]`).focus()}
+ else if(d.add)add(d.add);
+ else if('vuelto'in d)add('vuelto');
+ else if(d.del){s.ext=s.ext.filter(x=>x.id!==d.del);draw()}
+ else if('blue'in d){s.dolar=BLUE;draw()}
+ else if(b.id==='p1'||b.id==='volver'){s.step=1;draw()}
+ else if(b.id==='p2'){s.step=2;draw()}
+ else if(b.id==='ok'){if(s.step===1){s.step=2;draw()}else $('msg').textContent=s.resto?'En la app: primero el aviso «¿Seguro…?» y después se guarda la diferencia.':'En la app: se guarda la venta.'}
+});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(t.tagName!=='SELECT')return;
+ if(d.mon)setMon(d.mon,t.value);
+ else if(d.med){const x=hall(d.med),a=curDe(x);x.med=t.value;const c=CAJ.find(c=>c.med===x.med);if(c)x.caja=c.id;x.pago=conv(x.pago,a,curDe(x));draw()}
+ else if(d.caja){setCaja(hall(d.caja),t.value);draw()}
+ $(t.id)?.focus()});
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(t.tagName!=='INPUT')return;const v=num(t.value);
+ if(t.id==='dolar'){if(v)s.dolar=v}else if(t.id==='desc')s.desc=v;else if(d.precio)hall(d.precio).precio=v;else if(d.pago)hall(d.pago).pago=v;
+ t.value=show(v,t.id==='dolar'?'$':d.pago?sim(curDe(hall(d.pago))):'');calc()});
+document.addEventListener('focusout',e=>{if(e.target.id==='dolar')e.target.value=P(s.dolar)});
+const h=window.claude?.hot;h?.snapshot?.(()=>s);
+const start=d=>{if(d?.items)s=d;draw()};
+h?.ready?h.ready(start):start(h?.data);
+}
+</script>
+</body>
+</html>

@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { cn } from "@/lib/utils";
 import { CHART_ACCENT, CHART_COLORS } from "@/lib/chart";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import type { RentabilidadMes } from "@/lib/analiticas";
 
 /** Evolución de rentabilidad: área de facturación + línea de ganancia
@@ -13,12 +13,15 @@ import type { RentabilidadMes } from "@/lib/analiticas";
  * caer en un doble eje, que es lo que vuelve ilegible a un dual-axis.
  * Mismo enfoque SVG (viewBox 100x100 estirado) que `TrendChart`. */
 export function RentabilidadEvolucion({
-  data,
+  data: meses,
   className,
 }: {
   data: RentabilidadMes[];
   className?: string;
 }) {
+  // Los meses anteriores a la primera venta no dicen nada: no se dibujan.
+  const primero = meses.findIndex((d) => d.facturacion !== 0 || d.ganancia !== 0);
+  const data = primero > 0 ? meses.slice(primero) : meses;
   const maxFact = Math.max(1, ...data.map((d) => d.facturacion));
   const maxMargen = Math.max(1, ...data.map((d) => d.margenPct));
   const n = data.length;
@@ -50,7 +53,7 @@ export function RentabilidadEvolucion({
         </p>
       ) : (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="h-2 w-2 rounded-full"
@@ -124,7 +127,7 @@ export function RentabilidadEvolucion({
                 key={`h${p.mes}`}
                 className="absolute inset-y-0"
                 style={{ left: `${(i / n) * 100}%`, width: `${100 / n}%` }}
-                title={`${p.mes}: facturación ${fmtUsd(p.facturacion)} · ganancia ${fmtUsd(p.ganancia)} · margen ${p.margenPct.toFixed(1)}%`}
+                title={`${p.mes}: facturación ${fmtUsd(p.facturacion)} · ganancia ${fmtUsd(p.ganancia)} · margen ${fmtPorc(p.margenPct, 1)}`}
               />
             ))}
           </div>
@@ -169,7 +172,7 @@ export function RentabilidadEvolucion({
                   className="block text-[10px] font-medium tabular-nums"
                   style={{ color: CHART_COLORS[4] }}
                 >
-                  {p.margenPct.toFixed(1)}%
+                  {p.facturacion > 0 ? fmtPorc(p.margenPct, 1) : "—"}
                 </span>
               </span>
             ))}

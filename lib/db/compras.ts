@@ -13,7 +13,9 @@ import {
   listImeisExistentes,
   resolveProveedorId,
   type IngresoCompra,
+  listOtros,
 } from "@/lib/db/inventario";
+import { seriesOcupadasOtros } from "@/lib/otros";
 import type { CelularInput } from "@/lib/db/inventario";
 import { createNotebook, deleteNotebook, listSeriesExistentes } from "@/lib/db/notebooks";
 import {
@@ -180,8 +182,12 @@ export async function createCompra(data: {
   if (subeStock) {
     const tipos = new Set(["celular", "notebook", "repuesto", "otro"]);
     if (!data.stock!.every((it) => tipos.has(it?.tipo))) throw new Error("Ítem de compra inválido.");
-    const [imeis, series] = await Promise.all([listImeisExistentes(), listSeriesExistentes()]);
-    const errores = erroresCompraStock(data.stock!, [...imeis, ...series]);
+    const [imeis, series, otros] = await Promise.all([
+      listImeisExistentes(),
+      listSeriesExistentes(),
+      listOtros(),
+    ]);
+    const errores = erroresCompraStock(data.stock!, [...imeis, ...series, ...seriesOcupadasOtros(otros)]);
     if (errores.length > 0) throw new Error(errores.join(" "));
     data = {
       ...data,
@@ -527,10 +533,10 @@ async function quitarDelStock(compraUuid: string, numero: number): Promise<strin
         const seriales = new Set((it.serie ?? "").split(",").map((x) => x.trim()).filter(Boolean));
         const unidades = (o.unidades ?? []) as OtroUnidad[];
         const quedan = unidades.filter(
-          (u) => !(seriales.has(u.serial) && (u.estado ?? "disponible") === "disponible"),
+          (u) => !(seriales.has(u.serial) && ESTADOS_QUE_SE_SACAN.includes(u.estado ?? "disponible")),
         );
         sacadas = unidades.length - quedan.length;
-        if (sacadas < seriales.size) conservados.push(`${it.detalle} (${seriales.size - sacadas} ya vendidas)`);
+        if (sacadas < seriales.size) conservados.push(`${it.detalle} (${seriales.size - sacadas} vendidas, reservadas o fuera del stock)`);
         patch = { unidades: quedan };
       } else {
         const actual = o.cantidad ?? 0;

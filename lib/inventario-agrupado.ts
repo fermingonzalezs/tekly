@@ -1,6 +1,7 @@
 import { hoyISO } from "@/lib/date-presets";
 import { categoriasOtros, nombreCategoria } from "@/lib/categorias";
 import { diasEnStock } from "@/lib/inventario";
+import { unidadEnStock } from "@/lib/otros";
 import {
   condicionLabel,
   normalizar,
@@ -175,10 +176,10 @@ export function unidadesEnStockOtro(o: OtroItem): OtroUnidad[] {
     : [];
 }
 
-/** Stock de un producto de Otros: unidades no vendidas (serializado) o la
- * cantidad. */
+/** Stock de un producto de Otros: unidades ni vendidas ni extraviadas
+ * (serializado) o la cantidad. */
 export function stockDeOtro(o: OtroItem): number {
-  return o.serializado ? unidadesEnStockOtro(o).length : Math.max(0, o.cantidad);
+  return o.serializado ? o.unidades.filter(unidadEnStock).length : Math.max(0, o.cantidad);
 }
 
 /** Chips del producto (2º nivel de Otros): condición (los de cantidad) y

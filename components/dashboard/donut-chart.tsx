@@ -52,7 +52,7 @@ export function DonutChart({
 
   return (
     <div className="flex w-full min-w-0 flex-col items-center gap-4 sm:flex-row sm:gap-6">
-      <svg viewBox="0 0 128 128" className="h-40 w-40 shrink-0 sm:h-52 sm:w-52">
+      <svg viewBox="0 0 128 128" className="h-40 w-40 shrink-0 sm:h-44 sm:w-44">
         <g transform="rotate(-90 64 64)">
           <circle
             cx={CXY}
@@ -149,7 +149,7 @@ export function DonutChart({
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{ background: s.color }}
               />
-              <span className="min-w-0 flex-1 truncate text-neutral-600">
+              <span className="min-w-0 flex-1 text-neutral-600">
                 {s.label}
               </span>
               <span className="w-9 shrink-0 text-end tabular-nums text-neutral-500">

@@ -25,7 +25,7 @@ Buscá en el catálogo por **nombre, color o IMEI/serial**: trae celulares y not
 
 **Venta mayorista**: con la modalidad **«Mayorista»**, cada celular y notebook entra con su **precio mayorista** (el del equipo o, si no tiene, el de su variante). Si no tiene ninguno cargado, entra con el precio de lista. Cambiar la modalidad vuelve a calcular los precios que nadie tocó a mano.
 
-**Descuento**: debajo de la lista elegí **U$** (monto fijo) o **%** y escribí el descuento. No puede cubrir todo el subtotal. Al guardar, Tekly lo **reparte entre los ítems** (precio efectivo), así el margen, la ganancia, Analíticas y el dashboard quedan correctos. En el detalle y el recibo ves el precio de lista y el descuento aparte.
+**Descuento**: en el paso **Cobro**, debajo de los ítems, elegí **U$**, **$** o **%** y escribí el descuento. Si lo cargás en pesos, Tekly lo convierte a dólares con la cotización de la venta. No puede cubrir todo el subtotal. Al guardar, Tekly lo **reparte entre los ítems** (precio efectivo), así el margen, la ganancia, Analíticas y el dashboard quedan correctos. En el detalle y el recibo ves el precio de lista y el descuento aparte.
 
 **Regalos**: con el buscador **«🎁 Agregar regalo: repuesto u otro producto del stock»** sumás como regalo un **repuesto** (ej. un vidrio templado) o un producto de **Otros** (funda, cargador…). Sale en la lista con la etiqueta «Regalo», **no se cobra**, **descuenta su stock** y **conserva su costo**, así la ganancia refleja lo regalado. Si **todos** los ítems son regalo, la venta queda como **«Regalo»**: total U$0 y no lleva pagos.
 - Un ítem de categoría **servicio** admite **repuestos usados** (con el selector «+ Repuesto usado…»): al confirmar, se descuenta ese stock.
@@ -37,7 +37,9 @@ Buscá en el catálogo por **nombre, color o IMEI/serial**: trae celulares y not
 <Paso n={4} titulo="Pago">
 La venta se carga en **dos pasos**. En **1 · Datos de la venta** elegís cliente, vendedor, tienda e ítems; con **«Siguiente: cobro»** pasás a **2 · Cobro** (con «Volver» regresás sin perder nada).
 
-En **Cobro** hay **una fila por ítem**: precio del stock (referencia), **precio final** (lo puede cambiar cualquier usuario, en **U$ o en $** con el selector chico de la casilla; en pesos, Tekly muestra el equivalente en dólares con la cotización de la venta y guarda los pesos tal cual), **medio**, **caja** y **cobrado**. Los montos **no se completan solos**: escribí lo que realmente se cobró. Debajo están el subtotal, el descuento y el total, y aparte la **seña**, el **vuelto** y el **canje**, porque son de la venta entera.
+En **Cobro** hay **una fila por ítem**: el nombre con su precio del stock debajo (referencia), **precio final** (lo puede cambiar cualquier usuario, en **U$ o en $** con los botones de la casilla; en pesos, Tekly muestra el equivalente en dólares con la cotización de la venta y guarda los pesos tal cual), **medio**, **caja** y **cobrado**. Los montos **no se completan solos**: escribí lo que realmente se cobró. La **cotización del dólar** está arriba a la derecha y se puede cambiar. Al pie de la tabla, **Agregar** suma una fila de **seña**, **vuelto** o **canje**, porque son de la venta entera. Debajo están los subtotales (dólares y pesos aparte), el descuento, el total y cuánto falta o sobra. Mientras no cargues ningún cobro, la ganancia es **estimada** (como si se cobrara todo).
+
+Al final podés escribir **Observaciones** para aclarar cualquier cosa de la venta. Se ven en el detalle y **no salen en el recibo**.
 
 Cada pago elige **medio** y **caja**. Si la caja es en pesos, escribís los **pesos cobrados** y Tekly muestra el equivalente en dólares a la cotización vigente. Ver [Pago dividido y cuenta corriente](/ayuda/ventas/pago-dividido).
 
@@ -53,10 +55,10 @@ En **Inventario**, cada celular o notebook **disponible** tiene un botón 🛒: 
 </Aviso>
 
 <Aviso titulo="Si falta o sobra plata">
-No hay saldado automático: si lo cobrado no coincide con el total, un cartel debajo de los pagos avisa **«Faltan U$ …»** o **«Sobran U$ …»** (también en pesos) y la venta **se puede confirmar igual**. Al confirmar aparece el cartel **«¿Seguro que querés pasar la venta con U$ … menos / más que el precio de venta?»**. Si aceptás, la venta se guarda por **lo que se cobró**:
+No hay saldado automático: un panel debajo de los pagos muestra **«Falta cobrar»**, **«Sobra»** o **«Pago completo»**, en dólares y en pesos.
 
-- **Si faltó**, la diferencia **resta de la ganancia y del margen** (también en el dashboard y en Analíticas) y queda como **«Diferencia sin cobrar»** en el detalle (y «−U$ … sin cobrar» debajo del total en la lista).
-- **Si sobró**, la diferencia **suma a la ganancia** y queda como **«Cobrado de más»** en el detalle (y «+U$ … cobrado de más» en la lista).
+- **Si falta**, la venta **no se puede confirmar**. Cobrá el resto o tocá **Pasar a descuento**: lo que falta se suma al descuento de la venta y baja la ganancia. Las ventas viejas confirmadas con faltante siguen mostrando **«Diferencia sin cobrar»**.
+- **Si sobra**, podés agregar el **vuelto** o confirmar igual: Tekly te pregunta si estás seguro, y la diferencia **suma a la ganancia** y queda como **«Cobrado de más»** en el detalle (y «+U$ … cobrado de más» en la lista).
 </Aviso>
 
 ## Qué pasa después

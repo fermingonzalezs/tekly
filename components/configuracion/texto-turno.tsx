@@ -161,7 +161,7 @@ function EditorPlantilla({
           {(error ?? errorLocal) && (
             <p className="text-xs text-red-600">{error ?? errorLocal}</p>
           )}
-          {guardado && <p className="text-xs text-emerald-600">Cambios guardados.</p>}
+          {guardado && <p className="text-xs text-emerald-700">Cambios guardados.</p>}
           <Button loading={pending} disabled={!!errorLocal} onClick={guardar} variant="primary">
             {pending ? "Guardando…" : "Guardar cambios"}
           </Button>

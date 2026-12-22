@@ -3,7 +3,7 @@
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
-import { fmtArs, fmtUsd } from "@/lib/format";
+import { fmtArs, fmtUsd, fmtPorc } from "@/lib/format";
 import { CHART_COLORS } from "@/lib/chart";
 import { cn } from "@/lib/utils";
 import { RentabilidadEvolucion } from "@/components/analiticas/rentabilidad-linea";
@@ -23,13 +23,13 @@ export function FinanzasTab({ resumen }: { resumen: ResumenFinanzas }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Ingresos (cajas)" value={fmtUsd(resumen.ingresosUsd)} delta={resumen.deltas.ingresos} />
         <StatCard label="Egresos (cajas)" value={fmtUsd(resumen.egresosUsd)} delta={resumen.deltas.egresos} />
         <StatCard
           label="Neto (cajas)"
           value={fmtUsd(resumen.netoUsd)}
-          valueClassName={resumen.netoUsd < 0 ? "text-red-500" : undefined}
+          valueClassName={resumen.netoUsd < 0 ? "text-red-600" : undefined}
           delta={resumen.deltas.neto}
         />
         <StatCard label="Ganancia (ventas)" value={fmtUsd(resumen.gananciaVentas)} delta={resumen.deltas.ganancia} />
@@ -43,22 +43,22 @@ export function FinanzasTab({ resumen }: { resumen: ResumenFinanzas }) {
         </p>
       )}
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <RentabilidadEvolucion data={resumen.rentabilidadMes} />
         <WaterfallResultado rows={resumen.margenPorTipo} />
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <ScatterMargen rows={resumen.margenPorTipo} />
         <Card className="p-5">
           <ChartTitle align="left" divider>Ingresos por medio de pago</ChartTitle>
-          <div className="mt-3 border-t border-neutral-100 pt-3">
+          <div>
             <DonutChart slices={resumen.porMedio} />
           </div>
         </Card>
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <FlujoCaja meses={resumen.flujoMes} />
 
         <Card className="flex h-full flex-col p-5">
@@ -67,13 +67,13 @@ export function FinanzasTab({ resumen }: { resumen: ResumenFinanzas }) {
             divider
             sub={
               resumen.cobertura != null
-                ? `cobertura del período: ${resumen.cobertura.toFixed(1)}× de venta por USD comprado`
+                ? `cobertura del período: ${resumen.cobertura.toFixed(1).replace(".", ",")}× de venta por USD comprado`
                 : "inversión en stock vs facturación"
             }
           >
             Compras vs ventas por mes
           </ChartTitle>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full" style={{ background: CHART_COLORS[1] }} />
               Ventas
@@ -95,14 +95,14 @@ export function FinanzasTab({ resumen }: { resumen: ResumenFinanzas }) {
                   <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
                     <div
                       className="flex h-full w-full items-end justify-center gap-1.5"
-                      title={`${m.label}: ventas ${fmtUsd(m.ventas)} · compras ${fmtUsd(m.compras)}${ratio != null ? ` · cobertura ${ratio.toFixed(1)}×` : " · sin compras este mes"}`}
+                      title={`${m.label}: ventas ${fmtUsd(m.ventas)} · compras ${fmtUsd(m.compras)}${ratio != null ? ` · cobertura ${ratio.toFixed(1).replace(".", ",")}×` : " · sin compras este mes"}`}
                     >
                       <div
-                        className="w-[38%] rounded-t-md"
+                        className="w-[38%] max-w-20 rounded-t-md"
                         style={{ background: CHART_COLORS[1], height: `${Math.max(3, (m.ventas / maxComprasVentas) * 100)}%` }}
                       />
                       <div
-                        className="w-[38%] rounded-t-md"
+                        className="w-[38%] max-w-20 rounded-t-md"
                         style={{ background: CHART_COLORS[3], height: `${Math.max(3, (m.compras / maxComprasVentas) * 100)}%` }}
                       />
                     </div>
@@ -113,11 +113,11 @@ export function FinanzasTab({ resumen }: { resumen: ResumenFinanzas }) {
                         ratio == null
                           ? "text-neutral-500"
                           : ratio >= 1
-                            ? "text-emerald-600"
-                            : "text-red-500",
+                            ? "text-emerald-700"
+                            : "text-red-600",
                       )}
                     >
-                      {ratio != null ? `${ratio.toFixed(1)}×` : "—"}
+                      {ratio != null ? `${ratio.toFixed(1).replace(".", ",")}×` : "—"}
                     </span>
                   </div>
                 );
@@ -144,7 +144,7 @@ export function FinanzasTab({ resumen }: { resumen: ResumenFinanzas }) {
             {resumen.gastosPorCategoria.filas.slice(0, 6).map((g) => (
               <li
                 key={g.categoria}
-                title={`${g.categoria}: ${fmtUsd(g.monto)} (${g.pct.toFixed(1)}% del gasto total)`}
+                title={`${g.categoria}: ${fmtUsd(g.monto)} (${fmtPorc(g.pct, 1)} del gasto total)`}
               >
                 <div className="flex items-center gap-3 text-[13px]">
                   <span className="w-28 shrink-0 truncate text-neutral-600 sm:w-36">

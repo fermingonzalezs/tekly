@@ -74,7 +74,7 @@ function ToastCard({
         className={cn(
           "grid h-9 w-9 shrink-0 place-items-center rounded-lg",
           t.tone === "warning"
-            ? "bg-amber-50 text-amber-600"
+            ? "bg-amber-50 text-amber-700"
             : "bg-blue-50 text-accent",
         )}
       >
@@ -93,8 +93,8 @@ function ToastCard({
           className={cn(
             "grid h-5 w-5 place-items-center rounded-full",
             t.tone === "warning"
-              ? "bg-amber-100 text-amber-600"
-              : "bg-emerald-100 text-emerald-600",
+              ? "bg-amber-100 text-amber-700"
+              : "bg-emerald-100 text-emerald-700",
           )}
         >
           <Check className="h-3 w-3" strokeWidth={3} />

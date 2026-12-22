@@ -163,7 +163,7 @@ export function TurnoDetalle({
             <div className="flex w-full flex-col items-stretch gap-2 sm:mr-auto sm:w-auto sm:flex-row sm:items-center">
               <MenuAcciones texto="Acciones" label="Acciones del turno" acciones={acciones} fullOnMobile />
               {copiado && (
-                <span role="status" className={cn("text-center text-xs font-medium", copiado === "ok" ? "text-emerald-600" : "text-red-600")}>
+                <span role="status" className={cn("text-center text-xs font-medium", copiado === "ok" ? "text-emerald-700" : "text-red-600")}>
                   {copiado === "ok" ? "Texto copiado" : "El navegador no permitió copiar"}
                 </span>
               )}
@@ -455,7 +455,7 @@ export function TurnoDetalle({
                       <span className="min-w-0 flex-1 truncate">
                         {i.nombre}
                         {i.cantidad != null && i.cantidad > 1 && ` ×${i.cantidad}`}
-                        {i.serial && <span className="text-neutral-400"> · {i.serial}</span>}
+                        {i.serial && <span className="text-neutral-500"> · {i.serial}</span>}
                       </span>
                       <span className="shrink-0 font-medium tabular-nums">
                         {fmtUsd(i.precioUsd * (i.cantidad ?? 1))}
@@ -477,10 +477,10 @@ export function TurnoDetalle({
                           <td className="px-4 py-2.5">
                             {i.nombre}
                             {i.cantidad != null && i.cantidad > 1 && (
-                              <span className="text-neutral-400"> ×{i.cantidad}</span>
+                              <span className="text-neutral-500"> ×{i.cantidad}</span>
                             )}
                             {i.serial && (
-                              <span className="text-neutral-400"> · {i.serial}</span>
+                              <span className="text-neutral-500"> · {i.serial}</span>
                             )}
                           </td>
                           <td className="px-4 py-2.5 text-center font-medium tabular-nums">
@@ -497,7 +497,7 @@ export function TurnoDetalle({
             {!turno.ticketId &&
               (!turno.celularIds || turno.celularIds.length === 0) &&
               (!turno.itemsOtros || turno.itemsOtros.length === 0) && (
-                <p className="text-sm text-neutral-400">
+                <p className="text-sm text-neutral-500">
                   Sin ticket ni ítems vinculados.
                 </p>
               )}

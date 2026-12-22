@@ -1,7 +1,7 @@
 import "server-only";
 import { getDolarServer } from "@/lib/dolar-server";
-import { bateriaCelular } from "@/lib/status";
-import { movimientoStockOtro } from "@/lib/otros";
+import { bateriaCelular, celularStatus } from "@/lib/status";
+import { cambiarEstadoUnidad, conservarEstados, movimientoStockOtro } from "@/lib/otros";
 import { createServerClient } from "@/lib/auth/supabase";
 import { requireUser, requireRole } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth/types";
@@ -17,6 +17,7 @@ import type {
   MovimientoTipo,
   OtroItem,
   OtroUnidad,
+  OtroUnidadEstado,
   Recuento,
   RecuentoLineaCantidad,
   RecuentoLineaCelular,
@@ -723,7 +724,7 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
       serializado: item.serializado,
       cantidad: item.serializado ? null : item.cantidad,
       costo_usd: item.serializado ? null : item.costoUsd,
-      unidades: item.serializado ? item.unidades : null,
+      unidades: item.serializado ? conservarEstados(antes?.unidades ?? [], item.unidades) : null,
     })
     .eq("id", id)
     .select(OTRO_COLS)
@@ -733,6 +734,36 @@ export async function updateOtro(id: string, item: OtroItem): Promise<OtroItem> 
   const detalle = antesRow ? diffOtro(toOtro(antesRow as unknown as OtroRow), despues) : "Editado";
   await addMovimiento("otro", id, detalle, "edicion");
   return despues;
+}
+
+/** Cambia el estado de una unidad serializada (reglas en
+ * `cambiarEstadoUnidad`) y lo deja en el historial del producto. */
+export async function setEstadoUnidadOtro(
+  id: string,
+  serial: string,
+  estado: OtroUnidadEstado,
+): Promise<OtroItem> {
+  const supabase = createServerClient();
+  const { data, error } = await supabase.from("otros_items").select(OTRO_COLS).eq("id", id).single();
+  if (error) throw error;
+  const otro = toOtro(data as unknown as OtroRow);
+  const r = cambiarEstadoUnidad(otro, serial, estado);
+  if (!r.ok) throw new Error(r.error);
+  if (r.anterior === estado) return otro;
+  const { data: row, error: updError } = await supabase
+    .from("otros_items")
+    .update({ unidades: r.unidades })
+    .eq("id", id)
+    .select(OTRO_COLS)
+    .single();
+  if (updError) throw updError;
+  await addMovimiento(
+    "otro",
+    id,
+    `${serial}: estado ${celularStatus[r.anterior].label} → ${celularStatus[estado].label}`,
+    "edicion",
+  );
+  return toOtro(row as unknown as OtroRow);
 }
 
 export async function ingresoOtroExistente(

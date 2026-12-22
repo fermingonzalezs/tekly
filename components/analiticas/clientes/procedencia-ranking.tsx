@@ -53,7 +53,7 @@ export function ProcedenciaRanking({
           Sin clientes todavía.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <Tabs
             value={vista}
             onChange={setVista}

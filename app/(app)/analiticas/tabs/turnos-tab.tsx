@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtPorc } from "@/lib/format";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
@@ -15,11 +16,11 @@ export function TurnosTab({ resumen }: { resumen: ResumenTurnos }) {
         <StatCard
           label="Cancelados"
           value={resumen.cancelados}
-          valueClassName={resumen.cancelados > 0 ? "text-red-500" : undefined}
+          valueClassName={resumen.cancelados > 0 ? "text-red-600" : undefined}
         />
         <StatCard
           label="Asistencia"
-          value={resumen.tasaAsistencia === null ? "—" : `${resumen.tasaAsistencia.toFixed(0)}%`}
+          value={resumen.tasaAsistencia === null ? "—" : fmtPorc(resumen.tasaAsistencia)}
           hint={`${resumen.atendidos} atendidos · ${resumen.noVino} no vinieron`}
         />
         <StatCard
@@ -29,12 +30,12 @@ export function TurnosTab({ resumen }: { resumen: ResumenTurnos }) {
         />
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card className="p-5">
           <ChartTitle align="left" divider>Tasa de confirmación</ChartTitle>
           <div className="mt-4">
             <span className="font-grotesk text-3xl font-semibold tabular-nums">
-              {resumen.tasaConfirmacion.toFixed(0)}%
+              {fmtPorc(resumen.tasaConfirmacion)}
             </span>
           </div>
           <BarRows

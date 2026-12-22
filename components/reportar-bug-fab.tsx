@@ -53,7 +53,7 @@ export function ReportarBugFab({
         onClose={() => setOpen(false)}
         title="Reportar un problema"
         formulario
-        description="Contanos qué pasó -- lo revisamos apenas nos llega."
+        description="Contanos qué pasó — lo revisamos apenas nos llega."
         footer={
           enviado ? (
             <Button

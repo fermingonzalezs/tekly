@@ -432,7 +432,7 @@ export function PedidoDetalle({
     <Dialog
       open={!!pedido}
       onClose={onClose}
-      size="lg"
+      size="2xl"
       title={pedido ? `Pedido · ${pedido.cliente}` : ""}
       description={pedido ? `Entrega: ${etiquetaDia(pedido.fechaEntrega)}` : ""}
       footer={
@@ -506,10 +506,10 @@ export function PedidoDetalle({
                   <table className="w-full min-w-[420px]">
                     <thead>
                       <tr className="text-xs">
-                        <th>Producto</th>
-                        <th className="w-20">Cant.</th>
-                        <th className="w-28">Precio</th>
-                        <th className="w-28">Subtotal</th>
+                        <th className="px-3 py-2.5">Producto</th>
+                        <th className="w-20 py-2.5">Cant.</th>
+                        <th className="w-28 py-2.5">Precio</th>
+                        <th className="w-28 py-2.5">Subtotal</th>
                       </tr>
                     </thead>
                     <tbody>

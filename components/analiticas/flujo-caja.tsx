@@ -48,7 +48,7 @@ export function FlujoCaja({
         </p>
       ) : (
         <>
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
               Ingresos
@@ -67,7 +67,7 @@ export function FlujoCaja({
             {ultimo && (
               <span className="ml-auto text-[11px] font-semibold tabular-nums">
                 caja actual:{" "}
-                <span className={ultimo.acumulado >= 0 ? "text-emerald-600" : "text-red-500"}>
+                <span className={ultimo.acumulado >= 0 ? "text-emerald-700" : "text-red-600"}>
                   {fmtUsd(ultimo.acumulado)}
                 </span>
               </span>
@@ -125,11 +125,11 @@ export function FlujoCaja({
                   title={`${m.label}: ingresos ${fmtUsd(m.ingresos)} · egresos ${fmtUsd(m.egresos)}`}
                 >
                   <div
-                    className="h-[140px] w-[38%] origin-bottom rounded-t-md bg-emerald-500 transition-transform duration-300 ease-[cubic-bezier(0.77,0,0.175,1)]"
+                    className="h-[140px] w-[38%] max-w-20 origin-bottom rounded-t-md bg-emerald-500 transition-transform duration-300 ease-[cubic-bezier(0.77,0,0.175,1)]"
                     style={{ transform: `scaleY(${Math.max(4 / 140, m.ingresos / maxFlujo)})` }}
                   />
                   <div
-                    className="h-[140px] w-[38%] origin-bottom rounded-t-md bg-red-400 transition-transform duration-300 ease-[cubic-bezier(0.77,0,0.175,1)]"
+                    className="h-[140px] w-[38%] max-w-20 origin-bottom rounded-t-md bg-red-400 transition-transform duration-300 ease-[cubic-bezier(0.77,0,0.175,1)]"
                     style={{ transform: `scaleY(${Math.max(4 / 140, m.egresos / maxFlujo)})` }}
                   />
                 </div>
@@ -137,7 +137,7 @@ export function FlujoCaja({
                 <span
                   className={cn(
                     "text-[10px] font-medium tabular-nums",
-                    m.neto >= 0 ? "text-emerald-600" : "text-red-500",
+                    m.neto >= 0 ? "text-emerald-700" : "text-red-600",
                   )}
                 >
                   {fmtUsd(m.neto)}

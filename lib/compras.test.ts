@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   costoFinalUnitario,
+  agruparCarrito,
+  agruparLineas,
+  quitarSerie,
   erroresCompraStock,
   prorratearCostos,
   resumenCompraStock,
@@ -243,5 +246,45 @@ describe("erroresCompraStock", () => {
         { tipo: "repuesto", detalle: "Pantalla", cantidad: 0, costoUsd: 10, repuestoId: "r1" },
       ]),
     ).toHaveLength(1);
+  });
+});
+
+describe("Varios iguales en el carrito", () => {
+  const ipads: ItemCompraStock = {
+    tipo: "otro", detalle: "iPad Air", cantidad: 3, costoUsd: 400, otroId: "o1",
+    unidades: ["S1", "S2", "S3"].map((serial) => ({ serial, costoUsd: 400 })),
+  };
+
+  it("junta los celulares iguales y deja aparte el de otro costo", () => {
+    const g = agruparCarrito([celular("1", 100), celular("2", 100), ipads, celular("3", 120)]);
+    expect(g.map((x) => [x.detalle, x.cantidad, x.subtotalUsd])).toEqual([
+      [celular("1", 100).detalle, 2, 200],
+      ["iPad Air", 3, 1200],
+      [celular("3", 120).detalle, 1, 120],
+    ]);
+    expect(g[0].series).toEqual([{ serie: "1", idx: 0 }, { serie: "2", idx: 1 }]);
+    expect(g[1].series.map((s) => s.serie)).toEqual(["S1", "S2", "S3"]);
+  });
+
+  it("quitar una serie saca solo esa unidad", () => {
+    const items = [celular("1"), celular("2"), ipads];
+    expect(quitarSerie(items, 0, "1")).toEqual([items[1], ipads]);
+    const [, , otro] = quitarSerie(items, 2, "S2");
+    expect(otro).toMatchObject({ cantidad: 2, unidades: [{ serial: "S1" }, { serial: "S3" }] });
+    expect(quitarSerie([{ ...ipads, cantidad: 1, unidades: [ipads.unidades![0]] }], 0, "S1")).toEqual([]);
+  });
+
+  it("las series de Otros también se controlan", () => {
+    expect(erroresCompraStock([ipads])).toEqual([]);
+    expect(erroresCompraStock([ipads], ["s2"])).toHaveLength(1);
+    expect(erroresCompraStock([ipads, { ...ipads, cantidad: 1, unidades: [{ serial: "S3", costoUsd: 1 }] }])).toHaveLength(1);
+  });
+
+  it("agruparLineas junta las líneas iguales de una compra guardada", () => {
+    const l = { detalle: "iPhone", cantidad: 1, costoUsd: 100 };
+    expect(agruparLineas([l, l, { ...l, costoUsd: 90 }])).toEqual([
+      { ...l, cantidad: 2 },
+      { ...l, costoUsd: 90 },
+    ]);
   });
 });

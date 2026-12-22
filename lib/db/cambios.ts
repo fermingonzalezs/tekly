@@ -12,6 +12,8 @@ import {
 } from "@/lib/cambios";
 import { margenVenta } from "@/lib/ventas";
 import { precioOtroUsd } from "@/lib/precios";
+import { vendible } from "@/lib/carrito-venta";
+import { estadoUnidad } from "@/lib/otros";
 import type { CambioItem, Venta } from "@/lib/types";
 
 export type RegistrarCambioInput = {
@@ -63,8 +65,8 @@ async function leerReemplazo(n: RegistrarCambioInput["nuevo"], dolar: number): P
   if (n.otroId) {
     const o = await getOtroItem(n.otroId);
     if (o.serializado) {
-      const u = o.unidades.find((x) => x.serial === n.otroSerial);
-      if (!u || !["disponible", "reservado", undefined].includes(u.estado)) {
+      const u = o.unidades.find((x) => x.serial === n.otroSerial && vendible(estadoUnidad(x)));
+      if (!u) {
         throw new Error("La unidad de reemplazo ya no está disponible.");
       }
       return {

@@ -32,7 +32,7 @@ El stock de repuestos y la cantidad de «Otros» no deberían quedar en negativo
 
 - El **IMEI/número de serie no se puede repetir** dentro de tu organización (lo impone la base).
 - Los ítems **no se borran de verdad**: se dan de baja (lógica) para no romper el historial. Sólo el admin puede eliminarlos.
-- Un **vendedor** no ve costo ni margen en Celulares/Notebooks ni en la carga en bulk de seriales.
+- Un **vendedor** no ve costo ni margen en Celulares/Notebooks ni puede sumar unidades desde un producto de «Otros».
 - La cantidad de un producto serializado no se edita a mano: se carga o se agrega unidad por unidad.
 - Recuentos e Importar CSV por ahora cubren **celulares** (no notebooks).
 
@@ -57,7 +57,7 @@ Con una compra: «Ingresar equipo» → «Repuesto» (o «Reponer» desde la tar
 No. Una **compra** suma stock real; **Recuento** cuenta lo que hay y deja las diferencias para que un admin las revise. Ver [Recuento](/ayuda/inventario/recuento).
 
 **¿Puedo importar mi stock del sistema anterior?**
-Sí, por CSV, en **Configuración → Importar datos** o desde Inventario. Ver [Importar stock por CSV](/ayuda/inventario/importar-csv).
+Sí, por CSV, en **Compras → Importar datos** (solo admin y mientras la organización no tiene datos). Ver [Importar stock por CSV](/ayuda/inventario/importar-csv).
 
 **¿Qué significan los estados de un celular o notebook?**
 «En revisión» (recién ingresado), «Disponible» (vendible), «Depósito» (en stock, guardado fuera del local; también se vende), «Reservado» (con turno o reserva), «Vendido» y «Extraviado». Ver [Celulares](/ayuda/inventario/celulares).

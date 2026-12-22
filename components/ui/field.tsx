@@ -1,6 +1,15 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  forwardRef,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { cn } from "@/lib/utils";
 
 // En el server `useLayoutEffect` avisa por consola; allá no hay nada que medir.
@@ -21,15 +30,33 @@ function anchoTexto(texto: string, font: string): number {
 const base =
   "h-9 w-full rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none transition-colors focus:border-accent disabled:bg-neutral-50 disabled:text-neutral-400";
 
+/** `id` del label del `Field` que envuelve a la casilla: así un lector de
+ * pantalla anuncia «Nombre» sin pasar `id`/`htmlFor` en cada formulario. */
+const LabelDeCampo = createContext<string | undefined>(undefined);
+
+/** `aria-labelledby` del `Field`, salvo que la casilla traiga su propio nombre
+ * o su propio `id` (label asociado a mano). */
+function useNombreDeCampo(props: {
+  id?: string;
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+}): string | undefined {
+  const delCampo = useContext(LabelDeCampo);
+  return props["aria-labelledby"] ?? (props["aria-label"] || props.id ? undefined : delCampo);
+}
+
 export function Label({
   children,
   className,
+  id,
 }: {
+  id?: string;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <label
+      id={id}
       className={cn(
         "mb-1 block text-[11px] font-semibold uppercase tracking-wider text-neutral-500",
         className,
@@ -44,7 +71,8 @@ export const Input = forwardRef<
   HTMLInputElement,
   React.InputHTMLAttributes<HTMLInputElement>
 >(function Input({ className, ...props }, ref) {
-  return <input ref={ref} className={cn(base, className)} {...props} />;
+  const nombre = useNombreDeCampo(props);
+  return <input ref={ref} className={cn(base, className)} {...props} aria-labelledby={nombre} />;
 });
 
 /**
@@ -58,6 +86,7 @@ export function Select({
   ...props
 }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   const ref = useRef<HTMLSelectElement>(null);
+  const nombre = useNombreDeCampo(props);
 
   const ajustar = useCallback(() => {
     const el = ref.current;
@@ -98,6 +127,7 @@ export function Select({
       ref={ref}
       className={cn(base, "pr-8", className)}
       {...props}
+      aria-labelledby={nombre}
       onChange={(e) => {
         onChange?.(e);
         // No controlado (sin `value`): el efecto no se entera del cambio.
@@ -111,10 +141,12 @@ export function Textarea({
   className,
   ...props
 }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const nombre = useNombreDeCampo(props);
   return (
     <textarea
       className={cn(base, "h-auto py-2 leading-relaxed", className)}
       {...props}
+      aria-labelledby={nombre}
     />
   );
 }
@@ -130,10 +162,11 @@ export function Field({
   className?: string;
   labelClassName?: string;
 }) {
+  const id = useId();
   return (
     <div className={className}>
-      <Label className={labelClassName}>{label}</Label>
-      {children}
+      <Label id={id} className={labelClassName}>{label}</Label>
+      <LabelDeCampo.Provider value={id}>{children}</LabelDeCampo.Provider>
     </div>
   );
 }

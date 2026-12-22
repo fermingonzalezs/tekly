@@ -4,34 +4,50 @@ resumen: "Cómo registrar una compra: proveedor, pago, productos que entran al s
 seccion: compras
 roles: [admin, tecnico]
 orden: 2
-actualizado: 2026-11-25
+actualizado: 2026-12-21
 ---
 
 En **Compras / Ingresos**, el botón **«Nueva compra»** registra lo que comprás. **Es la única forma de cargar stock nuevo**: Inventario es para ver, editar y hacer recuentos.
 
-<Paso n={1} titulo="Proveedor y pago">
-Escribí el **Proveedor** (obligatorio en toda compra; texto libre, si no existe se crea solo), elegí el **Medio de pago** y la **Caja** de la que sale la plata: salen de tus **cajas reales** (los medios sin caja aparecen «(sin caja)»; creala en Cajas con su medio y su moneda). Con **«Registrar movimiento»** tildado (lo normal) la compra registra el egreso en esa caja; destildalo si no hubo pago (un equipo propio, algo que apareció en un recuento).
+El formulario tiene **dos pasos**: **1 · Qué compraste** y **2 · Pago**. Si falta algo para seguir, te lo dice abajo.
+
+<Paso n={1} titulo="¿Qué compraste y a quién?">
+Elegí **«Mercadería»** si lo que compraste entra al stock, o **«Un gasto»** si no (herramientas, insumos): ahí escribís el detalle, la cantidad y el costo. En **«¿A quién?»** va el proveedor: es obligatorio y, si no existe, se crea solo.
 </Paso>
 
-<Paso n={2} titulo="¿Sube al stock?">
-Con **«Subir al stock»** tildado (lo normal), los productos se cargan en Inventario al guardar. Destildalo para una compra que es solo gasto (herramientas, insumos): ahí cargás ítems de texto libre, como siempre.
+<Paso n={2} titulo="Productos">
+Si tenés la lista del proveedor, usá **«Leer con IA»**. Para cargar de a uno, usá los botones **Celular**, **Notebook**, **Repuesto** u **Otro producto**. Cada uno abre el mismo formulario de alta de Inventario: en celulares y notebooks la **variante** es obligatoria. El costo que escribís es el **unitario**. Cada producto se suma a la lista de la compra; podés quitarlo antes de guardar.
 </Paso>
 
-<Paso n={3} titulo="Productos">
-Usá los botones **Celular**, **Notebook**, **Repuesto** u **Otro producto**. Cada uno abre el mismo formulario de alta de Inventario: en celulares y notebooks la **variante** es obligatoria. El costo que escribís es el **unitario**. Cada producto se suma a la lista de la compra; podés quitarlo antes de guardar.
+<Aviso titulo="Varios iguales: diez del mismo modelo de una vez">
+Sirve para celulares, notebooks y cualquier producto de una categoría con número de serie. Elegí **«Varios iguales»** arriba del formulario, completá los datos **una sola vez** (variante, costo, precio) y poné los **IMEI o números de serie, uno por renglón**: escritos, pegados o con un lector de código de barras.
+
+- Te va contando cuántos son y el total. Si alguno está repetido o ya está en el stock, te dice cuál.
+- En la compra quedan en una sola fila («× 10»). Tocá **«Ver las 10»** para ver las series o sacar una.
+- En Inventario entra cada uno por separado, con su serie.
+</Aviso>
+
+<Aviso titulo="Leer con IA: cargar muchos equipos juntos">
+Tocá **«Leer con IA»**, elegí **Celulares** o **Notebooks** y pegá la lista del proveedor tal como te la pasaron (WhatsApp, Excel, notas). La IA la ordena en una tabla: revisá cada fila, elegí la **variante** donde falte y tocá **«Agregar a la compra»**.
+
+- Si hay **un solo monto** por equipo se toma como **costo**. El precio que falta se completa con el de la variante.
+- Las filas con error o con un IMEI/serie repetido hay que corregirlas o quitarlas antes de agregar.
+- Los equipos quedan en **«Disponible»**, salvo que cambies el Estado en la tabla. Entran al stock **recién cuando guardás la compra**.
+- Hay un límite de lecturas por mes para toda la organización, según el plan: **30** en la prueba y Starter, **100** en Business y **300** en Business+. Solo cuentan las que salen bien, y se renuevan el día 1.
+- **«Retomar la última lectura»** trae de nuevo el resultado anterior sin gastar otra.
+</Aviso>
+
+<Paso n={3} titulo="Pago: envío y otros costos">
+Tocá **«Siguiente: pago»**. Envío, flete o comisiones van en **«Envío y otros costos»**, en dólares: se reparten entre los productos según su costo, y abajo ves el **costo final de cada uno** (es el que queda en Inventario).
 </Paso>
 
-<Paso n={4} titulo="Costos adicionales">
-Envío, flete o comisiones van en **Costos adicionales (USD)**: se reparten entre los productos según su costo, y el **Costo final** de cada uno ya los incluye (es el costo que queda en Inventario).
+<Paso n={4} titulo="¿De dónde salió la plata?">
+Con **«De una caja»** elegís el medio de pago y la caja, y al guardar se registra un **egreso** por el total. Si la caja es en pesos, se descuenta en pesos y se guarda la cotización. Con **«No descontar»** la compra no toca ninguna caja (un equipo propio, algo que apareció en un recuento) y queda con medio de pago «Otro». Los medios sin caja aparecen «(sin caja)»: creala en Cajas.
 </Paso>
 
 <Paso n={5} titulo="Guardá">
-**«Guardar y subir al stock»** crea la compra (en estado «Recibida»), los celulares y notebooks en **«En revisión»** y suma las unidades de repuestos y otros. Todo queda en la pestaña **Ingresos**.
+El cuadro **«Al guardar»** resume qué va a pasar: cuántos productos entran al stock y cuánta plata sale de qué caja. **«Guardar compra»** la crea: la mercadería queda «Recibida» y aparece en la pestaña **Ingresos** (los celulares y notebooks que cargás de a uno entran **«En revisión»**); un gasto queda «Pendiente» hasta que lo marques recibido.
 </Paso>
-
-<Aviso titulo="El movimiento de caja" tono="info">
-Con **«Registrar movimiento»**, al guardar se registra un **egreso** por el total en la caja elegida (ej. U$2.000 en la caja de dólares). Sin tildarlo, la compra se guarda sin movimiento. Si pagás en pesos, se guarda la cotización.
-</Aviso>
 
 ## Pestaña Ingresos
 
@@ -46,7 +62,7 @@ Al eliminar una compra que subió al stock podés tildar **«Sacar del stock lo 
 - Una compra que sube al stock necesita al menos un producto; un IMEI o número de serie no puede repetirse ni existir ya en el stock.
 - **Toda compra necesita proveedor**, suba o no al stock.
 - Una compra que no sube al stock necesita además al menos un **ítem** con detalle, cantidad y un total mayor a cero.
-- El stock que ya tenías antes de empezar con Tekly se carga una vez desde **Configuración → Importar datos**, no con compras.
+- El stock que ya tenías antes de empezar con Tekly se carga una vez desde **Compras → Importar datos**, no con compras. El botón aparece solo mientras tu organización no tiene datos.
 
 ## Relacionados
 

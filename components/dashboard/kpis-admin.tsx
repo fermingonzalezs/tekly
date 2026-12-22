@@ -40,7 +40,7 @@ export function KpisAdmin({ metrics }: { metrics: MetricaDashboard[] }) {
           >
             {m.value}
           </p>
-          <div className="mt-2.5 flex min-h-[20px] items-center gap-1.5">
+          <div className="mt-2.5 flex min-h-[20px] flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
             {m.delta !== undefined ? (
               <Delta
                 value={m.delta}
@@ -49,7 +49,7 @@ export function KpisAdmin({ metrics }: { metrics: MetricaDashboard[] }) {
               />
             ) : null}
             <span className={cn("text-[11px]", m.destacada ? "text-white/70" : "text-neutral-500")}>
-              {m.deltaHint}
+              {m.delta === undefined && m.deltaHint?.startsWith("vs ") ? "sin mes anterior" : m.deltaHint}
             </span>
           </div>
         </Card>

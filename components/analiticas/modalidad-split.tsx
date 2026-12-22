@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { CHART_COLORS } from "@/lib/chart";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import type { ModalidadVenta } from "@/lib/types";
 import type { ResumenModalidad } from "@/lib/ventas";
 
@@ -20,7 +20,7 @@ export function ModalidadSplit({ data }: { data: ResumenModalidad[] }) {
     { label: "Facturación", valor: (r) => fmtUsd(Math.round(r.facturacion)) },
     { label: "Operaciones", valor: (r) => String(r.operaciones) },
     { label: "Ticket promedio", valor: (r) => (r.operaciones ? fmtUsd(Math.round(r.ticketPromedio)) : "—") },
-    { label: "Margen", valor: (r) => (r.margenPct !== null ? `${r.margenPct.toFixed(1)}%` : "—") },
+    { label: "Margen", valor: (r) => (r.margenPct !== null ? fmtPorc(r.margenPct, 1) : "—") },
   ];
 
   return (
@@ -36,7 +36,7 @@ export function ModalidadSplit({ data }: { data: ResumenModalidad[] }) {
           <div
             className="mt-2 flex h-9 w-full overflow-hidden rounded-md bg-neutral-100"
             role="img"
-            aria-label={data.map((r) => `${r.label} ${r.pct.toFixed(0)}%`).join(", ")}
+            aria-label={data.map((r) => `${r.label} ${fmtPorc(r.pct)}`).join(", ")}
           >
             {data
               .filter((r) => r.pct > 0)
@@ -51,7 +51,7 @@ export function ModalidadSplit({ data }: { data: ResumenModalidad[] }) {
                       className="rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white"
                       style={{ background: "rgba(255,255,255,.25)" }}
                     >
-                      {r.pct.toFixed(0)}%
+                      {fmtPorc(r.pct)}
                     </span>
                   )}
                 </div>

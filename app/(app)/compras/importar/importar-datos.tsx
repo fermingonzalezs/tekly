@@ -1,14 +1,12 @@
 "use client";
 
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Papa from "papaparse";
 import {
   CheckCircle2,
   Download,
   ExternalLink,
-  Plus,
   RotateCcw,
-  Trash2,
   FileSpreadsheet,
   Laptop,
   Smartphone,
@@ -17,31 +15,19 @@ import {
   Users,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import { VarianteDialog } from "@/components/inventario/variante-dialog";
-import {
-  agruparPorGrupo,
-  buscarVariante,
-  claveVariante,
-  nombreVariante,
-  ordenarGrupos,
-} from "@/lib/variantes";
-import type { Variante, VarianteCategoria } from "@/lib/types";
-import { Input, Select, Textarea } from "@/components/ui/field";
+import { Chip, useRevisionFilas } from "@/components/importar/revision-filas";
+import type { Variante } from "@/lib/types";
+import { Textarea } from "@/components/ui/field";
 import { IA_MAX_CARACTERES, etiquetaLecturasRestantes, type EntidadImportacion } from "@/lib/ia-lecturas";
 import { useVolverAlOnboarding } from "@/components/onboarding/volver-al-onboarding";
-import { dotClass, type Tone } from "@/lib/status";
 import {
   CLIENTE_CSV_HEADERS,
   CELULAR_CSV_HEADERS,
   COLUMNAS_CELULAR,
   COLUMNAS_CLIENTE,
   COLUMNAS_NOTEBOOK,
-  completarFila,
-  montoParaMostrar,
-  opcionDe,
-  ordenColumnas,
   type ColumnaImport,
   NOTEBOOK_CSV_HEADERS,
   notebookTemplateCsv,
@@ -54,9 +40,7 @@ import {
   parseClienteRow,
   parseCelularRow,
   remapFilas,
-  evaluarFilas,
   type ClienteImportInput,
-  type EstadoFilaPreview,
   type FilaCruda,
   type ParseResult,
 } from "@/lib/importacion";
@@ -115,15 +99,6 @@ function abrirPlanillaNueva() {
   if (ventana) ventana.opener = null;
 }
 
-function Chip({ tone, label }: { tone: Tone; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass[tone]}`} />
-      {label}
-    </span>
-  );
-}
-
 function ResultadoLista({
   rows,
 }: {
@@ -134,199 +109,10 @@ function ResultadoLista({
   return (
     <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg bg-neutral-50 p-2 text-[11px]">
       {problemas.map((r) => (
-        <p key={r.rowNum} className={r.status === "error" ? "text-red-600" : "text-amber-600"}>
+        <p key={r.rowNum} className={r.status === "error" ? "text-red-600" : "text-amber-700"}>
           Fila {r.rowNum}: {r.detail}
         </p>
       ))}
-    </div>
-  );
-}
-
-const TONO_ESTADO: Record<EstadoFilaPreview["status"], { tone: Tone; label: string }> = {
-  ok: { tone: "green", label: "Lista" },
-  error: { tone: "red", label: "Error" },
-  duplicate: { tone: "amber", label: "Duplicada" },
-};
-
-const CELDA = "h-8 min-w-[7.5rem] px-2 text-center text-xs";
-
-/** Monto en dólares: `U$ 1.300` a la vista; al editar, solo dígitos. */
-function MontoCelda({
-  valor,
-  onChange,
-  ariaLabel,
-}: {
-  valor: string;
-  onChange: (v: string) => void;
-  ariaLabel: string;
-}) {
-  const [editando, setEditando] = useState(false);
-  return (
-    <Input
-      inputMode="numeric"
-      value={editando ? valor : montoParaMostrar(valor)}
-      placeholder="U$ 0"
-      onFocus={() => setEditando(true)}
-      onBlur={() => setEditando(false)}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
-      aria-label={ariaLabel}
-      className={`${CELDA} tabular-nums`}
-    />
-  );
-}
-
-/** Preview editable: una fila por equipo/cliente, una columna por campo de la
- * plantilla (`estado` primero). La validez de cada fila no ocupa una columna:
- * va como un punto al lado del número y, si hay problema, en una línea debajo.
- * Cada cambio recalcula el estado de las filas (`evaluarFilas`). */
-function TablaEditable({
-  headers,
-  columnas,
-  filas,
-  estados,
-  onCambiar,
-  onQuitar,
-  orden: ordenProp,
-  renderCeldaExtra,
-  bloqueadas,
-}: {
-  headers: readonly string[];
-  columnas: Record<string, ColumnaImport>;
-  filas: FilaCruda[];
-  estados: EstadoFilaPreview[];
-  onCambiar: (rowNum: number, campo: string, valor: string) => void;
-  onQuitar: (rowNum: number) => void;
-  /** Orden de columnas ya resuelto (celulares mete la virtual «varianteId»). */
-  orden?: string[];
-  /** Celda propia por columna (la variante, que no es un input de texto). */
-  renderCeldaExtra?: (campo: string, fila: FilaCruda) => React.ReactNode | null;
-  /** Columnas de solo lectura para esa fila (datos que define la variante). */
-  bloqueadas?: (fila: FilaCruda) => string[];
-}) {
-  const orden = ordenProp ?? ordenColumnas(headers);
-  return (
-    <div className="max-h-[28rem] overflow-auto rounded-xl border border-neutral-200">
-      <table className="w-full text-center text-xs">
-        <thead className="sticky top-0 z-10">
-          <tr className="text-xs">
-            <th className="px-2 py-2">#</th>
-            {orden.map((h) => (
-              <th key={h} className="whitespace-nowrap px-2 py-2">
-                {columnas[h]?.label ?? h}
-              </th>
-            ))}
-            <th className="px-2 py-2">
-              <span className="sr-only">Quitar</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((fila, i) => {
-            const estado = estados[i];
-            const tono = TONO_ESTADO[estado.status];
-            return (
-              <Fragment key={fila.rowNum}>
-                <tr>
-                  <td className="px-2 py-1.5">
-                    <span
-                      className="inline-flex items-center gap-1.5 tabular-nums text-neutral-500"
-                      title={estado.detail ?? tono.label}
-                    >
-                      <span className={`h-1.5 w-1.5 rounded-full ${dotClass[tono.tone]}`} />
-                      {fila.rowNum}
-                      <span className="sr-only">{tono.label}</span>
-                    </span>
-                  </td>
-                  {orden.map((h) => {
-                    const col = columnas[h] ?? { label: h };
-                    const valor = fila.raw[h] ?? "";
-                    const label = `${col.label}, fila ${fila.rowNum}`;
-                    const cambiar = (v: string) => onCambiar(fila.rowNum, h, v);
-                    const extra = renderCeldaExtra?.(h, fila);
-                    if (extra) {
-                      return (
-                        <td key={h} className="px-1 py-1.5">
-                          {extra}
-                        </td>
-                      );
-                    }
-                    if (col.monto) {
-                      return (
-                        <td key={h} className="px-1 py-1.5">
-                          <MontoCelda valor={valor} onChange={cambiar} ariaLabel={label} />
-                        </td>
-                      );
-                    }
-                    if (col.opciones) {
-                      // Si lo que vino no es ninguna opción, queda a la vista como
-                      // «valor» para que se vea qué había, y la fila marca el error.
-                      const elegida = opcionDe(col, valor);
-                      return (
-                        <td key={h} className="px-1 py-1.5">
-                          <Select
-                            value={elegida?.value ?? ""}
-                            onChange={(e) => cambiar(e.target.value)}
-                            aria-label={label}
-                            className={`${CELDA} [text-align-last:center]`}
-                          >
-                            {!elegida && (
-                              <option value="" disabled>
-                                {valor.trim() ? `«${valor.trim()}» · elegí` : "Elegí…"}
-                              </option>
-                            )}
-                            {col.opciones.map((o) => (
-                              <option key={o.value} value={o.value}>
-                                {o.label}
-                              </option>
-                            ))}
-                          </Select>
-                        </td>
-                      );
-                    }
-                    const noAplica =
-                      (col.deshabilitada?.(fila.raw) ?? false) ||
-                      (bloqueadas?.(fila) ?? []).includes(h);
-                    return (
-                      <td key={h} className="px-1 py-1.5">
-                        <Input
-                          value={noAplica ? "" : valor}
-                          disabled={noAplica}
-                          placeholder={noAplica ? "No aplica" : undefined}
-                          inputMode={col.entero ? "numeric" : undefined}
-                          onChange={(e) =>
-                            cambiar(col.entero ? e.target.value.replace(/\D/g, "") : e.target.value)
-                          }
-                          aria-label={label}
-                          className={col.entero ? `${CELDA} tabular-nums` : CELDA}
-                        />
-                      </td>
-                    );
-                  })}
-                  <td className="px-1 py-1.5">
-                    <IconButton
-                      aria-label={`Quitar fila ${fila.rowNum}`}
-                      icon={Trash2}
-                      variant="danger-ghost"
-                      size="sm"
-                      onClick={() => onQuitar(fila.rowNum)}
-                    />
-                  </td>
-                </tr>
-                {estado.detail && (
-                  <tr>
-                    <td
-                      colSpan={orden.length + 2}
-                      className={`px-2 pb-2 pt-0 text-[11px] leading-tight ${estado.status === "error" ? "text-red-600" : "text-amber-700"}`}
-                    >
-                      Fila {fila.rowNum} · {tono.label}: {estado.detail}
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
     </div>
   );
 }
@@ -371,7 +157,6 @@ function ImportCard<T>({
   variantes?: Variante[];
 }) {
   const [estado, setEstado] = useState<"idle" | "preview" | "done">("idle");
-  const [filas, setFilas] = useState<FilaCruda[]>([]);
   const [origen, setOrigen] = useState<"csv" | "ia">("csv");
   const [resultado, setResultado] = useState<ImportResult | null>(null);
   const [errorArchivo, setErrorArchivo] = useState<string | null>(null);
@@ -379,79 +164,19 @@ function ImportCard<T>({
   const [modoIa, setModoIa] = useState(false);
   const [textoIa, setTextoIa] = useState("");
   const [leyendo, startLectura] = useTransition();
+  const [avisoIa, setAvisoIa] = useState(false);
+  const conCupo = Number.isFinite(iaRestantes);
   const [ayudaPlanilla, setAyudaPlanilla] = useState<"pegar" | "csv" | null>(null);
-  const categoriaVariante: VarianteCategoria = entidad === "notebooks" ? "notebook" : "celular";
-  const [listaVariantes, setListaVariantes] = useState<Variante[]>(
-    (variantes ?? []).filter((v) => v.categoria === categoriaVariante),
-  );
-  const [creandoVariante, setCreandoVariante] = useState<FilaCruda | null>(null);
   const volverAlOnboarding = useVolverAlOnboarding();
+  const revision = useRevisionFilas<T>({ entidad, headers, columnas, parseRow, marcarDuplicados, variantes });
+  const { filas, validas, conError, duplicadas } = revision;
 
-  const conVariantes = variantes !== undefined;
-  const varianteDe = (fila: FilaCruda) =>
-    listaVariantes.find((v) => v.id === (fila.raw.varianteId ?? "")) ?? null;
-  const gruposVariantes = ordenarGrupos(
-    agruparPorGrupo(listaVariantes.filter((v) => v.activa)),
-  );
-
-  /** Columnas de la fila que define la variante (y que la fila no puede
-   * editar mientras la tenga elegida). */
-  function camposDeVariante(variante: Variante): Record<string, string> {
-    if (variante.categoria === "notebook") {
-      return {
-        modelo: variante.modelo,
-        memoria: variante.memoria,
-        almacenamiento: variante.almacenamiento,
-        ...(variante.pantalla ? { pantalla: variante.pantalla } : {}),
-        condicion: variante.condicion,
-      };
-    }
-    return {
-      modelo: variante.modelo,
-      almacenamiento: variante.almacenamiento,
-      condicion: variante.condicion,
-      ...(variante.color ? { color: variante.color } : {}),
-    };
+  /** Mismo preview editable para un CSV subido y para las filas de la IA. */
+  function armarPreview(filasRaw: Record<string, string>[], desde: "csv" | "ia") {
+    revision.armar(filasRaw);
+    setOrigen(desde);
+    setEstado("preview");
   }
-
-  /** Datos clave de una fila, para sugerir/agrupar por variante. */
-  function datosDeFila(raw: Record<string, string>) {
-    return {
-      categoria: categoriaVariante,
-      modelo: raw.modelo ?? "",
-      memoria: raw.memoria ?? "",
-      almacenamiento: raw.almacenamiento ?? "",
-      pantalla: categoriaVariante === "notebook" ? (raw.pantalla ?? "") : "",
-      condicion: raw.condicion ?? "",
-      color: categoriaVariante === "notebook" ? "" : (raw.color ?? ""),
-    };
-  }
-
-  /** Copia a la fila los datos clave de la variante elegida (el precio de la
-   * planilla se respeta: `precioPropio: true`). */
-  function aplicarVariante(rowNum: number, varianteId: string) {
-    const variante = listaVariantes.find((v) => v.id === varianteId);
-    if (!variante) return;
-    setFilas((prev) =>
-      prev.map((f) =>
-        f.rowNum === rowNum
-          ? {
-              ...f,
-              raw: {
-                ...f.raw,
-                varianteId: variante.id,
-                ...camposDeVariante(variante),
-              },
-            }
-          : f,
-      ),
-    );
-  }
-
-  const estados = useMemo(
-    () => evaluarFilas(filas, parseRow, marcarDuplicados),
-    [filas, parseRow, marcarDuplicados],
-  );
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -469,40 +194,8 @@ function ImportCard<T>({
     armarPreview(remap.filas, "csv");
   }
 
-  /** Mismo preview editable para un CSV subido y para las filas de la IA. */
-  function armarPreview(filasRaw: Record<string, string>[], desde: "csv" | "ia") {
-    setFilas(
-      filasRaw.map((raw, i) => {
-        const filaRaw = completarFila(
-          Object.fromEntries(headers.map((h) => [h, raw[h] ?? ""])),
-          columnas,
-        );
-        if (conVariantes) {
-          // Sugerencia: la variante activa que coincide con los datos de la
-          // fila (la primera con su color y, si no, la de cualquier color).
-          const sugerida = buscarVariante(listaVariantes, datosDeFila(filaRaw));
-          filaRaw.varianteId = sugerida?.id ?? "";
-        }
-        return { rowNum: i + 1, raw: filaRaw };
-      }),
-    );
-    setOrigen(desde);
-    setEstado("preview");
-  }
-
-  function cambiarCelda(rowNum: number, campo: string, valor: string) {
-    setFilas((prev) =>
-      prev.map((f) =>
-        f.rowNum === rowNum ? { ...f, raw: completarFila({ ...f.raw, [campo]: valor }, columnas) } : f,
-      ),
-    );
-  }
-
-  function quitarFila(rowNum: number) {
-    setFilas((prev) => prev.filter((f) => f.rowNum !== rowNum));
-  }
-
   function leerConIa() {
+    setAvisoIa(false);
     setErrorArchivo(null);
     startLectura(async () => {
       const res = await leerConIaAction(entidad, textoIa);
@@ -566,53 +259,15 @@ function ImportCard<T>({
 
   function reiniciar() {
     setEstado("idle");
-    setFilas([]);
+    revision.armar([]);
     setResultado(null);
     setErrorArchivo(null);
   }
 
-  /** Celda de la columna virtual «variante»: selector agrupado + alta con los
-   * datos de la fila. */
-  function celdaVariante(fila: FilaCruda) {
-    const actual = varianteDe(fila);
-    return (
-      <Select
-        value={actual?.id ?? ""}
-        onChange={(e) => {
-          if (e.target.value === "__nueva") {
-            setCreandoVariante(fila);
-            return;
-          }
-          aplicarVariante(fila.rowNum, e.target.value);
-        }}
-        aria-label={`Variante, fila ${fila.rowNum}`}
-        className={`${CELDA} min-w-[12rem] [text-align-last:center]`}
-      >
-        <option value="" disabled>
-          Elegí…
-        </option>
-        {gruposVariantes.map((g) => (
-          <optgroup key={g.clave} label={g.grupo}>
-            {g.variantes.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.sku} · {nombreVariante(v)}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-        <option value="__nueva">+ Nueva variante con estos datos</option>
-      </Select>
-    );
-  }
-
-  const validas = estados.filter((f) => f.status === "ok").length;
-  const conError = estados.filter((f) => f.status === "error").length;
-  const duplicadas = estados.filter((f) => f.status === "duplicate").length;
-
   return (
     <Card className={estado === "idle" ? "p-5" : "p-5 lg:col-span-2"}>
       <div className="space-y-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
               <Icon className="h-4 w-4" />
@@ -622,7 +277,7 @@ function ImportCard<T>({
               <p className="text-[13px] text-neutral-500">{descripcion}</p>
             </div>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
             <Button variant="outline" size="sm" icon={FileSpreadsheet} onClick={abrirEnSheets}>
               Google Sheets
             </Button>
@@ -644,7 +299,8 @@ function ImportCard<T>({
             />
             <p className="text-xs text-neutral-500">
               {textoIa.length.toLocaleString("es-AR")} / {IA_MAX_CARACTERES.toLocaleString("es-AR")}{" "}
-              caracteres · Tenés una sola lectura para este tipo: pegá la lista completa.
+              caracteres
+              {conCupo && " · Una sola lectura por organización para este tipo: pegá la lista completa."}
             </p>
             {errorArchivo && <p className="text-xs text-red-600">{errorArchivo}</p>}
             <div className="flex gap-2">
@@ -658,7 +314,7 @@ function ImportCard<T>({
               >
                 Cancelar
               </Button>
-              <Button icon={Sparkles} onClick={leerConIa} loading={leyendo} disabled={!textoIa.trim()}>
+              <Button icon={Sparkles} onClick={() => (conCupo ? setAvisoIa(true) : leerConIa())} loading={leyendo} disabled={!textoIa.trim()}>
                 {leyendo ? "Leyendo…" : "Leer con IA"}
               </Button>
             </div>
@@ -698,7 +354,7 @@ function ImportCard<T>({
                   <Button variant="link" icon={RotateCcw} onClick={retomarLectura} loading={leyendo}>
                     Retomar la lectura con IA
                   </Button>
-                  <span className="text-xs text-neutral-500">Ya usaste la lectura de este tipo</span>
+                  <span className="text-xs text-neutral-500">Tu organización ya usó la lectura de este tipo</span>
                 </>
               )}
             </div>
@@ -717,33 +373,11 @@ function ImportCard<T>({
               {duplicadas > 0 && <Chip tone="amber" label={`${duplicadas} duplicadas`} />}
               {conError > 0 && <Chip tone="red" label={`${conError} con error`} />}
             </div>
-            <TablaEditable
-              headers={headers}
-              columnas={columnas}
-              filas={filas}
-              estados={estados}
-              onCambiar={cambiarCelda}
-              onQuitar={quitarFila}
-              orden={
-                conVariantes
-                  ? ["estado", "varianteId", ...headers.filter((h) => h !== "estado")]
-                  : undefined
-              }
-              renderCeldaExtra={
-                conVariantes
-                  ? (campo, fila) => (campo === "varianteId" ? celdaVariante(fila) : null)
-                  : undefined
-              }
-              bloqueadas={
-                conVariantes
-                  ? (fila) => {
-                      const variante = varianteDe(fila);
-                      if (!variante) return [];
-                      return Object.keys(camposDeVariante(variante));
-                    }
-                  : undefined
-              }
-            />
+            {revision.tabla}
+            <p className="text-xs text-neutral-500">
+              Es la carga inicial: con {entidad} ya cargados, esta importación no vuelve a aparecer
+              cuando salgas de la pantalla.
+            </p>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={reiniciar} disabled={pending}>
                 Cancelar
@@ -762,7 +396,7 @@ function ImportCard<T>({
 
         {estado === "done" && resultado && (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-emerald-600">
+            <div className="flex items-center gap-2 text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
               <p className="text-sm font-medium">Importación completa</p>
             </div>
@@ -779,6 +413,35 @@ function ImportCard<T>({
         )}
       </div>
 
+      <Dialog
+        open={avisoIa}
+        onClose={() => setAvisoIa(false)}
+        title="Una sola lectura por organización"
+        footer={
+          <>
+            <Button variant="outline" fullOnMobile onClick={() => setAvisoIa(false)}>
+              Volver a revisar
+            </Button>
+            <Button variant="primary" fullOnMobile icon={Sparkles} onClick={leerConIa}>
+              Usar la lectura
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm text-neutral-700">
+          <p>
+            Tu organización puede leer <strong>{entidad}</strong> con IA{" "}
+            <strong>una sola vez</strong>. Es una para todo el negocio, no una por usuario, y no se
+            renueva.
+          </p>
+          <p>Antes de seguir, fijate que hayas pegado la lista completa.</p>
+          <p className="text-xs text-neutral-500">
+            Si la lectura falla, no se gasta. Después podés corregir los datos antes de importar, y
+            la carga por CSV no tiene límite.
+          </p>
+        </div>
+      </Dialog>
+
       <AyudaPlanillaDialog
         modo={ayudaPlanilla ?? "pegar"}
         abierto={ayudaPlanilla !== null}
@@ -786,51 +449,7 @@ function ImportCard<T>({
         onClose={() => setAyudaPlanilla(null)}
       />
 
-      {creandoVariante && (
-        <VarianteDialog
-          key={`import-variante-${creandoVariante.rowNum}`}
-          open
-          categoria={categoriaVariante}
-          onClose={() => setCreandoVariante(null)}
-          inicial={{
-            grupo: creandoVariante.raw.modelo ?? "",
-            modelo: creandoVariante.raw.modelo ?? "",
-            memoria: creandoVariante.raw.memoria ?? "",
-            almacenamiento: creandoVariante.raw.almacenamiento ?? "",
-            pantalla: creandoVariante.raw.pantalla ?? "",
-            condicion: creandoVariante.raw.condicion ?? "",
-            color: creandoVariante.raw.color ?? "",
-          }}
-          grupos={gruposVariantes.map((g) => g.grupo)}
-          skus={listaVariantes.map((v) => v.sku)}
-          onSaved={(v) => {
-            const clave = claveVariante(v);
-            const coincide = (f: FilaCruda) => {
-              const datos = datosDeFila(f.raw);
-              return (
-                claveVariante(datos) === clave ||
-                (v.color === "" && claveVariante({ ...datos, color: "" }) === clave)
-              );
-            };
-            setListaVariantes((prev) => [...prev, v]);
-            setFilas((prev) =>
-              prev.map((f) =>
-                !f.raw.varianteId && coincide(f)
-                  ? {
-                      ...f,
-                      raw: {
-                        ...f.raw,
-                        varianteId: v.id,
-                        ...camposDeVariante(v),
-                      },
-                    }
-                  : f,
-              ),
-            );
-            setCreandoVariante(null);
-          }}
-        />
-      )}
+      {revision.dialogo}
     </Card>
   );
 }
@@ -923,19 +542,40 @@ function AyudaPlanillaDialog({
 export function ImportarDatos({
   iaRestantes: iaRestantesInicial,
   variantes,
+  disponibles: disponiblesInicial,
 }: {
   iaRestantes: Record<EntidadImportacion, number>;
   /** Variantes de celulares y notebooks (obligatorias al importar). */
   variantes: Variante[];
+  /** Tipos que la organización todavía no cargó. */
+  disponibles: EntidadImportacion[];
 }) {
+  // Los de cuando se abrió la pantalla: al importar, el server refresca la
+  // página y la tarjeta desaparecería antes de mostrar el resultado.
+  const [disponibles] = useState(disponiblesInicial);
   // Una lectura con IA por tipo: lo actualiza la respuesta de cada lectura.
   const [iaRestantes, setIaRestantes] = useState(iaRestantesInicial);
   const ia = (entidad: EntidadImportacion) => ({
     iaRestantes: iaRestantes[entidad],
     onIaRestantes: (n: number) => setIaRestantes((prev) => ({ ...prev, [entidad]: n })),
   });
+  if (disponibles.length === 0) {
+    return (
+      <Card className="p-8 text-center">
+        <p className="text-sm font-semibold text-neutral-900">Tu organización ya tiene datos cargados</p>
+        <p className="mx-auto mt-1 max-w-md text-[13px] text-neutral-500">
+          La importación es solo para empezar. Los equipos nuevos se cargan con «Nueva compra» y los
+          clientes, desde su sección.
+        </p>
+        <ButtonLink href="/compras?accion=nueva-compra" className="mt-4">
+          Nueva compra
+        </ButtonLink>
+      </Card>
+    );
+  }
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {disponibles.includes("celulares") && (
       <ImportCard<CelularInput>
         titulo="Importar celulares"
         descripcion="Alta masiva de celulares existentes por IMEI"
@@ -953,6 +593,8 @@ export function ImportarDatos({
         }
         action={importCelularesAction}
       />
+      )}
+      {disponibles.includes("notebooks") && (
       <ImportCard<NotebookInput>
         titulo="Importar notebooks"
         descripcion="Alta masiva de notebooks existentes por número de serie"
@@ -972,6 +614,8 @@ export function ImportarDatos({
         }
         action={importNotebooksAction}
       />
+      )}
+      {disponibles.includes("clientes") && (
       <ImportCard<ClienteImportInput>
         titulo="Importar clientes"
         descripcion="Alta masiva de clientes existentes"
@@ -990,6 +634,7 @@ export function ImportarDatos({
         }
         action={importClientesAction}
       />
+      )}
     </div>
   );
 }

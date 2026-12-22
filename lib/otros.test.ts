@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ESTADOS_UNIDAD_OTRO,
+  cambiarEstadoUnidad,
+  coincideEstadoOtro,
+  conservarEstados,
+  otroCantidad,
+  otroCostoPromedio,
+  otroValorStock,
+  seriesOcupadasOtros,
   coincideBusquedaOtro,
   coincideSerie,
   movimientoStockOtro,
@@ -114,5 +122,77 @@ describe("seriesEnStock", () => {
   });
   it("por cantidad no tiene series", () => {
     expect(seriesEnStock(funda)).toEqual({ mas: 0, todas: [] });
+  });
+});
+
+const ipad = (unidades: { serial: string; estado?: string; costoUsd?: number }[]): OtroItem =>
+  ({
+    id: "o9", nombre: "iPad", categoriaId: "ipad", precioUsd: 500, serializado: true,
+    unidades: unidades.map((u) => ({ costoUsd: 300, ...u })),
+  }) as OtroItem;
+
+describe("estado de una unidad", () => {
+  it("«Vendido» no está entre los que se eligen", () => {
+    expect(ESTADOS_UNIDAD_OTRO).not.toContain("vendido");
+    expect(cambiarEstadoUnidad(ipad([{ serial: "A" }]), "A", "vendido").ok).toBe(false);
+  });
+  it("cambia solo esa unidad y dice cómo estaba", () => {
+    const r = cambiarEstadoUnidad(ipad([{ serial: "A" }, { serial: "B" }]), "B", "extraviado");
+    expect(r.ok && r.anterior).toBe("disponible");
+    expect(r.ok && r.unidades.map((u) => u.estado)).toEqual([undefined, "extraviado"]);
+  });
+  it("una vendida no se toca, y la misma serie reingresada sí", () => {
+    expect(cambiarEstadoUnidad(ipad([{ serial: "A", estado: "vendido" }]), "A", "disponible").ok).toBe(false);
+    const r = cambiarEstadoUnidad(ipad([{ serial: "A", estado: "vendido" }, { serial: "A" }]), "A", "deposito");
+    expect(r.ok && r.unidades.map((u) => u.estado)).toEqual(["vendido", "deposito"]);
+  });
+  it("serie inexistente, estado inventado o producto por cantidad: error", () => {
+    expect(cambiarEstadoUnidad(ipad([]), "A", "disponible").ok).toBe(false);
+    expect(cambiarEstadoUnidad(ipad([{ serial: "A" }]), "A", "x" as never).ok).toBe(false);
+    expect(cambiarEstadoUnidad(funda, "A", "disponible").ok).toBe(false);
+  });
+  it("se vende disponible, en depósito o reservado; el resto no", () => {
+    const vende = (estado: string) =>
+      movimientoStockOtro(ipad([{ serial: "A", estado }]), { cantidad: 1, serial: "A" }, "egreso").ok;
+    expect(["disponible", "deposito", "reservado"].every(vende)).toBe(true);
+    expect(["en_revision", "extraviado", "fallado", "vendido"].some(vende)).toBe(false);
+  });
+  it("con la serie repetida, vender y devolver miran la unidad correcta", () => {
+    const o = ipad([{ serial: "A", estado: "vendido" }, { serial: "A" }]);
+    const r = movimientoStockOtro(o, { cantidad: 1, serial: "A" }, "egreso");
+    expect(r.ok && "unidades" in r.patch && r.patch.unidades[1].estado).toBe("vendido");
+  });
+  it("guardar el formulario no pisa el estado que tiene la base", () => {
+    const base = [{ serial: "A", costoUsd: 1, estado: "vendido" as const }, { serial: "B", costoUsd: 1 }];
+    const pantalla = [
+      { serial: "A", costoUsd: 2 },
+      { serial: "B", costoUsd: 1, estado: "reservado" as const },
+      { serial: "C", costoUsd: 3 },
+    ];
+    expect(conservarEstados(base, pantalla)).toEqual([
+      { serial: "A", costoUsd: 2, estado: "vendido" },
+      { serial: "B", costoUsd: 1 },
+      { serial: "C", costoUsd: 3 },
+    ]);
+  });
+  it("lo vendido y lo extraviado no cuentan como stock", () => {
+    const o = ipad([
+      { serial: "A", costoUsd: 100 },
+      { serial: "B", costoUsd: 200, estado: "fallado" },
+      { serial: "C", costoUsd: 900, estado: "vendido" },
+      { serial: "D", costoUsd: 900, estado: "extraviado" },
+    ]);
+    expect(otroCantidad(o)).toBe(2);
+    expect(otroValorStock(o)).toBe(300);
+    expect(otroCostoPromedio(o)).toBe(150);
+  });
+  it("filtro por estado", () => {
+    expect(coincideEstadoOtro(ipad([{ serial: "A" }]), "disponible")).toBe(true);
+    expect(coincideEstadoOtro(ipad([{ serial: "A" }]), "fallado")).toBe(false);
+    expect(coincideEstadoOtro(funda, "disponible")).toBe(true);
+    expect(coincideEstadoOtro(funda, "reservado")).toBe(false);
+  });
+  it("series ocupadas: todas menos las vendidas", () => {
+    expect(seriesOcupadasOtros([funda, ipad([{ serial: "A" }, { serial: "B", estado: "vendido" }])])).toEqual(["A"]);
   });
 });

@@ -315,7 +315,7 @@ export function CajasClient({
     <Tabs
       value={tab}
       onChange={setTab}
-      className="w-full justify-between md:w-auto md:justify-start"
+      className="w-full md:w-auto"
       options={[
         { value: "movimientos", label: "Movimientos" },
         { value: "conciliaciones", label: "Conciliaciones" },
@@ -367,7 +367,7 @@ export function CajasClient({
               label={medioPagoCfg[medio].label}
               value={moneda === "usd" ? fmtUsd(total / RATE) : fmtArs(total)}
               hint={moneda === "usd" ? "≈ " + fmtArs(total) : "≈ " + fmtUsd(total / RATE)}
-              valueClassName={total < 0 ? "text-red-500" : undefined}
+              valueClassName={total < 0 ? "text-red-600" : undefined}
               active={medioFiltro === medio}
               onClick={() => setMedioFiltro(medioFiltro === medio ? null : medio)}
             />
@@ -395,7 +395,7 @@ export function CajasClient({
                   <Tabs
                     value={vista}
                     onChange={setVista}
-                    className="w-full justify-between sm:w-auto sm:justify-start"
+                    className="w-full sm:w-auto"
                     options={[
                       { value: "dia", label: "Desde conciliación" },
                       { value: "historial", label: "Historial" },
@@ -429,17 +429,17 @@ export function CajasClient({
                   className="flex w-full items-center gap-2 rounded-xl border border-neutral-100 px-3 py-2 text-left transition-colors hover:bg-neutral-50"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 truncate text-sm text-neutral-900">
+                    <p className="flex items-center gap-1.5 text-sm text-neutral-900">
                       {m.tipo === "ingreso" ? (
                         <ArrowDownLeft className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
                       ) : (
                         <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-red-400" />
                       )}
-                      <span className="truncate">{m.concepto}</span>
+                      <span className="line-clamp-2 break-words">{m.concepto}</span>
                       {m.etiqueta && <EtiquetaMov etiqueta={m.etiqueta} />}
                     </p>
-                    <p className="mt-0.5 truncate text-xs text-neutral-500">
-                      {vista === "historial" ? `${m.fecha} · ` : ""}
+                    <p className="mt-0.5 text-xs text-neutral-500">
+                      {m.fecha} ·{" "}
                       {m.hora} · {cajaDe(m).nombre} · {medioPagoCfg[m.medioPago].label}
                       {m.categoria && ` · ${categoriaGastoCfg[m.categoria].label}`}
                     </p>
@@ -448,20 +448,20 @@ export function CajasClient({
                     <p
                       className={cn(
                         "text-sm font-semibold tabular-nums",
-                        m.tipo === "ingreso" ? "text-emerald-600" : "text-red-500",
+                        m.tipo === "ingreso" ? "text-emerald-700" : "text-red-600",
                       )}
                     >
                       {m.tipo === "ingreso" ? "+" : "−"}
                       {money(cajaDe(m).moneda, m.monto)}
                     </p>
                     {cajaDe(m).moneda === "ars" && (
-                      <p className="text-[11px] text-neutral-400">≈ {fmtUsd(m.monto / RATE)}</p>
+                      <p className="text-[11px] text-neutral-500">≈ {fmtUsd(m.monto / RATE)}</p>
                     )}
                   </div>
                 </button>
               ))}
               {movs.length === 0 && (
-                <p className="px-3 py-10 text-center text-sm text-neutral-400">
+                <p className="px-3 py-10 text-center text-sm text-neutral-500">
                   {query
                     ? "Sin movimientos que coincidan con la búsqueda."
                     : hayFiltros
@@ -473,19 +473,16 @@ export function CajasClient({
               )}
             </div>
 
-            <table className="mt-3 hidden w-full text-sm md:table">
+            <table className="hidden w-full text-sm md:table">
               <thead>
-                <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-                  {vista === "historial" && (
-                    <th className={cn("px-5 py-2 text-center", thDivider)}>Fecha</th>
-                  )}
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Hora</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Concepto</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Caja</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Moneda</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Medio</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Usuario</th>
-                  <th className="px-5 py-2 text-center">Monto</th>
+                <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+                  <th className={cn("px-4 py-3", thDivider)}>Fecha</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Concepto</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Caja</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Moneda</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Medio</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Usuario</th>
+                  <th className="px-4 py-3">Monto</th>
                 </tr>
               </thead>
               <tbody>
@@ -495,18 +492,18 @@ export function CajasClient({
                     onClick={() => setOpenMov(m)}
                     className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
                   >
-                    {vista === "historial" && (
-                      <td className="px-5 py-2 text-center text-neutral-400">{m.fecha}</td>
-                    )}
-                    <td className="px-5 py-2 text-center text-neutral-400">{m.hora}</td>
-                    <td className="max-w-[220px] px-5 py-2">
+                    <td className="whitespace-nowrap px-4 py-2 text-neutral-700">
+                      {m.fecha}
+                      <span className="block text-xs text-neutral-500">{m.hora}</span>
+                    </td>
+                    <td className="max-w-[220px] px-3 py-2 lg:px-5">
                       <span className="flex items-center justify-center gap-2">
                         {m.tipo === "ingreso" ? (
                           <ArrowDownLeft className="h-4 w-4 shrink-0 text-emerald-500" />
                         ) : (
                           <ArrowUpRight className="h-4 w-4 shrink-0 text-red-400" />
                         )}
-                        <span className="truncate">{m.concepto}</span>
+                        <span className="truncate" title={m.concepto}>{m.concepto}</span>
                         {m.etiqueta && <EtiquetaMov etiqueta={m.etiqueta} />}
                       </span>
                       {m.categoria && (
@@ -521,9 +518,9 @@ export function CajasClient({
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-2 text-center text-neutral-500">{cajaDe(m).nombre}</td>
-                    <td className="px-5 py-2 text-center">
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                    <td className="px-3 py-2 lg:px-5 text-center text-neutral-500">{cajaDe(m).nombre}</td>
+                    <td className="px-3 py-2 lg:px-5 text-center">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                         <span
                           className={cn(
                             "h-1.5 w-1.5 rounded-full",
@@ -533,25 +530,25 @@ export function CajasClient({
                         {cajaDe(m).moneda.toUpperCase()}
                       </span>
                     </td>
-                    <td className="px-5 py-2 text-center">
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                    <td className="px-3 py-2 lg:px-5 text-center">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                         <span
                           className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[m.medioPago].tone])}
                         />
                         {medioPagoCfg[m.medioPago].label}
                       </span>
                     </td>
-                    <td className="px-5 py-2 text-center text-neutral-500">{m.usuario}</td>
+                    <td className="px-3 py-2 lg:px-5 text-center text-neutral-500">{m.usuario}</td>
                     <td
                       className={cn(
                         "px-5 py-2 text-center tabular-nums",
-                        m.tipo === "ingreso" ? "text-emerald-600" : "text-red-500",
+                        m.tipo === "ingreso" ? "text-emerald-700" : "text-red-600",
                       )}
                     >
                       {m.tipo === "ingreso" ? "+" : "−"}
                       {money(cajaDe(m).moneda, m.monto)}
                       {cajaDe(m).moneda === "ars" && (
-                        <span className="block text-[11px] font-normal text-neutral-400">
+                        <span className="block text-[11px] font-normal text-neutral-500">
                           ≈ {fmtUsd(m.monto / RATE)}
                         </span>
                       )}
@@ -562,7 +559,7 @@ export function CajasClient({
                   <tr>
                     <td
                       colSpan={vista === "historial" ? 8 : 7}
-                      className="px-5 py-10 text-center text-sm text-neutral-400"
+                      className="px-5 py-10 text-center text-sm text-neutral-500"
                     >
                       {query
                         ? "Sin movimientos que coincidan con la búsqueda."
@@ -721,13 +718,13 @@ export function CajasClient({
                   </span>
                 </div>
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5">
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full", c.moneda === "usd" ? dotClass.blue : dotClass.green)}
                     />
                     {c.moneda.toUpperCase()}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                     <span
                       className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[c.medioPago].tone])}
                     />
@@ -756,24 +753,24 @@ export function CajasClient({
             ))}
           </div>
 
-          <table className="mt-3 hidden w-full text-sm md:table">
+          <table className="hidden w-full text-sm md:table">
             <thead>
-              <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Creada</th>
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Caja</th>
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Descripción</th>
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Moneda</th>
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Medio</th>
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Recargo</th>
-                <th className={cn("px-5 py-2 text-center", thDivider)}>Estado</th>
-                <th className="px-5 py-2 text-center">Acciones</th>
+              <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+                <th className={cn("px-4 py-3", thDivider)}>Creada</th>
+                <th className={cn("px-4 py-3", thDivider)}>Caja</th>
+                <th className={cn("px-4 py-3", thDivider)}>Descripción</th>
+                <th className={cn("px-4 py-3", thDivider)}>Moneda</th>
+                <th className={cn("px-4 py-3", thDivider)}>Medio</th>
+                <th className={cn("px-4 py-3", thDivider)}>Recargo</th>
+                <th className={cn("px-4 py-3", thDivider)}>Estado</th>
+                <th className="px-3 py-2 lg:px-5 text-center">Acciones</th>
               </tr>
             </thead>
             <tbody>
               {cajas.map((c) => (
                 <tr key={c.id} className="border-t border-neutral-100 first:border-t-0">
-                  <td className="px-5 py-2.5 text-center text-neutral-500">{c.creadaEl}</td>
-                  <td className="px-5 py-2.5 text-center font-medium">{c.nombre}</td>
+                  <td className="px-3 py-2 lg:px-5.5 text-center text-neutral-500">{c.creadaEl}</td>
+                  <td className="px-3 py-2 lg:px-5.5 text-center font-medium">{c.nombre}</td>
                   <td
                     className={cn(
                      "max-w-[260px] truncate px-5 py-2.5 text-neutral-500",
@@ -782,34 +779,34 @@ export function CajasClient({
                   >
                     {c.descripcion || "—"}
                   </td>
-                  <td className="px-5 py-2.5 text-center">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <td className="px-3 py-2 lg:px-5.5 text-center">
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                       <span
                         className={cn("h-1.5 w-1.5 rounded-full", c.moneda === "usd" ? dotClass.blue : dotClass.green)}
                       />
                       {c.moneda.toUpperCase()}
                     </span>
                   </td>
-                  <td className="px-5 py-2.5 text-center">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <td className="px-3 py-2 lg:px-5.5 text-center">
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                       <span
                         className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[c.medioPago].tone])}
                       />
                       {medioPagoCfg[c.medioPago].label}
                     </span>
                   </td>
-                  <td className="px-5 py-2.5 text-center tabular-nums">
-                    {c.recargoPct > 0 ? `${c.recargoPct} %` : "—"}
+                  <td className="px-3 py-2 lg:px-5.5 text-center tabular-nums">
+                    {c.recargoPct > 0 ? `${c.recargoPct}%` : "—"}
                   </td>
-                  <td className="px-5 py-2.5 text-center">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                  <td className="px-3 py-2 lg:px-5.5 text-center">
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                       <span
                         className={cn("h-1.5 w-1.5 rounded-full", c.activa ? dotClass.green : dotClass.gray)}
                       />
                       {c.activa ? "Activa" : "Inactiva"}
                     </span>
                   </td>
-                  <td className="px-5 py-2.5">
+                  <td className="px-3 py-2 lg:px-5.5">
                     <div className="flex items-center justify-center">
                       <Button icon={Pencil}
                         onClick={() =>
@@ -849,7 +846,7 @@ export function CajasClient({
           openMov && (
             <>
               {esAdmin && openMov.conciliacionId && (
-                <span className="mr-auto text-[11px] text-neutral-400">
+                <span className="mr-auto text-[11px] text-neutral-500">
                   Ya conciliado — no se puede eliminar.
                 </span>
               )}
@@ -881,13 +878,13 @@ export function CajasClient({
                 <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                   Caja
                 </p>
-                <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">{cajaDe(openMov).nombre}</p>
+                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{cajaDe(openMov).nombre}</p>
               </Card>
               <Card className="p-2 text-center">
                 <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                   Moneda
                 </p>
-                <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">
+                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">
                   {cajaDe(openMov).moneda.toUpperCase()}
                 </p>
               </Card>
@@ -895,7 +892,7 @@ export function CajasClient({
                 <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                   Tipo
                 </p>
-                <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">
+                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">
                   {openMov.tipo === "ingreso" ? "Ingreso" : "Egreso"}
                 </p>
               </Card>
@@ -903,16 +900,16 @@ export function CajasClient({
                 <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                   Medio de pago
                 </p>
-                <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">
+                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">
                   {medioPagoCfg[openMov.medioPago].label}
                 </p>
               </Card>
               {openMov.categoria && (
                 <Card className="p-2 text-center">
-                  <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+                  <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                     Categoría
                   </p>
-                  <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">
+                  <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">
                     {categoriaGastoCfg[openMov.categoria].label}
                   </p>
                 </Card>
@@ -923,22 +920,22 @@ export function CajasClient({
                 </p>
                 <p
                   className={cn(
-                    "mt-1.5 truncate text-sm tabular-nums",
-                    openMov.tipo === "ingreso" ? "text-emerald-600" : "text-red-500",
+                    "mt-1.5 break-words text-sm tabular-nums",
+                    openMov.tipo === "ingreso" ? "text-emerald-700" : "text-red-600",
                   )}
                 >
                   {openMov.tipo === "ingreso" ? "+" : "−"}
                   {money(cajaDe(openMov).moneda, openMov.monto)}
                 </p>
                 {cajaDe(openMov).moneda === "ars" && (
-                  <p className="text-[11px] text-neutral-400">≈ {fmtUsd(openMov.monto / RATE)}</p>
+                  <p className="text-[11px] text-neutral-500">≈ {fmtUsd(openMov.monto / RATE)}</p>
                 )}
               </Card>
               <Card className="p-2 text-center">
                 <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                   Usuario
                 </p>
-                <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">{openMov.usuario}</p>
+                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{openMov.usuario}</p>
               </Card>
             </div>
           </div>
@@ -1458,7 +1455,7 @@ function ConciliarDialog({
     >
       <div className="space-y-4">
         {cajas.length === 0 && (
-          <p className="text-sm text-neutral-400">No hay cajas activas para conciliar.</p>
+          <p className="text-sm text-neutral-500">No hay cajas activas para conciliar.</p>
         )}
         {cajas.length > 0 && (
           <div className="space-y-2 md:hidden">
@@ -1472,7 +1469,7 @@ function ConciliarDialog({
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-medium text-neutral-900">
                       {c.nombre}{" "}
-                      <span className="text-xs font-normal text-neutral-400">
+                      <span className="text-xs font-normal text-neutral-500">
                         {c.moneda.toUpperCase()}
                       </span>
                     </p>
@@ -1482,8 +1479,8 @@ function ConciliarDialog({
                         diff === null
                           ? "text-neutral-300"
                           : diff === 0
-                            ? "text-emerald-600"
-                            : "text-red-500",
+                            ? "text-emerald-700"
+                            : "text-red-600",
                       )}
                     >
                       {diff === null ? "—" : `${diff > 0 ? "+" : ""}${money(c.moneda, diff)}`}
@@ -1491,13 +1488,13 @@ function ConciliarDialog({
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <div>
-                      <p className="text-[11px] text-neutral-400">Sistema</p>
+                      <p className="text-[11px] text-neutral-500">Sistema</p>
                       <p className="text-sm tabular-nums text-neutral-600">
                         {money(c.moneda, sistema)}
                       </p>
                     </div>
                     <div>
-                      <p className="mb-1 text-[11px] text-neutral-400">Contado</p>
+                      <p className="mb-1 text-[11px] text-neutral-500">Contado</p>
                       <Input
                         type="number"
                         min={0}
@@ -1523,12 +1520,12 @@ function ConciliarDialog({
           <Card className="hidden overflow-hidden md:block">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Caja</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Sistema</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Contado</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Diferencia</th>
-                  <th className="px-5 py-2 text-center">Comentario</th>
+                <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+                  <th className={cn("px-4 py-3", thDivider)}>Caja</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Sistema</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Contado</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Diferencia</th>
+                  <th className="px-3 py-2 lg:px-5 text-center">Comentario</th>
                 </tr>
               </thead>
               <tbody>
@@ -1539,16 +1536,16 @@ function ConciliarDialog({
                   const diff = real === null ? null : real - sistema;
                   return (
                     <tr key={c.id} className="border-t border-neutral-100 first:border-t-0">
-                      <td className="px-5 py-2 text-center">
+                      <td className="px-3 py-2 lg:px-5 text-center">
                         <span className="font-medium text-neutral-900">{c.nombre}</span>
-                        <span className="ml-1.5 text-xs text-neutral-400">
+                        <span className="ml-1.5 text-xs text-neutral-500">
                           {c.moneda.toUpperCase()}
                         </span>
                       </td>
-                      <td className="px-5 py-2 text-center tabular-nums text-neutral-500">
+                      <td className="px-3 py-2 lg:px-5 text-center tabular-nums text-neutral-500">
                         {money(c.moneda, sistema)}
                       </td>
-                      <td className="px-5 py-2 text-center">
+                      <td className="px-3 py-2 lg:px-5 text-center">
                         <Input
                           type="number"
                           min={0}
@@ -1564,13 +1561,13 @@ function ConciliarDialog({
                           diff === null
                             ? "text-neutral-300"
                             : diff === 0
-                              ? "text-emerald-600"
-                              : "text-red-500",
+                              ? "text-emerald-700"
+                              : "text-red-600",
                         )}
                       >
                         {diff === null ? "—" : `${diff > 0 ? "+" : ""}${money(c.moneda, diff)}`}
                       </td>
-                      <td className="px-5 py-2">
+                      <td className="px-3 py-2 lg:px-5">
                         <Input
                           value={comentarios[c.id] ?? ""}
                           onChange={(e) => setComentarios((p) => ({ ...p, [c.id]: e.target.value }))}
@@ -1626,12 +1623,12 @@ function ConciliacionesTab({
                 <p className="text-sm font-semibold text-neutral-900">
                   {c.fecha} · {c.hora}
                 </p>
-                <p className="text-xs text-neutral-400">{c.responsable}</p>
+                <p className="text-xs text-neutral-500">{c.responsable}</p>
               </div>
               <span
                 className={cn(
                   "text-xs font-medium",
-                  diffs.length ? "text-red-500" : "text-emerald-600",
+                  diffs.length ? "text-red-600" : "text-emerald-700",
                 )}
               >
                 {diffs.length
@@ -1653,22 +1650,22 @@ function ConciliacionesTab({
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-neutral-900">
                         {caja?.nombre ?? l.cajaId}
-                        <span className="ml-1.5 text-xs font-normal text-neutral-400">
+                        <span className="ml-1.5 text-xs font-normal text-neutral-500">
                           {moneda.toUpperCase()}
                         </span>
                       </p>
-                      <p className="text-xs text-neutral-400">
+                      <p className="text-xs text-neutral-500">
                         Sistema {money(moneda, l.montoSistema)} · contado{" "}
                         {money(moneda, l.montoReal)}
                       </p>
                       {l.comentario && (
-                        <p className="truncate text-xs italic text-neutral-400">{l.comentario}</p>
+                        <p className="truncate text-xs italic text-neutral-500">{l.comentario}</p>
                       )}
                     </div>
                     <p
                       className={cn(
                         "shrink-0 text-sm font-semibold tabular-nums",
-                        diff === 0 ? "text-emerald-600" : "text-red-500",
+                        diff === 0 ? "text-emerald-700" : "text-red-600",
                       )}
                     >
                       {diff > 0 ? "+" : ""}
@@ -1682,11 +1679,11 @@ function ConciliacionesTab({
             <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="text-xs">
-                  <th className={cn("px-5 py-2", thDivider)}>Caja</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Sistema</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Contado</th>
-                  <th className={cn("px-5 py-2 text-center", thDivider)}>Diferencia</th>
-                  <th className="px-5 py-2">Comentario</th>
+                  <th className={cn("px-3 py-2 lg:px-5", thDivider)}>Caja</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Sistema</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Contado</th>
+                  <th className={cn("px-4 py-3", thDivider)}>Diferencia</th>
+                  <th className="px-3 py-2 lg:px-5">Comentario</th>
                 </tr>
               </thead>
               <tbody>
@@ -1696,26 +1693,26 @@ function ConciliacionesTab({
                   const diff = l.montoReal - l.montoSistema;
                   return (
                     <tr key={l.cajaId} className="border-t border-neutral-100 first:border-t-0">
-                      <td className="px-5 py-2">
+                      <td className="px-3 py-2 lg:px-5">
                         <span className="font-medium text-neutral-900">{caja?.nombre ?? l.cajaId}</span>
-                        <span className="ml-1.5 text-xs text-neutral-400">{moneda.toUpperCase()}</span>
+                        <span className="ml-1.5 text-xs text-neutral-500">{moneda.toUpperCase()}</span>
                       </td>
-                      <td className="px-5 py-2 text-center tabular-nums text-neutral-500">
+                      <td className="px-3 py-2 lg:px-5 text-center tabular-nums text-neutral-500">
                         {money(moneda, l.montoSistema)}
                       </td>
-                      <td className="px-5 py-2 text-center tabular-nums">
+                      <td className="px-3 py-2 lg:px-5 text-center tabular-nums">
                         {money(moneda, l.montoReal)}
                       </td>
                       <td
                         className={cn(
                           "px-5 py-2 text-center font-semibold tabular-nums",
-                          diff === 0 ? "text-emerald-600" : "text-red-500",
+                          diff === 0 ? "text-emerald-700" : "text-red-600",
                         )}
                       >
                         {diff > 0 ? "+" : ""}
                         {money(moneda, diff)}
                       </td>
-                      <td className="max-w-[260px] truncate px-5 py-2 text-neutral-500">
+                      <td className="max-w-[260px] truncate px-3 py-2 lg:px-5 text-neutral-500">
                         {l.comentario || "—"}
                       </td>
                     </tr>

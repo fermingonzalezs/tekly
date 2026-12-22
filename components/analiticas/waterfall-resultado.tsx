@@ -63,15 +63,15 @@ export function WaterfallResultado({
 
   return (
     <Card className={cn("p-5", className)}>
-      <ChartTitle align="left" divider sub="de la facturación a la ganancia, costo por rubro">
-        Waterfall de resultado
+      <ChartTitle align="left" divider sub="cuánto se lleva el costo de cada rubro">
+        De la facturación a la ganancia
       </ChartTitle>
       {ingresos <= 0 ? (
         <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
           Sin ventas con costo cargado en el período filtrado.
         </p>
       ) : (
-        <div className="mt-3 overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="De la facturación al resultado" className="mt-3 overflow-x-auto">
           <div className="min-w-[420px]">
             {/* guías de nivel: quedan tapadas por las barras y visibles en
                 los huecos, como conectores del waterfall */}
@@ -118,7 +118,7 @@ export function WaterfallResultado({
               {cols.map((c) => (
                 <span
                   key={c.label}
-                  className="min-w-0 flex-1 truncate text-center text-[10px] text-neutral-500"
+                  className="min-w-0 flex-1 text-center text-[10px] leading-tight text-neutral-500"
                 >
                   {c.label}
                 </span>

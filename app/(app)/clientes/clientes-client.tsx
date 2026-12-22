@@ -12,7 +12,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { SeccionTabla } from "@/components/ui/seccion-tabla";
 import { BarraFiltros } from "@/components/ui/barra-filtros";
 import { ticketStatus, turnoStatus, dotClass, type Tone } from "@/lib/status";
-import { fmtDayMonth, fmtUsd } from "@/lib/format";
+import { fmtDayMonth, fmtUsd, plural } from "@/lib/format";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
 import { filterPill, thDivider } from "@/lib/ui-styles";
@@ -159,18 +159,18 @@ export function ClientesClient({
             className="cursor-pointer overflow-hidden p-0"
           >
             <div className="bg-table-header px-4 py-2 text-white">
-              <p className="truncate text-sm font-semibold">{c.nombre}</p>
+              <p className="break-words text-sm font-semibold">{c.nombre}</p>
             </div>
             <div className="flex items-stretch gap-3 p-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs text-neutral-500">
+                <p className="break-words text-xs text-neutral-500">
                   {c.telefono} · {c.email}
                   {c.instagram ? ` · @${c.instagram}` : ""}
                 </p>
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-400">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
                   <span>Cliente desde {c.desde}</span>
-                  <span>{c.compras} compras</span>
-                  <span>{c.reparaciones} reparaciones</span>
+                  <span>{plural(c.compras, "compra")}</span>
+                  <span>{plural(c.reparaciones, "reparación", "reparaciones")}</span>
                 </div>
               </div>
               <div className="flex shrink-0 items-center border-l border-neutral-100 pl-3">
@@ -182,7 +182,7 @@ export function ClientesClient({
           </Card>
         ))}
         {filtered.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-400">
+          <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
             Sin clientes para esta búsqueda.
           </p>
         )}
@@ -191,14 +191,14 @@ export function ClientesClient({
       <Card className="hidden overflow-hidden md:block">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-100 text-xs text-neutral-400">
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Cliente</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Teléfono</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Email</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Desde</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Compras</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Reparaciones</th>
-              <th className="px-5 py-3 text-center">Gastado</th>
+            <tr className="border-b border-neutral-100 text-xs text-neutral-500">
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Cliente</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Teléfono</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Email</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Desde</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Compras</th>
+              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Reparaciones</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Gastado</th>
             </tr>
           </thead>
           <tbody>
@@ -208,27 +208,27 @@ export function ClientesClient({
                 onClick={() => setOpenId(c.id)}
                 className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
               >
-                <td className="max-w-[160px] truncate px-5 py-2 font-medium">
+                <td className="max-w-[160px] truncate px-3 py-2 lg:px-5 font-medium" title={c.nombre ?? undefined}>
                   {c.nombre}
                 </td>
-                <td className="px-5 py-2 text-center text-neutral-500">{c.telefono}</td>
-                <td className="max-w-[180px] truncate px-5 py-2 text-center text-neutral-500">
+                <td className="whitespace-nowrap px-3 py-2 lg:px-5 text-center text-neutral-500">{c.telefono}</td>
+                <td className="max-w-[180px] truncate px-3 py-2 lg:px-5 text-center text-neutral-500" title={c.email ?? undefined}>
                   {c.email}
                   {c.instagram && (
                     <span className="block truncate text-[11px] text-accent">@{c.instagram}</span>
                   )}
                 </td>
-                <td className="px-5 py-2 text-center text-neutral-500">{c.desde}</td>
-                <td className="px-5 py-2 text-center tabular-nums">{c.compras}</td>
-                <td className="px-5 py-2 text-center tabular-nums">{c.reparaciones}</td>
-                <td className="px-5 py-2 text-center font-semibold tabular-nums">
+                <td className="whitespace-nowrap px-3 py-2 lg:px-5 text-center text-neutral-500">{c.desde}</td>
+                <td className="px-3 py-2 lg:px-5 text-center tabular-nums">{c.compras}</td>
+                <td className="px-3 py-2 lg:px-5 text-center tabular-nums">{c.reparaciones}</td>
+                <td className="px-3 py-2 lg:px-5 text-center font-semibold tabular-nums">
                   {fmtUsd(c.gastadoUsd)}
                 </td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-5 py-10 text-center text-sm text-neutral-400">
+                <td colSpan={7} className="px-5 py-10 text-center text-sm text-neutral-500">
                   Sin clientes para esta búsqueda.
                 </td>
               </tr>
@@ -402,7 +402,7 @@ function Ficha({ cliente }: { cliente: Cliente }) {
               <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                 {f.label}
               </p>
-              <p className="mt-1.5 truncate text-sm font-normal text-neutral-600">{f.value}</p>
+              <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{f.value}</p>
               {"debajo" in f && f.debajo && (
                 <p className="truncate text-xs font-medium text-accent">{f.debajo}</p>
               )}
@@ -418,9 +418,9 @@ function Ficha({ cliente }: { cliente: Cliente }) {
 
         <Card className="divide-y divide-neutral-100 overflow-hidden md:hidden">
           {historial === null ? (
-            <p className="px-4 py-3 text-center text-[13px] text-neutral-400">Cargando…</p>
+            <p className="px-4 py-3 text-center text-[13px] text-neutral-500">Cargando…</p>
           ) : filas.length === 0 ? (
-            <p className="px-4 py-3 text-center text-[13px] text-neutral-400">
+            <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
               Sin actividad registrada.
             </p>
           ) : (
@@ -433,7 +433,7 @@ function Ficha({ cliente }: { cliente: Cliente }) {
                     />
                     {f.tipo}
                   </span>
-                  <span className="text-xs tabular-nums text-neutral-400">{f.fecha}</span>
+                  <span className="text-xs tabular-nums text-neutral-500">{f.fecha}</span>
                 </div>
                 <p className="mt-1 truncate text-sm text-neutral-800">{f.detalle}</p>
                 <div className="mt-1.5 flex items-center justify-between gap-2">
@@ -461,9 +461,9 @@ function Ficha({ cliente }: { cliente: Cliente }) {
             <span>Monto</span>
           </div>
           {historial === null ? (
-            <p className="px-4 py-3 text-center text-[13px] text-neutral-400">Cargando…</p>
+            <p className="px-4 py-3 text-center text-[13px] text-neutral-500">Cargando…</p>
           ) : filas.length === 0 ? (
-            <p className="px-4 py-3 text-center text-[13px] text-neutral-400">
+            <p className="px-4 py-3 text-center text-[13px] text-neutral-500">
               Sin actividad registrada.
             </p>
           ) : (

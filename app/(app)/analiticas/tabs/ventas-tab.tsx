@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
 import { CHART_ACCENT } from "@/lib/chart";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import { Treemap } from "@/components/analiticas/treemap";
 import { TendenciaRubros } from "@/components/analiticas/tendencia-rubros";
 import { PeriodoChip } from "@/components/analiticas/periodo-chip";
@@ -13,7 +13,6 @@ import { BarRows, BarColumns } from "../bar-rows";
 import type { ResumenVentasAnaliticas } from "@/lib/analiticas-resumen";
 
 export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
-  const maxGanancia = Math.max(1, ...resumen.margenPorTipo.map((r) => r.gananciaUsd));
   const gananciaRows = [...resumen.margenPorTipo]
     .map((r) => ({ label: r.tipo, value: r.gananciaUsd }))
     .sort((a, b) => b.value - a.value);
@@ -33,7 +32,7 @@ export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Facturación"
           value={fmtUsd(resumen.facturacion)}
@@ -51,7 +50,7 @@ export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
         />
         <StatCard
           label="Margen promedio"
-          value={resumen.margenPct !== null ? `${resumen.margenPct.toFixed(1)}%` : "—"}
+          value={resumen.margenPct !== null ? fmtPorc(resumen.margenPct, 1) : "—"}
           hint={resumen.margenPct === null ? "sin costos cargados" : undefined}
           delta={resumen.deltas.margen}
         />
@@ -90,7 +89,7 @@ export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
         </svg>
       </Card>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card className="p-5">
           <ChartTitle align="left" divider sub="facturación y operaciones por vendedor">
             Ranking por vendedor
@@ -100,7 +99,7 @@ export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
             fmt={fmtUsd}
             suffix={(r) => {
               const v = resumen.porVendedor.find((x) => x.label === r.label)!;
-              return `${v.pct.toFixed(0)}% · ${v.operaciones} op`;
+              return `${fmtPorc(v.pct)} · ${v.operaciones} op`;
             }}
           />
         </Card>
@@ -110,12 +109,12 @@ export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
         </Card>
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <Card className="p-5">
           <ChartTitle align="left" divider sub="del período filtrado">
             Mix de rubros
           </ChartTitle>
-          <div className="mt-3 border-t border-neutral-100 pt-3">
+          <div>
             <Treemap data={resumen.rubroTreemap} fmt={fmtUsd} />
           </div>
         </Card>
@@ -123,26 +122,11 @@ export function VentasTab({ resumen }: { resumen: ResumenVentasAnaliticas }) {
           <ChartTitle align="left" divider sub="ganancia real por rubro">
             Ganancia por categoría
           </ChartTitle>
-          <div className="mt-5 flex h-40 items-end gap-3">
-            {gananciaRows.map((r) => (
-              <div key={r.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-                <span className="text-[11px] font-medium text-neutral-500">
-                  {r.value > 0 ? fmtUsd(r.value) : ""}
-                </span>
-                <div
-                  className="w-full rounded-t-xl bg-accent"
-                  style={{ height: `${Math.max(3, (r.value / maxGanancia) * 100)}%` }}
-                />
-                <span className="w-full truncate text-center text-xs text-neutral-500">
-                  {r.label}
-                </span>
-              </div>
-            ))}
-          </div>
+          <BarColumns rows={gananciaRows} fmt={fmtUsd} />
         </Card>
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <ModalidadSplit data={resumen.porModalidad} />
         <Card className="p-5">
           <ChartTitle align="left" divider sub="promedio facturado, por día de la semana">

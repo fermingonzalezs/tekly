@@ -1,3 +1,5 @@
+import { PLANES, type PlanId } from "@/lib/planes";
+
 /** Cupo de "Leer con IA" en Importar datos: una lectura por tipo de carga
  * (celulares, notebooks, clientes) por organización, sin renovación, y largo
  * máximo del texto. Puro, sin Supabase -- lo usan la server action y la UI. */
@@ -29,4 +31,19 @@ export function validarTextoIa(texto: string): string | null {
     return `El texto es muy largo (${largo.toLocaleString("es-AR")} caracteres). El máximo es ${IA_MAX_CARACTERES.toLocaleString("es-AR")}.`;
   }
   return null;
+}
+
+/** Cupo de «Leer con IA» en Nueva compra: por mes y por organización, según
+ * el plan. `max`/`restantes` son `Infinity` si la org no tiene límite. */
+export type CupoIaCompra = { usadas: number; max: number; restantes: number };
+
+export function cupoIaCompra(plan: PlanId, usadas: number, ilimitadas = false): CupoIaCompra {
+  const max = ilimitadas ? Number.POSITIVE_INFINITY : PLANES[plan].lecturasIaMes;
+  return { usadas, max, restantes: Math.max(0, max - usadas) };
+}
+
+export function etiquetaCupoIaCompra(c: CupoIaCompra): string {
+  if (!Number.isFinite(c.max)) return "Lecturas sin límite";
+  if (c.restantes === 0) return `Usaste las ${c.max} lecturas de este mes`;
+  return `Te quedan ${c.restantes} de ${c.max} lecturas este mes`;
 }

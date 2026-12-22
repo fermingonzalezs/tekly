@@ -44,7 +44,7 @@ export function resumenCanje(c: CanjeEquipo): string {
     [c.modelo.trim(), c.almacenamiento?.trim() ?? ""].filter(Boolean).join(" "),
     c.color.trim(),
     c.condicion,
-    !esCelularNuevo(c.condicion) && bat !== undefined ? `${bat} %` : "",
+    !esCelularNuevo(c.condicion) && bat !== undefined ? `${bat}%` : "",
   ]
     .filter(Boolean)
     .join(" · ");

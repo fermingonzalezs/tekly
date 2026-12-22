@@ -163,8 +163,8 @@ export function GraficoBarrasAgrupadas({
                     />
                   ))}
                 </div>
-                <span className="w-full truncate text-center text-[10px] text-neutral-500">
-                  {label}
+                <span className="h-4 w-full whitespace-nowrap text-center text-[10px] text-neutral-500">
+                  {i % Math.ceil(labels.length / 10) === 0 ? label : ""}
                 </span>
               </div>
             ))}

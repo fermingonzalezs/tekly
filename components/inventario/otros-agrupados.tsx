@@ -15,21 +15,13 @@ import {
 } from "@/lib/inventario-agrupado";
 import { dotClass } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import { estadoUnidad } from "@/lib/otros";
 import { ChipsDatos } from "./dato-chip";
+import { ChipEstado } from "./detalle-equipo";
 import { NumeroStock, TablaAgrupada, type FilaAgrupada } from "./tabla-agrupada";
-import type { CategoriaInventario, OtroItem } from "@/lib/types";
+import type { CategoriaInventario, OtroItem, OtroUnidadEstado } from "@/lib/types";
 
 const CHIP = "inline-flex items-center gap-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600";
-
-/** Estado de una unidad serializada de Otros (las vendidas no se listan). */
-function EstadoUnidadOtro({ estado }: { estado: "disponible" | "reservado" }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-      <span className={cn("h-1.5 w-1.5 rounded-full", estado === "reservado" ? dotClass.blue : dotClass.green)} />
-      {estado === "reservado" ? "Reservado" : "Disponible"}
-    </span>
-  );
-}
 
 /** Vista Agrupada de Inventario → Otros (plan 031 fase 2). Con `agrupar` el
  * primer nivel es la categoría; en una pestaña de una sola categoría los
@@ -40,6 +32,7 @@ export function OtrosAgrupados({
   categorias,
   agrupar,
   hayFiltro,
+  estado,
   puedeVerCosto,
   onAbrir,
   onIngreso,
@@ -50,6 +43,8 @@ export function OtrosAgrupados({
    * sola categoría (iPad, AirPods, `cat-<id>`). */
   agrupar: boolean;
   hayFiltro: boolean;
+  /** Filtro por estado: de los serializados se listan solo esas unidades. */
+  estado?: OtroUnidadEstado;
   puedeVerCosto: boolean;
   onAbrir: (id: string) => void;
   onIngreso: (producto: OtroItem) => void;
@@ -80,7 +75,10 @@ export function OtrosAgrupados({
     const reservadas = o.serializado
       ? o.unidades.filter((u) => u.estado === "reservado").length
       : 0;
-    const unidades = unidadesEnStockOtro(o);
+    const unidades =
+      estado && o.serializado
+        ? o.unidades.filter((u) => estadoUnidad(u) === estado)
+        : unidadesEnStockOtro(o);
     const abierto = hayFiltro !== productosAbiertos.has(o.id);
     const margen = o.serializado ? null : margenPct(o.costoUsd, o.precioUsd);
     const filas: FilaAgrupada[] = [
@@ -115,7 +113,7 @@ export function OtrosAgrupados({
         precio: <span className="font-semibold">{fmtUsd(o.precioUsd)}</span>,
         costo: o.serializado ? "" : fmtUsd(o.costoUsd),
         margen:
-          margen === null ? "" : <span className="text-emerald-600">{margen}%</span>,
+          margen === null ? "" : <span className="text-emerald-700">{margen}%</span>,
         dias: "",
         acciones: (
           <Button variant="tonal" size="sm" onClick={() => onIngreso(o)}>
@@ -127,11 +125,10 @@ export function OtrosAgrupados({
 
     if (!abierto) return filas;
 
-    for (const unidad of unidades) {
-      const estado = unidad.estado === "reservado" ? "reservado" : "disponible";
+    for (const [i, unidad] of unidades.entries()) {
       const margenUnidad = margenPct(unidad.costoUsd, o.precioUsd);
       filas.push({
-        key: `unidad:${o.id}:${unidad.serial}`,
+        key: `unidad:${o.id}:${unidad.serial}:${i}`,
         nivel: "unidad",
         onClick: () => onAbrir(o.id),
         contenido: (
@@ -142,14 +139,14 @@ export function OtrosAgrupados({
             )}
           </>
         ),
-        stock: <EstadoUnidadOtro estado={estado} />,
+        stock: <ChipEstado estado={estadoUnidad(unidad)} />,
         precio: <span className="font-semibold">{fmtUsd(o.precioUsd)}</span>,
         costo: fmtUsd(unidad.costoUsd),
         margen:
           margenUnidad === null ? (
             ""
           ) : (
-            <span className="text-emerald-600">{margenUnidad}%</span>
+            <span className="text-emerald-700">{margenUnidad}%</span>
           ),
         dias: "",
       });

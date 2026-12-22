@@ -54,8 +54,9 @@ export async function createVentaAction(input: {
   pagos: (Pago & { canje?: CanjeEquipo })[];
   /** Vuelto entregado: caja + monto en U$ (medio y moneda los pone la caja). */
   vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago };
-  /** Diferencia de cobro aceptada en el cartel «¿Seguro…?» (U$, firmada:
-   * >0 faltó, <0 sobró). */
+  /** Aclaraciones libres (uso interno). */
+  observaciones?: string;
+  /** Lo que sobró, aceptado en el cartel «¿Seguro…?» (U$, < 0). */
   diferenciaAceptadaUsd?: number;
   margenPct?: number;
   tipo: "venta" | "reparacion";
@@ -154,6 +155,7 @@ export async function createVentaAction(input: {
     vuelto: input.vuelto,
     senaTurno,
     diferenciaAceptadaUsd: input.diferenciaAceptadaUsd ?? 0,
+    observaciones: input.observaciones,
     tipo: input.tipo,
     dolarVenta: input.dolarVenta,
   });

@@ -496,10 +496,11 @@ export type MovimientoItem = Movimiento & {
   fechaISO: string;
 };
 
-/** Estado de una unidad puntual de un "Otro" serializado -- misma semántica
- * que `CelularStatus` para celulares: una unidad reservada/vendida no vuelve a
- * ofrecerse. `undefined` = "disponible" (unidades de antes de este campo). */
-export type OtroUnidadEstado = "disponible" | "reservado" | "vendido" | "fallado";
+/** Estado de una unidad puntual de un "Otro" serializado: los mismos que un
+ * celular. Se cambia desde el producto (`cambiarEstadoUnidad`, `lib/otros.ts`),
+ * salvo «vendido», que lo pone y lo saca la venta. `undefined` = "disponible"
+ * (unidades de antes de este campo). */
+export type OtroUnidadEstado = CelularStatus;
 
 /** Unidad individual de un producto serializado de "Otros" — cada una con
  * su propio serial, color y costo (pueden entrar en distintas tandas). */
@@ -825,10 +826,12 @@ export type Venta = {
   regalo?: boolean;
   /** 1+ medios con monto; la suma cubre el total, salvo `diferenciaUsd`. */
   pagos: Pago[];
-  /** Lo que faltó cobrar y se aceptó igual al confirmar la venta (U$, ≥ 0;
-   * 0/ausente = se cobró completo). El total y los ítems no cambian: es la
-   * plata que no entró. */
+  /** Diferencia de cobro firmada (U$): <0 se cobró de más; >0 faltó cobrar
+   * (solo ventas viejas: desde el 21/12 un faltante no se puede confirmar). */
   diferenciaUsd?: number;
+  /** Aclaraciones libres, uso interno (`ventas.observaciones`): se ven en el
+   * detalle, no en el recibo. */
+  observaciones?: string;
   /** Vuelto entregado al cliente (`ventas.vuelto`, `null` = sin vuelto). */
   vuelto?: VueltoVenta;
   /** Cotización del dólar al hacer la venta (`ventas.cotizacion`): se guarda

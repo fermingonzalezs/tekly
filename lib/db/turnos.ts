@@ -184,7 +184,9 @@ export async function moverStockOtros(items: TurnoOtroItem[], reservar: boolean)
       // del jsonb `unidades` (no hay tabla de unidades sueltas).
       const unidades = (otroRow.unidades ?? []) as OtroUnidad[];
       const patched = unidades.map((u) =>
-        u.serial === item.serial
+        // Igual que los celulares: solo pasa de disponible a reservado y al
+        // revés; si alguien le cambió el estado a mano (o se vendió), queda.
+        u.serial === item.serial && (u.estado ?? "disponible") === (reservar ? "disponible" : "reservado")
           ? { ...u, estado: (reservar ? "reservado" : "disponible") as "reservado" | "disponible" }
           : u,
       );

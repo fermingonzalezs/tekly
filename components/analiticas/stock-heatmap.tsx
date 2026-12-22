@@ -85,10 +85,10 @@ export function StockHeatmap({
       </ChartTitle>
       {maxValor === 0 ? (
         <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Sin stock con registro de ingreso -- no hay antigüedad que cruzar.
+          Sin stock con registro de ingreso — no hay antigüedad que cruzar.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="grid grid-cols-[3.2rem_repeat(4,1fr)] gap-1.5">
             <span />
             {STOCK_CATS.map((c) => (
@@ -109,7 +109,7 @@ export function StockHeatmap({
                   className={cn(
                     "flex items-center justify-end pr-1 text-[11px] font-medium tabular-nums",
                     AGING_RANGOS.findIndex((r) => r.rango === b.rango) >= 3
-                      ? "text-red-500"
+                      ? "text-red-600"
                       : "text-neutral-500",
                   )}
                 >

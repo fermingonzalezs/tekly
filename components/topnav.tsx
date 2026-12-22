@@ -48,7 +48,7 @@ export function TopNav({
       <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-neutral-200 bg-white/90 px-5 backdrop-blur">
         <IconButton aria-label="Abrir menú" icon={Menu} variant="ghost" size="lg" onClick={() => setDrawerOpen(true)} className="md:hidden" />
 
-        <Link href="/dashboard" className="flex shrink-0 items-center gap-2">
+        <Link href="/dashboard" aria-label={`${nombre || "Tekly"}, ir al inicio`} className="flex shrink-0 items-center gap-2">
           {logoUrl ? (
             <img
               src={logoUrl}
@@ -62,7 +62,7 @@ export function TopNav({
             <span className="font-grotesk text-sm font-semibold uppercase tracking-wide">
               {nombre || "Tekly"}
             </span>
-            <span className="text-[10px] font-medium text-neutral-400">by tekly</span>
+            <span className="text-[10px] font-medium text-neutral-500">by tekly</span>
           </span>
         </Link>
 

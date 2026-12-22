@@ -7,7 +7,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
 import { StatCard } from "@/components/ui/stat-card";
-import { fmtUsd } from "@/lib/format";
+import { fmtUsd, fmtPorc } from "@/lib/format";
 import { AgingRing } from "@/components/analiticas/aging-ring";
 import { StockQuadrant } from "@/components/analiticas/stock-quadrant";
 import { StockHeatmap } from "@/components/analiticas/stock-heatmap";
@@ -28,7 +28,7 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
           label="Valor a costo"
           value={fmtUsd(resumen.valorInventario)}
@@ -47,12 +47,12 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
         <StatCard
           label="Capital inmovilizado"
           value={fmtUsd(resumen.inmovilizado)}
-          hint={`${resumen.pctInmovilizado.toFixed(0)}% del valor · más de 90 días`}
-          valueClassName={resumen.inmovilizado > 0 ? "text-amber-600" : undefined}
+          hint={`${fmtPorc(resumen.pctInmovilizado)} del valor · más de 90 días`}
+          valueClassName={resumen.inmovilizado > 0 ? "text-amber-700" : undefined}
         />
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <AgingRing buckets={resumen.aging} />
         <InventarioValor
           celulares={resumen.celulares}
@@ -69,12 +69,12 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
         >
           Unidades por categoría
         </ChartTitle>
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div>
           <DonutChart slices={resumen.unidadesSlices} legend="row" />
         </div>
       </Card>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <StockQuadrant
           itemsTodos={resumen.stockTodos}
           items={resumen.stockTodos}
@@ -83,7 +83,7 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
         <StockHeatmap buckets={resumen.aging} seleccion={celdaStock} onSeleccion={setCeldaStock} />
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
         <InventarioFlow
           entradas={resumen.entradas}
           salidas={resumen.salidas}
@@ -121,7 +121,7 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
           )}
           {atencion.length === 0 ? (
             <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-8 text-center text-sm text-neutral-500">
-              Nada trabado más de 90 días -- el stock rota.
+              Nada trabado más de 90 días — el stock rota.
             </p>
           ) : (
             <ul className="mt-3 divide-y divide-neutral-100 border-t border-neutral-100">
@@ -141,7 +141,7 @@ export function InventarioTab({ resumen }: { resumen: ResumenInventario }) {
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                         Días
                       </p>
-                      <p className="tabular-nums font-medium text-red-500">{i.dias}</p>
+                      <p className="tabular-nums font-medium text-red-600">{i.dias}</p>
                     </div>
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">

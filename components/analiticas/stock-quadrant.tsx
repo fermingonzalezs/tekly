@@ -115,15 +115,17 @@ export function StockQuadrant({
           {(["categoria", "producto"] as const).map((v) => (
             <button
               key={v}
+              type="button"
+              aria-pressed={vista === v}
               onClick={() => setVista(v)}
               className={cn(
-                "rounded-full border px-3 py-1 text-[11px] font-medium capitalize transition-colors",
+                "rounded-full border px-3 py-1 text-[11px] font-medium transition-colors",
                 vista === v
                   ? "border-accent/60 bg-accent-soft text-neutral-900"
                   : "border-neutral-200 text-neutral-500 hover:border-neutral-300",
               )}
             >
-              {v}
+              {v === "categoria" ? "Categoría" : "Producto"}
             </button>
           ))}
         </div>
@@ -133,7 +135,7 @@ export function StockQuadrant({
           Sin stock con registro de ingreso{vista === "categoria" ? "" : " en la categoría activa"}.
         </p>
       ) : (
-        <div className="mt-3 border-t border-neutral-100 pt-3">
+        <div className="">
           <div className="relative h-56">
             {/* cuadrantes por mediana -- sin texto adentro del área de
                 datos: con pocos puntos (sobre todo en "categoria") un punto
@@ -213,8 +215,11 @@ export function StockQuadrant({
           )}
 
           <p className="mt-3 border-t border-neutral-100 pt-2 text-[10px] leading-relaxed text-neutral-500">
-            Arriba-izq: productos clave · arriba-der: capital inmovilizado ·
-            abajo-izq: movimiento rápido · abajo-der: stock secundario
+            {/* En «categoría» X es rotación (derecha = rota más); en
+                «producto», días en stock (derecha = rota menos). */}
+            {vista === "categoria"
+              ? "Arriba a la derecha: productos clave · arriba a la izquierda: capital inmovilizado · abajo a la derecha: movimiento rápido · abajo a la izquierda: stock secundario"
+              : "Arriba a la izquierda: productos clave · arriba a la derecha: capital inmovilizado · abajo a la izquierda: movimiento rápido · abajo a la derecha: stock secundario"}{" "}
             (líneas punteadas = mediana).
           </p>
 

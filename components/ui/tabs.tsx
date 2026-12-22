@@ -79,7 +79,7 @@ export function Tabs<T extends string>({
                     "rounded-full px-1.5 text-xs tabular-nums",
                     active
                       ? "bg-accent/10 text-accent"
-                      : "bg-neutral-100 text-neutral-400",
+                      : "bg-neutral-100 text-neutral-600",
                   )}
                 >
                   {o.count}
@@ -92,7 +92,7 @@ export function Tabs<T extends string>({
                 aria-label={accion.label}
                 title={accion.label}
                 onClick={accion.onClick}
-                className="animate-fade-in absolute right-2 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-accent/70 transition-colors hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                className="animate-fade-in absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-accent/70 transition-colors hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 style={accent ? { color: accent } : undefined}
               >
                 <Icon className="h-3.5 w-3.5" aria-hidden />

@@ -68,6 +68,7 @@ export function Dialog({
   footer,
   size = "md",
   formulario = false,
+  compacto = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -79,6 +80,8 @@ export function Dialog({
   /** Modo formulario: centra todo el cuerpo salvo el contenido de las
    * casillas. Ver `CAMPOS_CENTRADOS` y `GrillaCampos`. */
   formulario?: boolean;
+  /** Encabezado bajo: título y descripción en una sola línea. */
+  compacto?: boolean;
 }) {
   const titleId = useId();
   const [rendered, setRendered] = useState(open);
@@ -172,15 +175,21 @@ export function Dialog({
                   : "max-w-md",
           )}
         >
-          <div className="flex items-start justify-between gap-4 rounded-t-2xl border-b border-table-header bg-table-header px-4 py-4 text-white sm:px-5">
-            <div className="min-w-0">
+          <div
+            className={cn(
+              "flex justify-between gap-4 rounded-t-2xl border-b border-table-header bg-table-header px-4 text-white sm:px-5",
+              compacto ? "items-center py-2" : "items-start py-4",
+            )}
+          >
+            <div className={cn("min-w-0", compacto && "flex flex-wrap items-baseline gap-x-3")}>
               <h2
                 id={titleId}
                 className="text-base font-semibold uppercase tracking-wide text-white"
               >
                 {title}
               </h2>
-              {description && (
+              {description && compacto && <p className="text-xs text-white/70">{description}</p>}
+              {description && !compacto && (
                 <>
                   <div className="mt-1.5 mb-1.5 h-px w-full bg-white/20" />
                   <p className="text-sm text-white/70">{description}</p>

@@ -68,19 +68,36 @@ export function BarColumns({
   height?: string;
 }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
+  // Con muchas columnas (ej. un mes día por día) los valores no entran: van en
+  // el `title`, y se rotula una columna cada tantas en vez de cortar todas.
+  const denso = rows.length > 8;
+  const cadaCuanto = denso ? Math.ceil(rows.length / 8) : 1;
   return (
-    <div className={cn("mt-5 flex items-end gap-3", height)}>
-      {rows.map((r) => (
-        <div key={r.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-          <span className="text-[11px] font-medium text-neutral-500">
-            {r.value > 0 && fmt ? fmt(r.value) : r.value > 0 ? r.value : ""}
-          </span>
-          <div
-            className="w-full rounded-t-xl bg-accent"
-            style={{ height: `${Math.max(3, (r.value / max) * 100)}%` }}
-          />
-          <span className="w-full truncate text-center text-xs text-neutral-500">
-            {r.label}
+    <div className={cn("mt-5 flex items-end", denso ? "gap-1.5" : "gap-1.5 sm:gap-3", height)}>
+      {rows.map((r, i) => (
+        <div
+          key={r.label}
+          title={`${r.label}: ${fmt ? fmt(r.value) : r.value}`}
+          className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5"
+        >
+          {/* La barra mide contra este bloque (alto parejo para todas), con
+              lugar arriba para el valor: así comparten base y escala. */}
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-end">
+            <span className="whitespace-nowrap pb-1 text-[11px] font-medium tabular-nums text-neutral-500">
+              {r.value > 0 && !denso ? (fmt ? fmt(r.value) : r.value) : ""}
+            </span>
+            <div
+              className="w-full max-w-20 shrink-0 rounded-t-xl bg-accent"
+              style={{ height: `calc((100% - 22px) * ${Math.max(0.02, r.value / max)})` }}
+            />
+          </div>
+          <span
+            className={cn(
+              "min-h-7 w-full min-w-0 text-center leading-tight text-neutral-500",
+              denso ? "whitespace-nowrap text-[10px]" : "hyphens-auto break-words text-[10px] sm:text-xs",
+            )}
+          >
+            {i % cadaCuanto === 0 ? r.label : ""}
           </span>
         </div>
       ))}
