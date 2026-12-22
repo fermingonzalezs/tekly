@@ -4,6 +4,7 @@ import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { Field, Input } from "@/components/ui/field";
+import { InputPassword } from "@/components/ui/input-password";
 import { Button } from "@/components/ui/button";
 import { AuthError } from "@/components/auth/auth-error";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
@@ -30,7 +31,7 @@ export function LoginForm({ initialError }: { initialError?: string }) {
         <Input name="email" type="email" required autoComplete="email" autoFocus />
       </Field>
       <Field label="Contraseña">
-        <Input name="password" type="password" required autoComplete="current-password" />
+        <InputPassword name="password" required autoComplete="current-password" />
       </Field>
       <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-neutral-600">
         <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
