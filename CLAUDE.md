@@ -164,6 +164,14 @@ Analíticas y las tarjetas de módulos se pasaban del borde). Los montos de
 las mini-tablas llevan `whitespace-nowrap`. Probar siempre a 360 px, no solo
 a 390.
 
+**Movimiento de la landing** (22/12): `vista-sistema.tsx` (container scroll:
+la captura del Dashboard se endereza al bajar), `recorrido.tsx` (sticky
+scroll de Ventas/Inventario/Reparaciones desde `lg`, capturas que se apilan; en mobile, cada paso con
+su captura) y mouse parallax en el hero. Todo respeta `useReducedMotionSafe`.
+Las capturas (`public/landing/*.webp`) son pantallas reales de `/qa/app` con
+datos de ejemplo: si cambia una de esas pantallas, regenerarlas con
+`node scripts/capturas-landing.mjs`.
+
 ### Centro de ayuda (plan 013)
 
 Manual de usuario y tutoriales, público e indexable. **El contenido vive en

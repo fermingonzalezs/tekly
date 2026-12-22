@@ -1,5 +1,7 @@
 import { MarketingNav } from "@/components/marketing/nav";
 import { MarketingHero } from "@/components/marketing/hero";
+import { MarketingVistaSistema } from "@/components/marketing/vista-sistema";
+import { MarketingRecorrido } from "@/components/marketing/recorrido";
 import { MarketingLogosStrip } from "@/components/marketing/logos-strip";
 import { MarketingModules } from "@/components/marketing/modules";
 import { MarketingAnaliticas } from "@/components/marketing/analiticas";
@@ -25,7 +27,9 @@ export default function MarketingPage() {
       <MarketingNav />
       <main>
         <MarketingHero />
+        <MarketingVistaSistema />
         <MarketingLogosStrip />
+        <MarketingRecorrido />
         <MarketingModules />
         <MarketingAnaliticas />
         <MarketingHowItWorks />

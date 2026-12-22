@@ -1,7 +1,7 @@
 "use client";
 
-import { type ReactNode } from "react";
-import { motion } from "framer-motion";
+import { type PointerEvent, type ReactNode } from "react";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import {
   CalendarDays,
   CirclePlay,
@@ -149,9 +149,45 @@ function SemanaChart() {
   );
 }
 
+/** Posición del mouse sobre el hero, de -0.5 a 0.5 y suavizada. Solo mouse:
+ * con el dedo o con `prefers-reduced-motion` queda en 0. */
+function useMouseParallax() {
+  const reduced = useReducedMotionSafe();
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const resorte = { stiffness: 90, damping: 20, mass: 0.6 };
+  return {
+    mx: useSpring(x, resorte),
+    my: useSpring(y, resorte),
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      if (reduced || e.pointerType !== "mouse") return;
+      const r = e.currentTarget.getBoundingClientRect();
+      x.set((e.clientX - r.left) / r.width - 0.5);
+      y.set((e.clientY - r.top) / r.height - 0.5);
+    },
+    onPointerLeave: () => {
+      x.set(0);
+      y.set(0);
+    },
+  };
+}
+
 export function MarketingHero() {
+  const { mx, my, onPointerMove, onPointerLeave } = useMouseParallax();
+  // Cada capa se mueve distinto: lo de atrás más, y el panel al revés.
+  const equipoX = useTransform(mx, (v) => v * 36);
+  const equipoY = useTransform(my, (v) => v * 28);
+  const cuadradoX = useTransform(mx, (v) => v * 64);
+  const cuadradoY = useTransform(my, (v) => v * 48);
+  const panelX = useTransform(mx, (v) => v * -14);
+  const panelY = useTransform(my, (v) => v * -10);
+
   return (
-    <section className={`${SECTION_WRAP} flex flex-wrap items-center gap-10 pb-16 pt-10 sm:gap-14 sm:pb-24 sm:pt-12 md:pt-[72px] min-[2000px]:gap-24`}>
+    <section
+      onPointerMove={onPointerMove}
+      onPointerLeave={onPointerLeave}
+      className={`${SECTION_WRAP} flex flex-wrap items-center gap-10 pb-16 pt-10 sm:gap-14 sm:pb-24 sm:pt-12 md:pt-[72px] min-[2000px]:gap-24`}
+    >
       <div className="flex min-w-0 flex-[1_1_520px] flex-col gap-7">
         <FadeIn delay={0} className="self-start">
           <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-white/70 py-[7px] pl-2 pr-3.5 text-[13px] font-medium text-[var(--chart-1)]">
@@ -218,16 +254,22 @@ export function MarketingHero() {
         delay={0.3}
         className="relative flex min-w-0 flex-[1_1_440px] justify-center py-6"
       >
-        <div
+        {/* `rotate` va en style: el transform de framer pisa el de Tailwind. */}
+        <motion.div
           aria-hidden="true"
-          className="absolute -top-2.5 right-[6%] h-[500px] w-[250px] rotate-[8deg] rounded-[52px] border-[10px] border-accent/25 bg-accent-soft"
+          style={{ x: equipoX, y: equipoY, rotate: 8 }}
+          className="absolute -top-2.5 right-[6%] h-[500px] w-[250px] rounded-[52px] border-[10px] border-accent/25 bg-accent-soft"
         />
-        <div
+        <motion.div
           aria-hidden="true"
-          className="absolute -bottom-1.5 left-[4%] h-[120px] w-[120px] -rotate-[10deg] rounded-[32px] bg-accent/90"
+          style={{ x: cuadradoX, y: cuadradoY, rotate: -10 }}
+          className="absolute -bottom-1.5 left-[4%] h-[120px] w-[120px] rounded-[32px] bg-accent/90"
         />
 
-        <div className={`relative w-full max-w-[480px] rounded-[28px] min-[2000px]:max-w-[540px] p-[22px] ${GLASS_STRONG}`}>
+        <motion.div
+          style={{ x: panelX, y: panelY }}
+          className={`relative w-full max-w-[480px] rounded-[28px] min-[2000px]:max-w-[540px] p-[22px] ${GLASS_STRONG}`}
+        >
           <div className="flex items-center justify-between px-1 pb-4 pt-0.5">
             <div className="flex flex-col gap-0.5">
               <span className="text-xs font-medium uppercase tracking-[.08em] text-neutral-500">
@@ -262,7 +304,7 @@ export function MarketingHero() {
             </div>
             <SemanaChart />
           </div>
-        </div>
+        </motion.div>
       </FadeIn>
     </section>
   );
