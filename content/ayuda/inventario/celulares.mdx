@@ -12,7 +12,7 @@ La pestaña **Celulares** lista las unidades únicas del stock. Cada celular se 
 ## Ver y editar
 
 <Paso n={1} titulo="Cargar celulares (con una compra)">
-Los celulares nuevos entran con una compra: el botón **«Ingresar equipo»** lleva a [Compras / Ingresos](/ayuda/compras/nueva-compra), donde «Celular» abre este formulario. Primero elegí la **variante** (obligatoria): de ahí salen el modelo, el almacenamiento, la condición y, si la variante lo define, el color. Entra en estado **«En revisión»**.
+Los celulares nuevos entran con una compra: el botón **«Ingresar equipo»** lleva a [Compras / Ingresos](/ayuda/compras/nueva-compra), donde «Celular» abre este formulario. Primero elegí la **variante** (obligatoria): de ahí salen el modelo, el almacenamiento, la condición y, si la variante lo define, el color. Entra en estado **«Disponible»** (podés elegir otro en el formulario).
 </Paso>
 
 <Paso n={2} titulo="Editar">
@@ -30,7 +30,7 @@ La vista **Unidades** muestra Celular, Color, Almacenamiento, IMEI, Batería, Co
 
 ## Estados
 
-- **En revisión**: recién ingresado, todavía no está a la venta.
+- **En revisión**: apartado para controlarlo, todavía no está a la venta.
 - **Disponible**: se puede vender.
 - **Depósito**: está en stock pero guardado en el depósito, fuera del local. Se vende igual que uno disponible.
 - **Reservado**: está reservado para una venta o un turno.
@@ -41,7 +41,7 @@ La vista **Unidades** muestra Celular, Color, Almacenamiento, IMEI, Batería, Co
 
 - Al venderlo desde Ventas, el celular pasa solo a **«Vendido»**.
 - Al agendarlo en un turno de compra con reserva, pasa a **«Reservado»**.
-- Si un cliente paga con un equipo en un **canje**, ese celular aparece acá como **«En revisión»** (costo = valor del canje, precio 0) — ver [Canje](/ayuda/ventas/canje).
+- Si un cliente paga con un equipo en un **canje**, ese celular aparece acá cuando lo pasás al stock desde la compra del canje (costo = valor del canje) — ver [Canje](/ayuda/ventas/canje).
 - Cada alta o edición deja un registro en el **historial de movimientos** del celular.
 
 ## Copiar el texto para publicar

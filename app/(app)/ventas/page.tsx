@@ -1,6 +1,7 @@
 import type { ResumenVentas } from "@/lib/ventas";
 import { Section } from "@/components/section";
-import { listTiendas } from "@/lib/db/tiendas";
+import { listTiendasTodas } from "@/lib/db/tiendas";
+import { listVendedores } from "@/lib/db/vendedores";
 import { requireUser } from "@/lib/auth";
 import { listClientesOpciones } from "@/lib/db/clientes";
 import { listCelulares, listOtros, listRepuestos } from "@/lib/db/inventario";
@@ -12,8 +13,6 @@ import {
   getVenta,
   graficosVentas,
   listItemsVendidosPagina,
-  listVendedores,
-  listUsuariosVenta,
   listVentasPagina,
   resumenVentas,
 } from "@/lib/db/ventas";
@@ -55,7 +54,6 @@ export default async function VentasPage(
     resumenAnterior,
     graficos,
     vendedores,
-    usuariosVenta,
     tiendas,
     clientesOpciones,
     celulares,
@@ -88,8 +86,7 @@ export default async function VentasPage(
       : Promise.resolve(null),
     graficosVentas(filtros),
     listVendedores(),
-    listUsuariosVenta(),
-    listTiendas(),
+    listTiendasTodas(),
     listClientesOpciones(),
     listCelulares(),
     listNotebooks(),
@@ -130,7 +127,6 @@ export default async function VentasPage(
         servicios={servicios}
         repuestos={repuestos}
         vendedores={vendedores}
-        usuariosVenta={usuariosVenta}
         tiendas={tiendas}
         cajas={cajas}
         negocio={negocio}

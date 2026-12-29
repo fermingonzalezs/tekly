@@ -4,7 +4,7 @@ import { nombreTipo } from "@/lib/categorias";
  * red. Extraída de `app/ventas/page.tsx` (antes vivía inline en el
  * componente del modal). */
 
-import type { CelularStatus, MedioPagoVenta, ModalidadVenta, Pago, Venta, VentaItem } from "@/lib/types";
+import type { CelularStatus, MedioPagoVenta, ModalidadVenta, Pago, Venta, VentaItem, Vendedor } from "@/lib/types";
 import { fmtArs, fmtUsd } from "@/lib/format";
 import { hoyISO } from "@/lib/date-presets";
 import { diferenciaDeVenta, textoDeMonto } from "@/lib/precios";
@@ -134,6 +134,45 @@ export function montoDobleVuelto(v: Pick<NonNullable<Venta["vuelto"]>, "montoUsd
   return v.montoArs !== undefined ? { usd: v.montoUsd, ars: v.montoArs } : { usd: v.montoUsd };
 }
 
+/** Lo que se cobró de verdad, solo en su moneda («$ 2.166.759» / «U$ 1.470»):
+ * así va en el recibo del cliente. */
+export function montoCobradoLabel(m: MontoDoble): string {
+  return m.ars !== undefined ? fmtArs(m.ars) : fmtUsd(m.usd);
+}
+
+/** Precio de lista unitario de un ítem para el recibo: el del stock (el
+ * mayorista si la venta fue mayorista) o, si no hay, el que guardó la venta. */
+function precioDeRecibo(i: VentaItem, v: Pick<Venta, "modalidad" | "cambios">): number {
+  const guardado = i.precioListaUsd ?? i.precioUsd;
+  // Tras un cambio, la línea apunta al equipo nuevo: su precio no es el de la venta.
+  if (v.cambios?.length) return guardado;
+  const stock =
+    (v.modalidad === "mayorista" ? i.precioStockMayoristaUsd : undefined) ?? i.precioStockUsd;
+  if (!stock || stock <= 0) return guardado;
+  // Un producto por cantidad puede haber aumentado después de la venta: nunca
+  // se imprime un precio más alto que el que se cargó.
+  return i.celularId || i.notebookId ? stock : Math.min(stock, guardado);
+}
+
+/**
+ * Montos del recibo de una venta: cada producto a su precio de lista. Lo que
+ * se cobró por encima (ej. redondeo en pesos) no se muestra como recargo: se
+ * ve en «Forma de pago» con el monto real. Lo que se cobró por debajo va como
+ * descuento, para que el total cierre.
+ */
+export function montosRecibo(
+  v: Pick<Venta, "items" | "totalUsd" | "regalo" | "modalidad" | "cambios">,
+): { unitarios: number[]; descuentoUsd: number; totalUsd: number } {
+  if (v.regalo) return { unitarios: v.items.map(() => 0), descuentoUsd: 0, totalUsd: 0 };
+  const unitarios = v.items.map((i) => (i.regalo ? 0 : precioDeRecibo(i, v)));
+  const subtotal = v.items.reduce((a, i, k) => a + i.cantidad * unitarios[k], 0);
+  const descuento = subtotal - v.totalUsd;
+  // Menos de medio dólar es redondeo: el recibo no muestra centavos.
+  return descuento >= 0.5
+    ? { unitarios, descuentoUsd: descuento, totalUsd: v.totalUsd }
+    : { unitarios, descuentoUsd: 0, totalUsd: subtotal };
+}
+
 /** «U$ 50 ($ 72.500)» -- versión de una línea (recibos, `title`). */
 export function montoDobleLabel(m: MontoDoble): string {
   return m.ars !== undefined ? `${fmtUsd(m.usd)} (${fmtArs(m.ars)})` : fmtUsd(m.usd);
@@ -186,6 +225,45 @@ export function montoConRecargo(montoUsd: number, recargoPct: number | undefined
   return Math.round(montoUsd * (1 + recargoPct / 100) * 100) / 100;
 }
 
+/** Lo que el recargo de los medios sumó por arriba del total de la venta (U$). */
+export function recargoDePagos(pagos: Pick<Pago, "montoUsd" | "recargoPct">[]): number {
+  const extra = pagos.reduce((a, p) => a + montoConRecargo(p.montoUsd, p.recargoPct) - p.montoUsd, 0);
+  return Math.round(extra * 100) / 100;
+}
+
+/** Reparte el recargo de los pagos en los ítems (`recargoUsd`), para que sume a
+ * la ganancia de cada uno: el de un pago cargado en un ítem va a ese ítem; el
+ * de un pago general, prorrateado por precio entre los que no son regalo. */
+export function conRecargoEnItems<
+  T extends Pick<VentaItem, "cantidad" | "precioUsd" | "regalo" | "recargoUsd">,
+>(items: T[], pagos: Pick<Pago, "montoUsd" | "recargoPct" | "item">[]): T[] {
+  if (recargoDePagos(pagos) === 0) return items;
+  const extra = items.map(() => 0);
+  const pesos = items.map((i) => (i.regalo ? 0 : i.precioUsd * i.cantidad));
+  const base = pesos.reduce((a, n) => a + n, 0);
+  for (const p of pagos) {
+    const r = recargoDePagos([p]);
+    if (r === 0) continue;
+    if (p.item !== undefined && items[p.item]) extra[p.item] += r;
+    else if (base > 0) pesos.forEach((n, k) => (extra[k] += (r * n) / base));
+  }
+  return items.map((i, k) => (extra[k] > 0 ? { ...i, recargoUsd: extra[k] } : i));
+}
+
+/** Lo que dejó una línea: precio + recargo del medio de pago. Base única de la
+ * ganancia y el margen en toda la app. */
+export function ingresoItem(i: Pick<VentaItem, "cantidad" | "precioUsd" | "recargoUsd">): number {
+  return i.precioUsd * i.cantidad + (i.recargoUsd ?? 0);
+}
+
+/** Pagos cargados en cada ítem (mismo orden que `items`), para mostrar cuánto
+ * se cobró por cada uno. `null` si ninguno lo indica (ventas viejas, o todo con
+ * seña/canje): ahí no se sabe y no se inventa un reparto. */
+export function pagosPorItem(v: Pick<Venta, "items" | "pagos">): Pago[][] | null {
+  const porItem = v.items.map((_, k) => v.pagos.filter((p) => p.item === k));
+  return porItem.some((ps) => ps.length > 0) ? porItem : null;
+}
+
 /** Texto del monto de un pago ya guardado: U$ y, si fue en pesos, el
  * snapshot (`montoArs`, recargo incluido) entre paréntesis -- «U$ 50
  * ($ 72.500)». Una venta vieja sin snapshot queda en U$; nunca se recalcula
@@ -197,7 +275,7 @@ export function montoPagoLabel(p: Pago): string {
 /** Margen de una venta: solo sobre los ítems con `costoUsd` cargado
  * (mismo criterio que `margenPorTipo` en lib/analiticas.ts). `null` si
  * ningún ítem tiene costo -- "sin dato", no 100 %. */
-export function margenVenta<T extends Pick<VentaItem, "cantidad" | "precioUsd" | "costoUsd">>(items: T[]): {
+export function margenVenta<T extends Pick<VentaItem, "cantidad" | "precioUsd" | "costoUsd" | "recargoUsd">>(items: T[]): {
   costoUsd: number;
   gananciaUsd: number;
   margenPct: number | null;
@@ -208,7 +286,7 @@ export function margenVenta<T extends Pick<VentaItem, "cantidad" | "precioUsd" |
   for (const i of items) {
     if (i.costoUsd === undefined) continue;
     conCosto = true;
-    precio += i.precioUsd * i.cantidad;
+    precio += ingresoItem(i);
     costo += i.costoUsd * i.cantidad;
   }
   if (!conCosto) return { costoUsd: 0, gananciaUsd: 0, margenPct: null };
@@ -246,7 +324,7 @@ export function costoUnitarioItem(
  * costos cargados. Acepta cualquier objeto con `items` -- lo usan tanto
  * `Venta[]` como el resumen liviano del server (plan 007). */
 export function margenPonderado(
-  ventas: { items: { cantidad: number; precioUsd: number; costoUsd?: number }[] }[],
+  ventas: { items: { cantidad: number; precioUsd: number; costoUsd?: number; recargoUsd?: number }[] }[],
 ): number | null {
   let precio = 0;
   let ganancia = 0;
@@ -255,8 +333,8 @@ export function margenPonderado(
     for (const i of v.items) {
       if (i.costoUsd === undefined) continue;
       conCosto = true;
-      precio += i.precioUsd * i.cantidad;
-      ganancia += (i.precioUsd - i.costoUsd) * i.cantidad;
+      precio += ingresoItem(i);
+      ganancia += ingresoItem(i) - i.costoUsd * i.cantidad;
     }
   }
   if (!conCosto) return null;
@@ -317,7 +395,7 @@ export function resumenPorModalidad(
  * sin traer la venta completa. */
 export type VentaParaResumen = {
   totalUsd: number;
-  items: { cantidad: number; precioUsd: number; costoUsd?: number }[];
+  items: { cantidad: number; precioUsd: number; costoUsd?: number; recargoUsd?: number }[];
 };
 
 export type ResumenVentas = {
@@ -417,10 +495,8 @@ export function graficosDeVentas(
 
 // ─────────────────── Motivo bloqueante de "Nueva venta" ───────────────────
 export type MotivoInput = {
-  /** Vendedor elegido; vacío = falta escribirlo a mano. Omitido = no se valida. */
+  /** Vendedor elegido; vacío = falta elegirlo. Omitido = no se valida. */
   vendedorNombre?: string;
-  /** Nombre de una tienda nueva escrita a mano; omitido = no se valida. */
-  tiendaNueva?: string;
   clienteNombre: string;
   items: { detalle?: string; precioUsd: number; regalo?: boolean }[];
   pagos: { montoUsd: number; medio: MedioPagoVenta; canjeEquipo?: string; sena?: boolean }[];
@@ -445,9 +521,7 @@ export type MotivoInput = {
 export function motivoNoConfirmable(i: MotivoInput): string | null {
   if (!i.clienteNombre.trim()) return "Elegí un cliente";
   if (i.vendedorNombre !== undefined && !i.vendedorNombre.trim())
-    return "Escribí el nombre del vendedor";
-  if (i.tiendaNueva !== undefined && !i.tiendaNueva.trim())
-    return "Escribí el nombre de la tienda nueva";
+    return "Elegí un vendedor";
   if (i.items.length === 0) return "Agregá al menos un ítem";
   if (i.items.some((it) => !(it.detalle ?? "").trim()))
     return "Hay un ítem sin nombre";
@@ -484,35 +558,22 @@ export function motivoNoConfirmable(i: MotivoInput): string | null {
   return null;
 }
 
-/** Largo máximo de un vendedor escrito a mano (mismo tope que el CHECK de
- * `ventas.vendedor_nombre`). */
-export const VENDEDOR_LIBRE_MAX = 80;
-
 /** Largo máximo de las observaciones de una venta (espejo del CHECK de
  * `ventas.observaciones`). */
 export const OBSERVACIONES_VENTA_MAX = 1000;
 
 /**
- * Vendedor de una venta nueva. Cualquier rol puede elegir a otro usuario
- * activo de la organización (`vendedorId`) o escribir un nombre a mano
- * (`vendedorId` vacío + `vendedorNombre`). El nombre de un usuario sale
- * siempre de `usuarios`, nunca del cliente.
+ * Vendedor de una venta nueva: siempre uno activo de la lista que arma el
+ * admin en Configuración. El nombre sale de la lista, nunca del cliente.
  */
 export function resolverVendedor(
-  input: { vendedorId: string; vendedorNombre: string },
-  usuarios: { id: string; nombre: string }[],
-): { ok: true; vendedorId: string; vendedorNombre: string } | { ok: false; error: string } {
-  if (input.vendedorId) {
-    const u = usuarios.find((x) => x.id === input.vendedorId);
-    if (!u) return { ok: false, error: "El vendedor elegido no es un usuario activo de la organización." };
-    return { ok: true, vendedorId: u.id, vendedorNombre: u.nombre };
-  }
-  const nombre = input.vendedorNombre.trim().replace(/\s+/g, " ");
-  if (!nombre) return { ok: false, error: "Escribí el nombre del vendedor." };
-  if (nombre.length > VENDEDOR_LIBRE_MAX) {
-    return { ok: false, error: `El nombre del vendedor no puede pasar de ${VENDEDOR_LIBRE_MAX} caracteres.` };
-  }
-  return { ok: true, vendedorId: "", vendedorNombre: nombre };
+  id: string,
+  vendedores: Vendedor[],
+): { ok: true; vendedor: Vendedor } | { ok: false; error: string } {
+  const vendedor = vendedores.find((v) => v.id === id && v.activo);
+  return vendedor
+    ? { ok: true, vendedor }
+    : { ok: false, error: "Elegí un vendedor activo de la lista." };
 }
 
 // ── Descuento de la venta y regalos (plan 026) ──────────────────────────────

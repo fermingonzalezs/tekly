@@ -1,4 +1,5 @@
 import { vendible } from "@/lib/carrito-venta";
+import { CONDICIONES_CELULAR } from "@/lib/status";
 import type { OtroItem, OtroUnidad, OtroUnidadEstado } from "@/lib/types";
 
 /** Estados que se eligen a mano en una unidad serializada. «Vendido» no está:
@@ -127,6 +128,42 @@ export function cambiarEstadoUnidad(
     ok: true,
     anterior: estadoUnidad(o.unidades[idx]),
     unidades: o.unidades.map((u, i) => (i === idx ? { ...u, estado } : u)),
+  };
+}
+
+/** Cambia la condición de una unidad (`serial`) o del producto entero si es por
+ * cantidad. Una unidad vendida no se toca. Pasarla a NUEVO le saca la batería
+ * (solo se anota en usados). */
+export function cambiarCondicionOtro(
+  o: OtroItem,
+  condicion: string,
+  serial?: string,
+):
+  | { ok: true; anterior: string; patch: { condicion: string } | { unidades: OtroUnidad[] } }
+  | { ok: false; error: string } {
+  if (!(CONDICIONES_CELULAR as readonly string[]).includes(condicion)) {
+    return { ok: false, error: "Condición inválida." };
+  }
+  if (!o.serializado) {
+    return { ok: true, anterior: o.condicion ?? "", patch: { condicion } };
+  }
+  const idx = o.unidades.findIndex((u) => u.serial === serial && estadoUnidad(u) !== "vendido");
+  if (!serial || idx === -1) {
+    return {
+      ok: false,
+      error: o.unidades.some((u) => u.serial === serial)
+        ? `La unidad ${serial} está vendida: su condición no se cambia.`
+        : `No se encontró la unidad ${serial ?? ""}.`,
+    };
+  }
+  return {
+    ok: true,
+    anterior: o.unidades[idx].condicion ?? "",
+    patch: {
+      unidades: o.unidades.map((u, i) =>
+        i === idx ? { ...u, condicion, bateria: condicion === "NUEVO" ? undefined : u.bateria } : u,
+      ),
+    },
   };
 }
 

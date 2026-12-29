@@ -1,11 +1,14 @@
 "use client";
 
-import { Field, GrillaCampos, Input } from "@/components/ui/field";
+import { Field, GrillaCampos, Input, Select } from "@/components/ui/field";
 import {
   maskFechaDDMMAAAA,
   validarBorradorCliente,
   type BorradorCliente,
 } from "@/lib/clientes";
+
+import type { ModalidadVenta } from "@/lib/types";
+import { MODALIDAD_LABEL, MODALIDADES } from "@/lib/ventas";
 
 export {
   BORRADOR_CLIENTE_VACIO,
@@ -28,16 +31,28 @@ export function CamposCliente({
   telefonoObligatorio?: boolean;
 }) {
   const { errores } = validarBorradorCliente(value, { telefonoObligatorio });
-  const set = (k: keyof BorradorCliente, v: string) => onChange({ ...value, [k]: v });
+  const set = (k: Exclude<keyof BorradorCliente, "modalidad">, v: string) => onChange({ ...value, [k]: v });
   return (
     <GrillaCampos>
-      <Field label="Nombre y apellido" className="sm:col-span-3">
+      <Field label="Nombre y apellido" className="sm:col-span-2">
         <Input
           value={value.nombre}
           onChange={(e) => set("nombre", e.target.value)}
           placeholder="Juan Pérez"
           autoFocus={autoFocus}
         />
+      </Field>
+      <Field label="Tipo">
+        <Select
+          value={value.modalidad}
+          onChange={(e) => onChange({ ...value, modalidad: e.target.value as ModalidadVenta })}
+        >
+          {MODALIDADES.map((m) => (
+            <option key={m} value={m}>
+              {MODALIDAD_LABEL[m]}
+            </option>
+          ))}
+        </Select>
       </Field>
       <Field label="Teléfono">
         <Input

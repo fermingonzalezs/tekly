@@ -11,7 +11,7 @@ import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/fi
 import { StatCard } from "@/components/ui/stat-card";
 import { fmtUsd, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import {
   buildMensaje,
   expandirEntrada,
@@ -165,10 +165,10 @@ export function DifusionClient({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Nombre</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Mensaje inicial</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Secciones</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Ítems</th>
+              <th className="px-5 py-3 text-center">Nombre</th>
+              <th className="px-5 py-3 text-center">Mensaje inicial</th>
+              <th className="px-5 py-3 text-center">Secciones</th>
+              <th className="px-5 py-3 text-center">Ítems</th>
               <th className="px-5 py-3 text-center">Descuento</th>
             </tr>
           </thead>

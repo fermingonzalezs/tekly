@@ -1,10 +1,12 @@
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import {
   createImplicitFlowClient,
   createServerClient,
   createServiceRoleClient,
+  createTokenClient,
 } from "@/lib/auth/supabase";
 import {
   REMEMBER_COOKIE_NAME,
@@ -15,6 +17,7 @@ import {
   type SignUpResult,
 } from "@/lib/auth/types";
 import { safeNextPath } from "@/lib/auth/next-path";
+import { usuarioDeTokenEnContexto, type UsuarioDeToken } from "@/lib/auth/scope";
 import { authErrorMessage } from "@/lib/auth/error-messages";
 import { TERMINOS_VERSION } from "@/lib/legal";
 import { PLANES, cupoUsuarios, esPlanEstado, esPlanId, puedeEscribir } from "@/lib/planes";
@@ -73,11 +76,17 @@ async function authCallbackUrl(next: string): Promise<string> {
 
 /** Sesión actual, o `null` si no hay usuario logueado o el usuario no tiene
  * perfil todavía (recién registrado, esperando confirmar email). */
-export async function getSession(): Promise<SessionUser | null> {
+export const getSession = cache(async (): Promise<SessionUser | null> => {
   const supabase = createServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Conector para Claude: la ruta ya validó el token contra Auth.
+  const deToken = usuarioDeTokenEnContexto();
+  const user = deToken
+    ? {
+        id: deToken.id,
+        email: deToken.email,
+        user_metadata: { debe_crear_contrasena: deToken.debeCrearContrasena },
+      }
+    : (await supabase.auth.getUser()).data.user;
   if (!user) return null;
 
   // `*` a propósito: si la migración de `profiles.roles` todavía no se
@@ -125,7 +134,7 @@ export async function getSession(): Promise<SessionUser | null> {
     },
     debeCrearContrasena: user.user_metadata?.debe_crear_contrasena === true,
   };
-}
+});
 
 /** Registra que el usuario aceptó la versión vigente de Términos/Privacidad
  * (plan 012). `profiles` no tiene policy de update para `authenticated`: va
@@ -861,4 +870,79 @@ export async function setMemberNombre(
     .update({ nombre: limpio })
     .eq("id", targetProfileId);
   return { error: error?.message ?? null };
+}
+
+// ── Conector para Claude (OAuth 2.1 de Supabase Auth) ───────────────
+
+export type PedidoConexion =
+  | { tipo: "pedido"; id: string; cliente: string; vuelveA: string }
+  | { tipo: "listo"; url: string }
+  | { tipo: "error" };
+
+/** Qué aplicación pide conectarse con el usuario de la sesión. */
+export async function getPedidoConexion(authorizationId: string): Promise<PedidoConexion> {
+  const { data, error } = await createServerClient().auth.oauth.getAuthorizationDetails(authorizationId);
+  if (error || !data) return { tipo: "error" };
+  if (!("authorization_id" in data)) return { tipo: "listo", url: data.redirect_url };
+  return {
+    tipo: "pedido",
+    id: data.authorization_id,
+    cliente: data.client.name || "Una aplicación",
+    vuelveA: data.redirect_uri,
+  };
+}
+
+/** Autoriza o rechaza el pedido; devuelve la URL para volver a la aplicación. */
+export async function responderConexion(
+  authorizationId: string,
+  autorizar: boolean,
+): Promise<{ url: string } | { error: string }> {
+  await requireUser();
+  const { oauth } = createServerClient().auth;
+  const { data, error } = autorizar
+    ? await oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true })
+    : await oauth.denyAuthorization(authorizationId, { skipBrowserRedirect: true });
+  if (error || !data) return { error: "El pedido venció. Volvé a conectar desde Claude." };
+  return { url: data.redirect_url };
+}
+
+export type Conexion = { clienteId: string; nombre: string; desde: string };
+
+/** Aplicaciones conectadas con el usuario; `null` si OAuth no está activo. */
+export async function listConexiones(): Promise<Conexion[] | null> {
+  const { data, error } = await createServerClient().auth.oauth.listGrants();
+  if (error || !data) return null;
+  return data.map((g) => ({ clienteId: g.client.id, nombre: g.client.name, desde: g.granted_at }));
+}
+
+export async function desconectar(clienteId: string): Promise<AuthResult> {
+  await requireUser();
+  const { error } = await createServerClient().auth.oauth.revokeGrant({ clientId: clienteId });
+  return { error: error ? "No se pudo desconectar. Probá de nuevo." : null };
+}
+
+/** Usuario dueño de un token de OAuth, o `null` si el token no sirve. Solo se
+ * aceptan tokens emitidos para una aplicación conectada (`client_id`). */
+export async function usuarioDeTokenOAuth(
+  token: string,
+): Promise<{ usuario: UsuarioDeToken; clienteOAuth: string } | null> {
+  const { data, error } = await createTokenClient(token).auth.getUser(token);
+  if (error || !data.user) return null;
+  let clienteOAuth: unknown;
+  try {
+    // La firma ya la validó Auth en `getUser`: acá solo se lee el claim.
+    clienteOAuth = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8")).client_id;
+  } catch {
+    return null;
+  }
+  if (typeof clienteOAuth !== "string" || !clienteOAuth) return null;
+  return {
+    usuario: {
+      token,
+      id: data.user.id,
+      email: data.user.email ?? "",
+      debeCrearContrasena: data.user.user_metadata?.debe_crear_contrasena === true,
+    },
+    clienteOAuth,
+  };
 }

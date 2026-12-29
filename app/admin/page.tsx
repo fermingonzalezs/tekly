@@ -6,8 +6,6 @@ import { listOrganizacionesRaw } from "@/lib/db/admin";
 import { metricasPorOrganizacion } from "@/lib/admin-metrics";
 import { fmtDayMonth, fmtMonthYear, fmtUsd } from "@/lib/format";
 import { PLANES, type PlanId } from "@/lib/planes";
-import { cn } from "@/lib/utils";
-import { thDivider } from "@/lib/ui-styles";
 
 /** Overview de `/admin`: KPIs globales + una tabla con todas las
  * organizaciones (nombre, antigüedad, usuarios, actividad de login y
@@ -48,17 +46,17 @@ export default async function AdminOverviewPage() {
             <table className="w-full text-sm [&_td]:text-center [&_th]:text-center">
               <thead>
                 <tr className="text-xs">
-                  <th className={cn("px-5 py-3", thDivider)}>Organización</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Creada</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Usuarios</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>
+                  <th className="px-5 py-3">Organización</th>
+                  <th className="px-5 py-3">Creada</th>
+                  <th className="px-5 py-3 text-center">Usuarios</th>
+                  <th className="px-5 py-3 text-center">
                     Activos 30d
                   </th>
-                  <th className={cn("px-5 py-3", thDivider)}>Último login</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>
+                  <th className="px-5 py-3">Último login</th>
+                  <th className="px-5 py-3 text-center">
                     Tickets abiertos
                   </th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>
+                  <th className="px-5 py-3 text-center">
                     Ventas del mes
                   </th>
                   <th className="px-5 py-3 text-center">Facturación</th>

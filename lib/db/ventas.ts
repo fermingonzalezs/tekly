@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { listCategorias } from "@/lib/db/categorias";
 import { errorDiferencia, precioMayoristaDe } from "@/lib/precios";
 import { createServerClient } from "@/lib/auth/supabase";
@@ -24,6 +25,7 @@ import {
   graficosDeVentas,
   rubroLabels,
   margenVenta,
+  conRecargoEnItems,
   montoConRecargo,
   pagoGeneraMovimientoCaja,
   resumenDeVentas,
@@ -63,6 +65,7 @@ type VentaItemRepuestoRow = {
 };
 
 type VentaItemRow = {
+  created_at?: string;
   id?: string;
   detalle: string;
   cantidad: number;
@@ -80,6 +83,7 @@ type VentaItemRow = {
   /** IMEI / número de serie de la unidad vendida (solo lectura). */
   celulares?: UnidadRow | null;
   notebooks?: (Omit<UnidadRow, "imei"> & { numero_serie: string | null }) | null;
+  otros_items?: { precio_usd: number | string; precio_ars: number | string | null } | null;
 };
 
 type CambioRow = {
@@ -110,7 +114,14 @@ function toCambio(r: CambioRow): CambioVenta {
   };
 }
 
-type UnidadRow = { imei: string | null; bateria: number | null; condicion: string | null };
+type UnidadRow = {
+  imei: string | null;
+  bateria: number | null;
+  condicion: string | null;
+  precio_usd: number | string;
+  precio_mayorista_usd: number | string | null;
+  variantes: { precio_mayorista_usd: number | string | null } | null;
+};
 
 type VentaRow = {
   id: string;
@@ -122,6 +133,7 @@ type VentaRow = {
   vendedor_nombre: string | null;
   tienda_id: string | null;
   tiendas: { nombre: string } | null;
+  vendedores?: { nombre: string } | null;
   profiles: { nombre: string } | null;
   procedencia: string | null;
   modalidad: ModalidadVenta;
@@ -140,10 +152,43 @@ type VentaRow = {
   contabilizado_at?: string | null;
 };
 
-const VENTA_COLS =
-  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, detalle, cantidad, precio_usd, precio_lista_usd, precio_ars, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, observaciones, margen_pct, tipo, contabilizado_at, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
+/** Ítems en el orden en que se cargaron: `Pago.item` es la posición, y la base
+ * no garantiza ninguno. `createVenta` separa los `created_at` por 1 ms; con
+ * empate (ventas anteriores) queda el orden que trae la base. */
+function enOrden<T extends { created_at?: string }>(filas: T[]): T[] {
+  const ms = (f: T) => (f.created_at ? Date.parse(f.created_at) : 0);
+  return [...filas].sort((a, b) => ms(a) - ms(b));
+}
 
-function toVentaItem(row: VentaItemRow): VentaItem {
+const VENTA_COLS =
+  "id, numero, fecha, cliente_id, cliente, vendedor_id, vendedor_nombre, vendedores(nombre), profiles(nombre), tienda_id, tiendas(nombre), procedencia, modalidad, venta_items(id, created_at, detalle, cantidad, precio_usd, precio_lista_usd, precio_ars, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion, precio_usd, precio_mayorista_usd, variantes(precio_mayorista_usd)), notebooks(numero_serie, bateria, condicion, precio_usd, precio_mayorista_usd, variantes(precio_mayorista_usd)), otros_items(precio_usd, precio_ars), venta_item_repuestos(repuesto_id, cantidad, repuestos(nombre))), total_usd, ajuste_usd, diferencia_usd, regalo, pagos, vuelto, cotizacion, observaciones, margen_pct, tipo, contabilizado_at, cambios_venta(id, fecha, motivo, usuario_nombre, cantidad, devuelto, nuevo, destino, diferencia_tipo, diferencia_usd)";
+
+/** Precio de lista de hoy del ítem (el de «Otros» en pesos, a la cotización de
+ * la venta). */
+function precioStockDe(row: VentaItemRow, cotizacion: number) {
+  const unidad = row.celulares ?? row.notebooks;
+  if (unidad) {
+    const num = (v: number | string | null | undefined) => (v == null ? null : Number(v));
+    return {
+      precioStockUsd: Number(unidad.precio_usd),
+      precioStockMayoristaUsd:
+        precioMayoristaDe(
+          { precioMayoristaUsd: num(unidad.precio_mayorista_usd) },
+          { precioMayoristaUsd: num(unidad.variantes?.precio_mayorista_usd) },
+        ) ?? undefined,
+    };
+  }
+  const otro = row.otros_items;
+  if (!otro) return {};
+  return {
+    precioStockUsd:
+      otro.precio_ars != null && cotizacion > 0
+        ? Number(otro.precio_ars) / cotizacion
+        : Number(otro.precio_usd),
+  };
+}
+
+function toVentaItem(row: VentaItemRow, cotizacion: number): VentaItem {
   return {
     itemId: row.id,
     detalle: row.detalle,
@@ -158,6 +203,7 @@ function toVentaItem(row: VentaItemRow): VentaItem {
     otroId: row.otro_id ?? undefined,
     otroSerial: row.otro_serial ?? undefined,
     serial: row.celulares?.imei || row.notebooks?.numero_serie || row.otro_serial || undefined,
+    ...precioStockDe(row, cotizacion),
     bateria: bateriaUsado(row.celulares ?? row.notebooks),
     condicion: condicionUsado(row.celulares),
     categoria: row.categoria ?? undefined,
@@ -181,13 +227,16 @@ function toVenta(
     clienteId: row.cliente_id ?? "",
     cliente: row.cliente,
     vendedorId: row.vendedor_id ?? "",
-    // Usuario de la org → su nombre actual; escrito a mano → el guardado.
-    vendedor: row.profiles?.nombre ?? row.vendedor_nombre ?? "—",
+    // El nombre actual de la lista de vendedores; los otros dos, por si se borró.
+    vendedor: row.vendedores?.nombre ?? row.profiles?.nombre ?? row.vendedor_nombre ?? "—",
     tiendaId: row.tienda_id ?? undefined,
     tienda: row.tiendas?.nombre ?? undefined,
     procedencia: row.procedencia ?? undefined,
     modalidad: row.modalidad,
-    items: (row.venta_items ?? []).map(toVentaItem),
+    items: conRecargoEnItems(
+      enOrden(row.venta_items ?? []).map((i) => toVentaItem(i, Number(row.cotizacion ?? 0))),
+      row.pagos ?? [],
+    ),
     totalUsd: row.total_usd,
     ajusteUsd: row.ajuste_usd !== 0 ? row.ajuste_usd : undefined,
     regalo: row.regalo || undefined,
@@ -333,12 +382,20 @@ async function ventaIdsPorRubro(rubro: Rubro): Promise<string[]> {
  * `null` = ese filtro no está activo. */
 type IdsFiltroVentas = { rubro: string[] | null; q: string[] | null };
 
-async function resolverIdsVentas(f: FiltrosVentas): Promise<IdsFiltroVentas> {
-  const [rubro, q] = await Promise.all([
-    f.tipo ? ventaIdsPorRubro(f.tipo) : Promise.resolve(null),
-    f.q ? ventaIdsPorQuery(f.q) : Promise.resolve(null),
-  ]);
-  return { rubro, q };
+// `cache`: Ventas arma lista, contador, KPIs y gráficos en el mismo render y
+// los cinco piden los mismos ids; así se resuelven una sola vez.
+const idsDeFiltro = cache(
+  async (tipo: FiltrosVentas["tipo"], q: FiltrosVentas["q"]): Promise<IdsFiltroVentas> => {
+    const [rubro, porQ] = await Promise.all([
+      tipo ? ventaIdsPorRubro(tipo) : Promise.resolve(null),
+      q ? ventaIdsPorQuery(q) : Promise.resolve(null),
+    ]);
+    return { rubro, q: porQ };
+  },
+);
+
+function resolverIdsVentas(f: FiltrosVentas): Promise<IdsFiltroVentas> {
+  return idsDeFiltro(f.tipo, f.q);
 }
 
 /** Aplica rango/vendedor/rubro/búsqueda al query de `ventas`. **Síncrona**
@@ -348,7 +405,7 @@ async function resolverIdsVentas(f: FiltrosVentas): Promise<IdsFiltroVentas> {
 function aplicarFiltrosVentas(query: any, f: FiltrosVentas, rango: Rango, ids: IdsFiltroVentas): any {
   if (rango.desde) query = query.gte("fecha", inicioART(rango.desde));
   if (rango.hasta) query = query.lt("fecha", finExclusivoART(rango.hasta));
-  if (f.vendedor) query = query.eq("vendedor_id", f.vendedor);
+  if (f.vendedor) query = query.eq("vendedor_ref", f.vendedor);
   if (f.tienda === TIENDA_PRINCIPAL) query = query.is("tienda_id", null);
   else if (f.tienda) query = query.eq("tienda_id", f.tienda);
   if (ids.rubro) {
@@ -433,19 +490,23 @@ export async function resumenVentas(f: FiltrosVentas): Promise<ResumenVentas> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let query: any = supabase
     .from("ventas")
-    .select("total_usd, venta_items(cantidad, precio_usd, costo_usd)");
+    .select("total_usd, pagos, venta_items(cantidad, precio_usd, costo_usd, regalo, created_at)");
   query = aplicarFiltrosVentas(query, f, rango, await resolverIdsVentas(f));
 
   const { data, error } = await query;
   if (error) throw error;
   return resumenDeVentas(
-    (data ?? []).map((r: { total_usd: number; venta_items: { cantidad: number; precio_usd: number; costo_usd: number | null }[] | null }) => ({
+    (data ?? []).map((r: { total_usd: number; pagos: Pago[] | null; venta_items: { cantidad: number; precio_usd: number; costo_usd: number | null; regalo: boolean; created_at: string }[] | null }) => ({
       totalUsd: r.total_usd,
-      items: (r.venta_items ?? []).map((i) => ({
-        cantidad: i.cantidad,
-        precioUsd: i.precio_usd,
-        costoUsd: i.costo_usd ?? undefined,
-      })),
+      items: conRecargoEnItems(
+        enOrden(r.venta_items ?? []).map((i) => ({
+          cantidad: i.cantidad,
+          precioUsd: i.precio_usd,
+          costoUsd: i.costo_usd ?? undefined,
+          regalo: i.regalo,
+        })),
+        r.pagos ?? [],
+      ),
     })),
   );
 }
@@ -490,10 +551,11 @@ export async function graficosVentas(f: FiltrosVentas): Promise<GraficosVentas> 
 }
 
 /** Ventas casadas por detalle/IMEI/cliente/número, como ids de `venta_items`
- * (para el filtro `q` de la vista "Ítems vendidos", a nivel ítem). */async function itemIdsPorQuery(q: string): Promise<string[]> {
+ * (para el filtro `q` de la vista "Ítems vendidos", a nivel ítem). */
+async function itemIdsPorQuery(q: string): Promise<string[]> {
   const supabase = createServerClient();
   const like = `%${q}%`;
-  const [detalle, serialOtro, ventaIds, celularIds] = await Promise.all([
+  const [detalle, serialOtro, ventaIds, celularIds, { data: notebooks }] = await Promise.all([
     supabase.from("venta_items").select("id").ilike("detalle", like).limit(500),
     supabase.from("venta_items").select("id").ilike("otro_serial", like).limit(500),
     ventaIdsPorClienteNumero(q),
@@ -505,12 +567,8 @@ export async function graficosVentas(f: FiltrosVentas): Promise<GraficosVentas> 
         .limit(500);
       return (celulares ?? []).map((e) => e.id as string);
     })(),
+    supabase.from("notebooks").select("id").ilike("numero_serie", like).limit(500),
   ]);
-  const { data: notebooks } = await supabase
-    .from("notebooks")
-    .select("id")
-    .ilike("numero_serie", like)
-    .limit(500);
   const notebookIds = (notebooks ?? []).map((n) => n.id as string);
   const ids = new Set(
     [...(detalle.data ?? []), ...(serialOtro.data ?? [])].map((r) => r.id as string),
@@ -556,7 +614,7 @@ function aplicarFiltrosItems(
 ): any {
   if (rango.desde) query = query.gte("ventas.fecha", inicioART(rango.desde));
   if (rango.hasta) query = query.lt("ventas.fecha", finExclusivoART(rango.hasta));
-  if (f.vendedor) query = query.eq("ventas.vendedor_id", f.vendedor);
+  if (f.vendedor) query = query.eq("ventas.vendedor_ref", f.vendedor);
   if (f.tienda === TIENDA_PRINCIPAL) query = query.is("ventas.tienda_id", null);
   else if (f.tienda) query = query.eq("ventas.tienda_id", f.tienda);
   if (f.tipo) {
@@ -578,6 +636,7 @@ function aplicarFiltrosItems(
 export type ItemVendido = { venta: Venta; item: VentaItem; serial?: string };
 
 type ItemRow = {
+  id: string;
   detalle: string;
   cantidad: number;
   precio_usd: number;
@@ -596,7 +655,7 @@ type ItemRow = {
 };
 
 const ITEM_COLS =
-  "detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), ventas!inner(id, fecha, numero, total_usd, ajuste_usd, regalo, margen_pct)";
+  "id, detalle, cantidad, precio_usd, precio_lista_usd, regalo, costo_usd, celular_id, notebook_id, otro_id, otro_serial, categoria, celulares(imei, bateria, condicion), notebooks(numero_serie, bateria, condicion), ventas!inner(id, fecha, numero, total_usd, ajuste_usd, regalo, margen_pct)";
 
 /** Una página de ítems vendidos (vista "Ítems vendidos"), con las mismas
  * reglas de filtro/orden que la tabla de ventas. Cada fila trae su `Venta`
@@ -634,6 +693,7 @@ export async function listItemsVendidosPagina(
         precioListaUsd: r.precio_lista_usd ?? undefined,
         regalo: r.regalo || undefined,
         costoUsd: r.costo_usd ?? undefined,
+        recargoUsd: venta.items.find((i) => i.itemId === r.id)?.recargoUsd,
         celularId: r.celular_id ?? undefined,
         notebookId: r.notebook_id ?? undefined,
         otroId: r.otro_id ?? undefined,
@@ -682,6 +742,9 @@ export async function getVenta(id: string): Promise<Venta | null> {
 export type CreateVentaInput = {
   clienteId: string;
   cliente: string;
+  /** Vendedor de la lista (`vendedores.id`). */
+  vendedorRef: string;
+  /** Usuario vinculado al vendedor; vacío = es solo un nombre. */
   vendedorId: string;
   vendedorNombre: string;
   /** `null`/omitido = la tienda principal. */
@@ -843,7 +906,6 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
     ajusteUsd = r.ajusteUsd;
     diferenciaUsd = r.diferenciaUsd;
   }
-  const margenPct = Math.round((margenVenta(itemsConPrecio).margenPct ?? 0) * 10) / 10;
   // `canje` nunca se persiste en `Venta.pagos` -- solo viaja para crear la
   // `Compra` vinculada más abajo, que es donde vive el detalle completo.
   // Los pagos a una caja ARS llevan además el snapshot de cotización
@@ -864,6 +926,9 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
     if (!moneda) throw new Error("Una de las cajas elegidas no existe o no está activa.");
     return { ...p, caja: moneda };
   });
+  // Con el recargo de los medios: suma a la ganancia.
+  const margenPct =
+    Math.round((margenVenta(conRecargoEnItems(itemsConPrecio, pagos)).margenPct ?? 0) * 10) / 10;
   const pagosSinCanje: Pago[] = pagos.map(({ canje, ...p }) => {
     // El canje no es una caja: no lleva `cajaId` ni snapshot en pesos
     // (siempre se carga en USD). Plan 020.
@@ -886,6 +951,7 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
     .insert({
       cliente_id: data.clienteId || null,
       cliente: data.cliente,
+      vendedor_ref: data.vendedorRef,
       vendedor_id: data.vendedorId || null,
       vendedor_nombre: data.vendedorId ? null : data.vendedorNombre.trim() || null,
       tienda_id: data.tiendaId ?? null,
@@ -913,11 +979,14 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   // movimientos, compra de canje) y es no-op con lo que no llegó a
   // existir, así que sirve para una venta "incompleta".
   try {
+    const cargadosEl = Date.now();
     const { data: itemRows, error: itemsError } = await supabase
       .from("venta_items")
       .insert(
-        itemsConPrecio.map((item) => ({
+        itemsConPrecio.map((item, k) => ({
           venta_id: ventaRow.id,
+          // 1 ms por ítem: conserva el orden al que apunta `Pago.item`.
+          created_at: new Date(cargadosEl + k).toISOString(),
           detalle: item.detalle,
           cantidad: item.cantidad,
           precio_usd: item.precioUsd,
@@ -1337,32 +1406,6 @@ export async function deleteVenta(
   const { error } = await supabase.from("ventas").delete().eq("id", ventaRow.id);
   if (error) throw error;
   return aviso;
-}
-
-/** Vendedores posibles para el selector de "Nueva venta" -- admin y
- * vendedor pueden figurar como vendedor de una operación. */
-/** Usuarios activos de la organización (cualquier rol): las opciones del
- * campo Vendedor de Nueva venta. */
-export async function listUsuariosVenta(): Promise<{ id: string; nombre: string }[]> {
-  const supabase = createServerClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, nombre")
-    .eq("activo", true)
-    .order("nombre");
-  if (error) throw error;
-  return data;
-}
-
-export async function listVendedores(): Promise<{ id: string; nombre: string }[]> {
-  const supabase = createServerClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, nombre")
-    .in("rol", ["admin", "vendedor"])
-    .order("nombre");
-  if (error) throw error;
-  return data;
 }
 
 /** Precios del stock para los ítems de una venta nueva (`createVentaAction`

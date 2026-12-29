@@ -81,6 +81,7 @@ describe("fecha de nacimiento DD/MM/AAAA", () => {
 import {
   BORRADOR_CLIENTE_VACIO,
   datosDeBorrador,
+  modalidadDeCliente,
   errorClienteNuevo,
   errorTelefonoCliente,
   validarBorradorCliente,
@@ -122,6 +123,7 @@ describe("borrador de cliente", () => {
         email: "ana@mail.com",
         instagram: "https://instagram.com/Ana.Perez?igsh=x",
         nacimiento: "15/05/2000",
+        modalidad: "mayorista",
       }),
     ).toEqual({
       nombre: "Ana Pérez",
@@ -129,7 +131,21 @@ describe("borrador de cliente", () => {
       email: "ana@mail.com",
       instagram: "ana.perez",
       fechaNacimiento: "2000-05-15",
+      modalidad: "mayorista",
     });
+  });
+});
+
+describe("modalidadDeCliente", () => {
+  const clientes = [{ id: "a", tipo: "mayorista" as const }, { id: "b" }];
+  it("usa el tipo del cliente; sin dato, minorista", () => {
+    expect(modalidadDeCliente({ tipo: "existente", id: "a", nombre: "A" }, clientes)).toBe("mayorista");
+    expect(modalidadDeCliente({ tipo: "existente", id: "b", nombre: "B" }, clientes)).toBe("minorista");
+    expect(modalidadDeCliente({ tipo: "nuevo", nombre: "C", modalidad: "mayorista" }, clientes)).toBe("mayorista");
+  });
+  it("sin cliente registrado no decide nada", () => {
+    expect(modalidadDeCliente(null, clientes)).toBeNull();
+    expect(modalidadDeCliente({ tipo: "libre", nombre: "D" }, clientes)).toBeNull();
   });
 });
 

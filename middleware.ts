@@ -27,6 +27,10 @@ const ALWAYS_PUBLIC_PATHS = [
   // Avisos de Mercado Pago (suscripciones): sin sesión; la ruta no confía en
   // el contenido del aviso, vuelve a pedir el recurso a la API con el token.
   "/api/webhooks",
+  // Conector para Claude: sin cookies; la ruta exige el token de OAuth del
+  // usuario. El `.well-known` le dice a Claude dónde se inicia sesión.
+  "/api/mcp",
+  "/.well-known/oauth-protected-resource",
 ];
 
 // Dominios de marketing (landing en tekly.tech). Si el host es uno de
@@ -107,6 +111,11 @@ export async function middleware(request: NextRequest) {
   if (!sessionUser && !isGuestOnlyPath) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Conectar Claude: después de entrar hay que volver al pedido.
+    if (coincide(pathname, "/oauth/consent")) {
+      url.search = "";
+      url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+    }
     return NextResponse.redirect(url);
   }
 

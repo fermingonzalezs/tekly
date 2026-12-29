@@ -13,7 +13,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { dotClass, rolLabel } from "@/lib/status";
 import { fmtUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { thDivider } from "@/lib/ui-styles";
 import { setUserActivoPlatformAction, setUserRolePlatformAction } from "./actions";
 import type { Rol } from "@/lib/auth/types";
 import type { OrgAdminMetricas, UsuarioAdmin } from "@/lib/admin-metrics";
@@ -153,10 +152,10 @@ export function OrganizacionClient({
             <table className="w-full text-sm [&_td]:text-center [&_th]:text-center">
               <thead>
                 <tr className="text-xs">
-                  <th className={cn("px-5 py-3", thDivider)}>Nombre</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Email</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Rol</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Último login</th>
+                  <th className="px-5 py-3">Nombre</th>
+                  <th className="px-5 py-3">Email</th>
+                  <th className="px-5 py-3">Rol</th>
+                  <th className="px-5 py-3">Último login</th>
                   <th className="px-5 py-3">Estado</th>
                 </tr>
               </thead>

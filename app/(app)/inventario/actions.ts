@@ -13,6 +13,7 @@ import {
   deleteRepuesto,
   updateOtro,
   setEstadoUnidadOtro,
+  setCondicionOtro,
   crearRecuentoOtros,
   deleteOtro,
   listMovimientos,
@@ -108,6 +109,22 @@ export async function setEstadoUnidadOtroAction(
     return { ok: true, otro };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "No se pudo cambiar el estado." };
+  }
+}
+
+/** Condición de un producto por cantidad, o de una unidad (`serial`). */
+export async function setCondicionOtroAction(
+  id: string,
+  condicion: string,
+  serial?: string,
+): Promise<{ ok: true; otro: OtroItem } | { ok: false; error: string }> {
+  await requireEscritura();
+  try {
+    const otro = await setCondicionOtro(id, condicion, serial);
+    revalidatePath("/inventario");
+    return { ok: true, otro };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo cambiar la condición." };
   }
 }
 

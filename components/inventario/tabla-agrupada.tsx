@@ -2,13 +2,12 @@
 
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { thDivider } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
 
 /** Nivel de una fila de la vista Agrupada: define el fondo, la sangría y el
  * tamaño del texto (el encabezado es único, el nivel se lee por la primera
  * celda). */
-export type NivelFila = "grupo" | "item" | "unidad";
+export type NivelFila = "grupo" | "item" | "variante" | "unidad";
 
 /** Una fila ya armada de la vista Agrupada (ver `TablaAgrupada`). La lógica de
  * qué mostrar en cada columna vive en los helpers `chips…`/`resumen…` de
@@ -29,6 +28,8 @@ export type FilaAgrupada = {
   /** Sin sangría de 2º nivel (Otros en una pestaña de una sola categoría: no
    * hay nivel de grupo). */
   sinSangria?: boolean;
+  /** Unidad que cuelga de una variante (4º nivel, solo Otros). */
+  sangriaExtra?: boolean;
   /** Primera celda: lo que va después del chevron. */
   contenido: ReactNode;
   stock: ReactNode;
@@ -44,11 +45,12 @@ export type FilaAgrupada = {
  * El `!` del fondo del `tr` es necesario: la regla global
  * `tbody tr:nth-child(even)` (dos tipos + pseudo-clase) le gana en
  * especificidad a un `bg-*` común, y las rayitas se verían a través. */
-const CELDA = "bg-inherit px-4 py-2";
+const CELDA = "bg-inherit px-2 py-2";
 
 const FILA: Record<NivelFila, string> = {
   grupo: "border-t border-neutral-200 !bg-white first:border-t-0 hover:!bg-neutral-50",
   item: "border-t border-neutral-100 !bg-[#fcfcfe] hover:!bg-[#f0eff9]",
+  variante: "border-t border-neutral-100 !bg-white hover:!bg-neutral-50",
   unidad: "border-t border-neutral-100 !bg-white hover:!bg-neutral-50",
 };
 
@@ -118,21 +120,31 @@ export function TablaAgrupada({
   puedeVerCosto: boolean;
   primeraColumna?: string;
 }) {
-  // Repuestos no tiene precio de venta: sin ninguno, la columna no se dibuja.
+  // Repuestos no tiene precio de venta: la columna queda, sin título.
   const conPrecio = filas.some((f) => f.precio != null && f.precio !== "" && f.precio !== false);
-  const conAcciones = filas.some((f) => f.acciones != null);
-  const th = cn("px-4 py-3", thDivider);
+  const th = "px-4 py-3";
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[960px] table-fixed text-sm">
+        {/* Anchos fijos y siempre las mismas columnas: la tabla no se mueve al
+            cambiar de categoría ni al abrir una fila. La primera toma el resto. */}
+        <colgroup>
+          <col />
+          <col className="w-[128px]" />
+          <col className="w-[168px]" />
+          {puedeVerCosto && <col className="w-[88px]" />}
+          {puedeVerCosto && <col className="w-[76px]" />}
+          <col className="w-[72px]" />
+          <col className="w-[116px]" />
+        </colgroup>
         <thead>
           <tr className="text-xs">
             <th className={th} style={{ textAlign: "left" }}>
               {primeraColumna}
             </th>
-            <th className={th}>Stock</th>
-            {conPrecio && <th className={th}>Precio</th>}
+            <th className={cn(th, "whitespace-nowrap")}>Stock</th>
+            <th className={th}>{conPrecio ? "Precio" : <span className="sr-only">Sin precio de venta</span>}</th>
             {/* Costo / Margen / Tiempo van sin título de columna: cada valor
                 lleva su etiqueta chiquita arriba (`ConEtiqueta`). */}
             <th className="px-4 py-3" colSpan={puedeVerCosto ? 3 : 1}>
@@ -140,11 +152,9 @@ export function TablaAgrupada({
                 {puedeVerCosto ? "Costo, margen y tiempo en stock" : "Tiempo en stock"}
               </span>
             </th>
-            {conAcciones && (
-              // Sin separador a la izquierda (`before:hidden` le gana al
-              // `th + th::before` global).
-              <th className="w-px whitespace-nowrap px-5 py-3 before:hidden">Acciones</th>
-            )}
+            {/* Sin separador a la izquierda (`before:hidden` le gana al
+                `th + th::before` global). */}
+            <th className="whitespace-nowrap px-3 py-3 before:hidden">Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -192,27 +202,38 @@ export function TablaAgrupada({
                         ? "pl-4"
                         : fila.nivel === "item"
                           ? "pl-7"
-                          : "pl-12",
+                          : fila.nivel === "variante"
+                            ? "pl-11"
+                            : fila.nivel === "unidad" && fila.sangriaExtra
+                              ? "pl-[72px]"
+                              : "pl-12",
                   )}
                 >
                   <span className={COLUMNA_ARBOL}>
                     {chevron}
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {/* Un solo renglón: lo que no entra se corta con «…» y se lee
+                        entero al pasar el mouse. */}
+                    <span
+                      className="block min-w-0 flex-1 truncate text-start [&>*]:align-middle [&>*+*]:ml-2"
+                      onMouseEnter={(e) => {
+                        const el = e.currentTarget;
+                        el.title =
+                          el.scrollWidth > el.clientWidth ? el.innerText.replace(/\s+/g, " ") : "";
+                      }}
+                    >
                       {fila.contenido}
                     </span>
                   </span>
                 </td>
-                <td className={CELDA}>{fila.stock}</td>
-                {conPrecio && (
-                  <td className={cn(CELDA, "whitespace-nowrap tabular-nums")}>{fila.precio}</td>
-                )}
+                <td className={cn(CELDA, "whitespace-nowrap")}>{fila.stock}</td>
+                <td className={cn(CELDA, "whitespace-nowrap tabular-nums")}>{fila.precio}</td>
                 {puedeVerCosto && (
                   <td className={cn(CELDA, "whitespace-nowrap tabular-nums text-neutral-600")}>
                     <ConEtiqueta etiqueta="Costo">{fila.costo}</ConEtiqueta>
                   </td>
                 )}
                 {puedeVerCosto && (
-                  <td className={cn(CELDA, "tabular-nums")}>
+                  <td className={cn(CELDA, "whitespace-nowrap tabular-nums")}>
                     <ConEtiqueta etiqueta="Margen">{fila.margen}</ConEtiqueta>
                   </td>
                 )}
@@ -221,14 +242,12 @@ export function TablaAgrupada({
                     {typeof fila.dias === "number" ? <Tiempo dias={fila.dias} /> : fila.dias}
                   </ConEtiqueta>
                 </td>
-                {conAcciones && (
-                  <td
-                    className={cn(CELDA, "w-px whitespace-nowrap px-5 py-2")}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {fila.acciones}
-                  </td>
-                )}
+                <td
+                  className={cn(CELDA, "whitespace-nowrap px-3 py-2")}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {fila.acciones}
+                </td>
               </tr>
             );
           })}

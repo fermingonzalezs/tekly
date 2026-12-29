@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { signIn } from "@/lib/auth";
+import { safeNextPath } from "@/lib/auth/next-path";
 import { loginSchema } from "@/lib/auth/validation";
 
 export type LoginState = { error: string | null };
@@ -31,5 +32,6 @@ export async function loginAction(
   );
   if (error) return { error };
 
-  redirect("/dashboard");
+  const next = formData.get("next");
+  redirect(safeNextPath(typeof next === "string" ? next : null, "/dashboard"));
 }

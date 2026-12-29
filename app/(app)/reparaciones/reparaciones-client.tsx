@@ -5,7 +5,6 @@ import { TiendaTag } from "@/components/ui/tienda-tag";
 import { SenaTurnoFields } from "@/components/agenda/agendar-dialog";
 import { senaEnCaja, type SenaCaja } from "@/lib/pedidos";
 import { aCobrarAlEntregar, pagoDeSena } from "@/lib/reparaciones";
-import { TIENDA_NOMBRE_MAX } from "@/lib/tiendas";
 
 import { InputFecha } from "@/components/ui/input-fecha";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -78,7 +77,7 @@ import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { errorClienteNuevo } from "@/lib/clientes";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import { DATE_PRESETS, hoyISO, presetRange, type DatePreset } from "@/lib/date-presets";
 import {
   addTicketItemAction,
@@ -668,22 +667,22 @@ export function ReparacionesClient({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                <th className={cn("w-px whitespace-nowrap px-3 py-3 text-center", thDivider)}>
+                <th className="w-px whitespace-nowrap px-3 py-3 text-center">
                   Contab
                 </th>
-                <th className={cn("w-[84px] px-3 py-3 text-center", thDivider)}>
+                <th className="w-[84px] px-3 py-3 text-center">
                   Ticket
                 </th>
-                <th className={cn("w-[170px] px-3 py-3 text-center", thDivider)}>
+                <th className="w-[170px] px-3 py-3 text-center">
                   Cliente
                 </th>
-                <th className={cn("min-w-[170px] px-3 py-3 lg:px-5", thDivider)}>
+                <th className="min-w-[170px] px-3 py-3 lg:px-5">
                   Equipo
                 </th>
-                <th className={cn("w-[110px] px-3 py-3 text-center", thDivider)}>
+                <th className="w-[110px] px-3 py-3 text-center">
                   Técnico
                 </th>
-                <th className={cn("w-[110px] px-3 py-3 text-center", thDivider)}>
+                <th className="w-[110px] px-3 py-3 text-center">
                   Presupuesto
                 </th>
                 <th className="px-5 py-3 text-center">Estado</th>
@@ -782,7 +781,7 @@ export function ReparacionesClient({
         onClose={() => setOpenId(null)}
         size="3xl"
         title={open ? `Ticket #${open.id} · ${open.equipo}` : ""}
-        description={open ? `${nombrePropio(open.cliente)} · ingresó ${open.ingreso}` : ""}
+        description={open ? `Ingresó ${open.ingreso}` : ""}
         footer={
           open && (
             <>
@@ -887,62 +886,15 @@ export function ReparacionesClient({
               <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
                 Información general
               </p>
-              <div className="grid grid-cols-2 gap-3">
-                <Card className="flex flex-col p-2 text-center">
-                  <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                    IMEI
-                  </p>
-                  <p className="flex flex-1 items-center justify-center pt-1.5 text-[13px] font-normal sm:text-sm text-neutral-600"><span className="break-all">
-                    {open.imei}
-                  </span></p>
-                </Card>
-                <Card className="flex flex-col p-2 text-center">
-                  <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                    Estado
-                  </p>
-                  <div className="flex flex-1 items-center justify-center pt-1.5">
-                    <ChipEstadoTicket estado={open.estado} />
-                  </div>
-                </Card>
-                {open.claveCodigo && (
-                  <Card className="col-span-2 flex flex-col p-2 text-center">
-                    <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Clave / código
-                    </p>
-                    <p className="flex flex-1 items-center justify-center pt-1.5 text-[13px] font-normal sm:text-sm text-neutral-600"><span className="truncate">
-                      {open.claveCodigo}
-                    </span></p>
-                  </Card>
-                )}
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <Card className="flex flex-col p-3">
-                  <p className="font-grotesk border-b border-neutral-300 pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                    Falla reportada
-                  </p>
-                  <p className="flex flex-1 items-center justify-center pt-1 text-center text-[12px] leading-snug text-neutral-600">{open.falla}</p>
-                </Card>
-                {open.reparacionSolicitada && (
-                  <Card className="flex flex-col p-3">
-                    <p className="font-grotesk border-b border-neutral-300 pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Reparación solicitada
-                    </p>
-                    <p className="flex flex-1 items-center justify-center pt-1 text-center text-[12px] leading-snug text-neutral-600">
-                      {open.reparacionSolicitada}
-                    </p>
-                  </Card>
-                )}
-                {open.descripcionEquipo && (
-                  <Card className="col-span-2 flex flex-col p-3">
-                    <p className="font-grotesk border-b border-neutral-300 pb-1 text-center text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                      Observaciones
-                    </p>
-                    <p className="flex flex-1 items-center justify-center pt-1 text-center text-[12px] leading-snug text-neutral-600">
-                      {open.descripcionEquipo}
-                    </p>
-                  </Card>
-                )}
+              {/* De a dos por fila; si queda uno solo al final, ocupa la fila entera. */}
+              <div className="grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+                <DatoTicket label="Cliente">{nombrePropio(open.cliente)}</DatoTicket>
+                <DatoTicket label="Estado"><ChipEstadoTicket estado={open.estado} /></DatoTicket>
+                <DatoTicket label="IMEI"><span className="break-all">{open.imei || "—"}</span></DatoTicket>
+                {open.claveCodigo && (<DatoTicket label="Clave / código">{open.claveCodigo}</DatoTicket>)}
+                <DatoTicket label="Falla reportada">{open.falla}</DatoTicket>
+                {open.reparacionSolicitada && (<DatoTicket label="Reparación solicitada">{open.reparacionSolicitada}</DatoTicket>)}
+                {open.descripcionEquipo && (<DatoTicket label="Observaciones">{open.descripcionEquipo}</DatoTicket>)}
               </div>
             </div>
 
@@ -1055,7 +1007,7 @@ export function ReparacionesClient({
                       <thead>
                         <tr>
                           <th
-                            className={cn("px-3 py-1.5 text-[10px] font-medium", thDivider)}
+                            className="px-3 py-1.5 text-[10px] font-medium"
                             style={AL_PRINCIPIO}
                           >
                             Servicio
@@ -1906,13 +1858,8 @@ function NuevoTicketDialog({
   const [tiendaSel, setTiendaSel] = useState(
     turno ? (turno.tiendaId ?? TIENDA_PRINCIPAL_SEL) : tiendas.length === 0 ? TIENDA_PRINCIPAL_SEL : "",
   );
-  const [tiendaNueva, setTiendaNueva] = useState("");
-  const [tiendaModal, setTiendaModal] = useState(false);
-  const [tiendaModalNombre, setTiendaModalNombre] = useState("");
   const tienda: TiendaSeleccion | null =
-    tiendaSel === TIENDA_NUEVA_SEL
-      ? { tipo: "nueva", nombre: tiendaNueva }
-      : tiendaSel === TIENDA_PRINCIPAL_SEL
+    tiendaSel === TIENDA_PRINCIPAL_SEL
         ? { tipo: "principal" }
         : tiendaSel
           ? { tipo: "existente", id: tiendaSel }
@@ -1978,7 +1925,6 @@ function NuevoTicketDialog({
       setTecnicoId("");
       setChecklist(CHECKLIST_VACIO);
       setTiendaSel(tiendas.length === 0 ? TIENDA_PRINCIPAL_SEL : "");
-      setTiendaNueva("");
       setAbonaSena(false);
       setSenaMonto("");
     });
@@ -2024,14 +1970,7 @@ function NuevoTicketDialog({
           <Field label="Tienda">
             <Select
               value={tiendaSel}
-              onChange={(e) => {
-                if (e.target.value === TIENDA_NUEVA_SEL) {
-                  setTiendaModalNombre("");
-                  setTiendaModal(true);
-                  return;
-                }
-                setTiendaSel(e.target.value);
-              }}
+              onChange={(e) => setTiendaSel(e.target.value)}
             >
               {tiendas.length > 0 && (
                 <option value="" disabled>
@@ -2044,9 +1983,6 @@ function NuevoTicketDialog({
                   {t.nombre}
                 </option>
               ))}
-              <option value={TIENDA_NUEVA_SEL}>
-                {tiendaNueva ? `${tiendaNueva} (nueva)` : "+ Nueva tienda…"}
-              </option>
             </Select>
           </Field>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 sm:col-span-3">
@@ -2147,40 +2083,6 @@ function NuevoTicketDialog({
           />
         </div>
       </div>
-      <Dialog
-        open={tiendaModal}
-        onClose={() => setTiendaModal(false)}
-        title="Nueva tienda"
-        formulario
-        footer={
-          <>
-            <Button onClick={() => setTiendaModal(false)} variant="outline" fullOnMobile>
-              Cancelar
-            </Button>
-            <Button
-              disabled={!tiendaModalNombre.trim()}
-              onClick={() => {
-                setTiendaNueva(tiendaModalNombre.trim());
-                setTiendaSel(TIENDA_NUEVA_SEL);
-                setTiendaModal(false);
-              }}
-              variant="primary"
-              fullOnMobile
-            >
-              Usar esta tienda
-            </Button>
-          </>
-        }
-      >
-        <Field label="Nombre de la tienda">
-          <Input
-            value={tiendaModalNombre}
-            onChange={(e) => setTiendaModalNombre(e.target.value)}
-            maxLength={TIENDA_NOMBRE_MAX}
-            autoFocus
-          />
-        </Field>
-      </Dialog>
     </Dialog>
   );
 }
@@ -2607,4 +2509,17 @@ function ChipEstadoTicket({ estado }: { estado: TicketStatus }) {
 
 /** Valores del Select de Tienda de «Nuevo ticket» (además de los ids). */
 const TIENDA_PRINCIPAL_SEL = "__principal__";
-const TIENDA_NUEVA_SEL = "__nueva__";
+
+/** Tarjeta chica de «Información general» del ticket: título, línea y dato. */
+function DatoTicket({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Card className="flex min-w-0 flex-col p-2 text-center">
+      <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+        {label}
+      </p>
+      <div className="flex flex-1 items-center justify-center pt-1.5 text-[13px] leading-snug text-neutral-600">
+        <span className="min-w-0 break-words">{children}</span>
+      </div>
+    </Card>
+  );
+}

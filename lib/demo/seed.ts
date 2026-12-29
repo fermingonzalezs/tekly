@@ -26,7 +26,7 @@ import type {
 import type { Negocio } from "@/lib/db/configuracion";
 import { fmtDayMonth } from "@/lib/format";
 import { sumarDias } from "@/lib/date-presets";
-import { margenVenta, montoConRecargo } from "@/lib/ventas";
+import { conRecargoEnItems, margenVenta, montoConRecargo } from "@/lib/ventas";
 
 export type DemoState = {
   ventas: Venta[];
@@ -485,9 +485,10 @@ export function crearSeedDemo(hoy: Date): DemoState {
   const ventas: Venta[] = DIAS_ATRAS.map((atras, i): Venta => {
     const numero = 1000 + i + 1;
     const fechaISO = sumarDias(isoHoy, -atras);
-    const items = itemsDeVenta(i);
-    const totalUsd = round2(items.reduce((a, it) => a + it.precioUsd * it.cantidad, 0));
+    const sinRecargo = itemsDeVenta(i);
+    const totalUsd = round2(sinRecargo.reduce((a, it) => a + it.precioUsd * it.cantidad, 0));
     const pagos = pagosDeVenta(i, totalUsd);
+    const items = conRecargoEnItems(sinRecargo, pagos);
     const vend = VENDEDORES[i % VENDEDORES.length];
     const cli = clientes[i % clientes.length];
     return {

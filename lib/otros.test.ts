@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ESTADOS_UNIDAD_OTRO,
+  cambiarCondicionOtro,
   cambiarEstadoUnidad,
   coincideEstadoOtro,
   conservarEstados,
@@ -194,5 +195,33 @@ describe("estado de una unidad", () => {
   });
   it("series ocupadas: todas menos las vendidas", () => {
     expect(seriesOcupadasOtros([funda, ipad([{ serial: "A" }, { serial: "B", estado: "vendido" }])])).toEqual(["A"]);
+  });
+});
+
+describe("cambiarCondicionOtro", () => {
+  const conBateria = {
+    ...airpods,
+    unidades: [
+      { serial: "A1", costoUsd: 120, condicion: "B", bateria: 80 },
+      { serial: "A2", costoUsd: 120, estado: "vendido" },
+    ],
+  } as OtroItem;
+
+  it("por cantidad cambia la del producto, aunque no tenga stock", () => {
+    expect(cambiarCondicionOtro({ ...funda, cantidad: 0 } as OtroItem, "A")).toEqual({
+      ok: true,
+      anterior: "",
+      patch: { condicion: "A" },
+    });
+  });
+  it("serializado cambia solo esa unidad; NUEVO borra la batería", () => {
+    const r = cambiarCondicionOtro(conBateria, "NUEVO", "A1");
+    expect(r.ok && "unidades" in r.patch && r.patch.unidades[0]).toMatchObject({ condicion: "NUEVO", bateria: undefined });
+    expect(r.ok && r.anterior).toBe("B");
+  });
+  it("rechaza vendidas, series que no existen y condiciones inventadas", () => {
+    expect(cambiarCondicionOtro(conBateria, "A", "A2").ok).toBe(false);
+    expect(cambiarCondicionOtro(conBateria, "A", "ZZ").ok).toBe(false);
+    expect(cambiarCondicionOtro(funda, "ROTO").ok).toBe(false);
   });
 });

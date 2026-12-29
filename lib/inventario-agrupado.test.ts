@@ -10,6 +10,7 @@ import {
   chipsVarianteCelular,
   chipsVarianteNotebook,
   diasDeLaMasVieja,
+  filasUnidadesOtros,
   margenPct,
   resumenGrupoVariantes,
   resumenProductosOtros,
@@ -18,6 +19,7 @@ import {
   stockDeOtro,
   tonoStock,
   unidadesEnStockOtro,
+  variantesDeOtro,
 } from "./inventario-agrupado";
 import type { CategoriaInventario, Celular, Notebook, OtroItem, Repuesto, Variante } from "@/lib/types";
 
@@ -395,5 +397,32 @@ describe("Repuestos agrupado", () => {
         repuesto({ id: "r3", nombre: "CÁMARA", stock: 1, stockMin: 2 }),
       ]),
     ).toEqual({ repuestos: 3, stock: 4, sinStock: 1, bajoMinimo: 1 });
+  });
+});
+
+describe("Otros: variantes y unidades", () => {
+  const ipad = {
+    id: "p1", nombre: "IPAD 9", categoriaId: "ipad", precioUsd: 400, serializado: true,
+    unidades: [
+      { serial: "S1", costoUsd: 300, condicion: "A", color: "GRIS" },
+      { serial: "S2", costoUsd: 310, condicion: "NUEVO", color: "GRIS", estado: "reservado" },
+      { serial: "S3", costoUsd: 320, condicion: "A", color: "gris" },
+      { serial: "S4", costoUsd: 320, condicion: "A", color: "GRIS", estado: "vendido" },
+    ],
+  } as OtroItem;
+  const funda = { id: "p2", nombre: "FUNDA", categoriaId: "acc", precioUsd: 10, serializado: false, cantidad: 0, costoUsd: 3, condicion: "NUEVO" } as OtroItem;
+
+  it("junta por condición y color, con las nuevas primero", () => {
+    const v = variantesDeOtro(unidadesEnStockOtro(ipad));
+    expect(v.map((x) => [x.condicion, x.stock, x.reservadas])).toEqual([["NUEVO", 1, 1], ["A", 2, 0]]);
+  });
+  it("una fila por unidad en stock; el producto por cantidad va en una", () => {
+    const f = filasUnidadesOtros([ipad, funda]);
+    expect(f.map((x) => x.serial ?? x.producto.nombre)).toEqual(["S1", "S2", "S3", "FUNDA"]);
+    expect(f[3]).toMatchObject({ stock: 0, estado: undefined });
+  });
+  it("lo vendido aparece al buscar su serie o filtrar por estado", () => {
+    expect(filasUnidadesOtros([ipad], { busqueda: "s4" }).map((x) => x.serial)).toEqual(["S4"]);
+    expect(filasUnidadesOtros([ipad], { estado: "vendido" }).map((x) => x.serial)).toEqual(["S4"]);
   });
 });

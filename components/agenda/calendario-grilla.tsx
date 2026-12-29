@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
+import { divisorDias } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
-import { thDivider } from "@/lib/ui-styles";
 import {
   HORAS_MEDIA,
   HORA_FIN,
@@ -84,7 +84,7 @@ export function CalendarioGrilla({
               key={d}
               className={cn(
                 "px-2 py-2 text-center",
-                i < dias.length - 1 && thDivider,
+                i < dias.length - 1 && divisorDias,
                 d === hoy && "bg-white/10",
               )}
             >

@@ -1,8 +1,8 @@
 "use client";
 
 import { Card } from "@/components/ui/card";
+import { divisorDias } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
-import { thDivider } from "@/lib/ui-styles";
 import { diaCorto, pedidosDelDia, semanasDelMes } from "@/lib/agenda";
 import { PedidoChip } from "./pedido-chip";
 import { turnoBlockClass } from "@/lib/status";
@@ -41,7 +41,7 @@ export function CalendarioMes({
               key={d}
               className={cn(
                 "px-2 py-2 text-center text-[11px] font-bold uppercase tracking-wide text-white/70",
-                i < 5 && thDivider,
+                i < 5 && divisorDias,
               )}
             >
               {diaCorto(d)}

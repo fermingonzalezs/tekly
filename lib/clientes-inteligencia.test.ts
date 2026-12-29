@@ -22,7 +22,7 @@ function cliente(id: string): Cliente {
   return {
     id,
     nombre: `Cliente ${id}`,
-    telefono: "—",
+    tipo: "minorista", telefono: "—",
     email: "—",
     desde: "sep 2026",
     compras: 0,

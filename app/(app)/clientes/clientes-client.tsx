@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, GrillaCampos, Input } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/field";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatCard } from "@/components/ui/stat-card";
 import { SeccionTabla } from "@/components/ui/seccion-tabla";
@@ -15,8 +15,9 @@ import { ticketStatus, turnoStatus, dotClass, type Tone } from "@/lib/status";
 import { fmtDayMonth, fmtUsd, plural } from "@/lib/format";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
-import { filterPill, thDivider } from "@/lib/ui-styles";
-import type { Cliente } from "@/lib/types";
+import { filterPill } from "@/lib/ui-styles";
+import type { Cliente, ModalidadVenta } from "@/lib/types";
+import { MODALIDAD_LABEL, MODALIDADES } from "@/lib/ventas";
 import type { KpisClientes } from "@/lib/clientes-inteligencia";
 import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
@@ -50,6 +51,7 @@ export function ClientesClient({
   const esAdmin = tieneRol(user, "admin");
   const [list, setList] = useState<Cliente[]>(initialClientes);
   const [q, setQ] = useState("");
+  const [tipo, setTipo] = useState<"todos" | ModalidadVenta>("todos");
   // ?open=<id>: deep links desde Analíticas (mapa de valor, cohortes, listas
   // de atención) abren la ficha directo -- mismo patrón que compras.
   const openParam = useSearchParams().get("open");
@@ -91,8 +93,12 @@ export function ClientesClient({
   }
 
   const filtered = useMemo(
-    () => list.filter((c) => c.nombre.toLowerCase().includes(q.toLowerCase())),
-    [list, q],
+    () =>
+      list.filter(
+        (c) =>
+          c.nombre.toLowerCase().includes(q.toLowerCase()) && (tipo === "todos" || c.tipo === tipo),
+      ),
+    [list, q, tipo],
   );
 
   return (
@@ -139,6 +145,22 @@ export function ClientesClient({
               />
             </div>
           }
+          contadorFiltros={tipo === "todos" ? 0 : 1}
+          filtros={
+            <Select
+              value={tipo}
+              onChange={(e) => setTipo(e.target.value as "todos" | ModalidadVenta)}
+              className={cn("w-full sm:w-52", filterPill)}
+              aria-label="Filtrar por tipo de cliente"
+            >
+              <option value="todos">Todos los tipos</option>
+              {MODALIDADES.map((m) => (
+                <option key={m} value={m}>
+                  {MODALIDAD_LABEL[m]}
+                </option>
+              ))}
+            </Select>
+          }
           accion={
             <Button icon={Plus}
               onClick={() => setCreating(true)}
@@ -168,6 +190,7 @@ export function ClientesClient({
                   {c.instagram ? ` · @${c.instagram}` : ""}
                 </p>
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
+                  <ChipTipoCliente tipo={c.tipo} />
                   <span>Cliente desde {c.desde}</span>
                   <span>{plural(c.compras, "compra")}</span>
                   <span>{plural(c.reparaciones, "reparación", "reparaciones")}</span>
@@ -192,12 +215,13 @@ export function ClientesClient({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Cliente</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Teléfono</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Email</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Desde</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Compras</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Reparaciones</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Cliente</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Tipo</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Teléfono</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Email</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Desde</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Compras</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Reparaciones</th>
               <th className="px-3 py-3 lg:px-5 text-center">Gastado</th>
             </tr>
           </thead>
@@ -210,6 +234,9 @@ export function ClientesClient({
               >
                 <td className="max-w-[160px] truncate px-3 py-2 lg:px-5 font-medium" title={c.nombre ?? undefined}>
                   {c.nombre}
+                </td>
+                <td className="px-3 py-2 lg:px-5">
+                  <ChipTipoCliente tipo={c.tipo} />
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 lg:px-5 text-center text-neutral-500">{c.telefono}</td>
                 <td className="max-w-[180px] truncate px-3 py-2 lg:px-5 text-center text-neutral-500" title={c.email ?? undefined}>
@@ -228,7 +255,7 @@ export function ClientesClient({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-5 py-10 text-center text-sm text-neutral-500">
+                <td colSpan={8} className="px-5 py-10 text-center text-sm text-neutral-500">
                   Sin clientes para esta búsqueda.
                 </td>
               </tr>
@@ -242,7 +269,7 @@ export function ClientesClient({
         onClose={() => setOpenId(null)}
         size="2xl"
         title={open?.nombre ?? ""}
-        description={open ? `Cliente desde ${open.desde}` : ""}
+        description={open ? `${MODALIDAD_LABEL[open.tipo]} · Cliente desde ${open.desde}` : ""}
         footer={
           open && (
             <>
@@ -305,6 +332,18 @@ export function ClientesClient({
         }}
       />
     </SeccionTabla>
+  );
+}
+
+/** Minorista / mayorista: chip gris con el color en el punto. */
+function ChipTipoCliente({ tipo }: { tipo: ModalidadVenta }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
+      <span
+        className={cn("h-1.5 w-1.5 rounded-full", dotClass[tipo === "mayorista" ? "violet" : "gray"])}
+      />
+      {MODALIDAD_LABEL[tipo]}
+    </span>
   );
 }
 
@@ -511,6 +550,7 @@ function ClienteFormDialog({
     email: cliente?.email && cliente.email !== "—" ? cliente.email : "",
     instagram: cliente?.instagram ?? "",
     nacimiento: isoAFechaDDMMAAAA(cliente?.fechaNacimiento),
+    modalidad: cliente?.tipo ?? "minorista",
   });
   // Teléfono obligatorio en el alta; al editar, solo si el cliente ya lo
   // tenía (los clientes viejos sin teléfono se pueden seguir editando).
@@ -522,7 +562,9 @@ function ClienteFormDialog({
   function submit() {
     setError(null);
     startTransition(async () => {
-      const data = datosDeBorrador(borrador);
+      const { modalidad, ...resto } = datosDeBorrador(borrador);
+      // Al editar, el tipo solo viaja si cambió.
+      const data = { ...resto, tipo: modalidad === cliente?.tipo ? undefined : modalidad };
       try {
         const saved = cliente
           ? await updateClienteAction(cliente.id, data)

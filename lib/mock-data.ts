@@ -144,14 +144,14 @@ export const vendedores = usuarios.filter((u) => u.rol === "vendedor" || u.rol =
 // ───────────────────────── Clientes ─────────────────────────
 
 export const clientes: Cliente[] = [
-  { id: "c-1", nombre: "Juan Pérez", telefono: "+54 9 11 5541-2233", email: "juanperez@gmail.com", desde: "mar 2023", compras: 3, reparaciones: 2, gastadoUsd: 1890 },
-  { id: "c-2", nombre: "Sofía Ramos", telefono: "+54 9 11 6620-8890", email: "sofiar@gmail.com", desde: "ene 2024", compras: 1, reparaciones: 4, gastadoUsd: 520 },
-  { id: "c-3", nombre: "Marco Díaz", telefono: "+54 9 11 3345-1122", email: "marcod@outlook.com", desde: "sep 2022", compras: 5, reparaciones: 1, gastadoUsd: 4120 },
-  { id: "c-4", nombre: "Lucía Vera", telefono: "+54 9 11 7788-4410", email: "luciavera@gmail.com", desde: "jun 2024", compras: 2, reparaciones: 0, gastadoUsd: 96 },
-  { id: "c-5", nombre: "Diego Fernández", telefono: "+54 9 11 2210-5567", email: "dfernandez@gmail.com", desde: "nov 2023", compras: 1, reparaciones: 3, gastadoUsd: 610 },
-  { id: "c-6", nombre: "Paula Giménez", telefono: "+54 9 11 4432-9981", email: "paulagimenez@gmail.com", desde: "feb 2025", compras: 0, reparaciones: 2, gastadoUsd: 180 },
-  { id: "c-7", nombre: "Andrés Molina", telefono: "+54 9 11 5567-3320", email: "amolina@gmail.com", desde: "ago 2023", compras: 4, reparaciones: 2, gastadoUsd: 3350 },
-  { id: "c-8", nombre: "Valentina Cruz", telefono: "+54 9 11 6698-1145", email: "valu.cruz@gmail.com", desde: "abr 2025", compras: 1, reparaciones: 1, gastadoUsd: 815 },
+  { id: "c-1", nombre: "Juan Pérez", telefono: "+54 9 11 5541-2233", email: "juanperez@gmail.com", tipo: "minorista", desde: "mar 2023", compras: 3, reparaciones: 2, gastadoUsd: 1890 },
+  { id: "c-2", nombre: "Sofía Ramos", telefono: "+54 9 11 6620-8890", email: "sofiar@gmail.com", tipo: "minorista", desde: "ene 2024", compras: 1, reparaciones: 4, gastadoUsd: 520 },
+  { id: "c-3", nombre: "Marco Díaz", telefono: "+54 9 11 3345-1122", email: "marcod@outlook.com", tipo: "minorista", desde: "sep 2022", compras: 5, reparaciones: 1, gastadoUsd: 4120 },
+  { id: "c-4", nombre: "Lucía Vera", telefono: "+54 9 11 7788-4410", email: "luciavera@gmail.com", tipo: "minorista", desde: "jun 2024", compras: 2, reparaciones: 0, gastadoUsd: 96 },
+  { id: "c-5", nombre: "Diego Fernández", telefono: "+54 9 11 2210-5567", email: "dfernandez@gmail.com", tipo: "minorista", desde: "nov 2023", compras: 1, reparaciones: 3, gastadoUsd: 610 },
+  { id: "c-6", nombre: "Paula Giménez", telefono: "+54 9 11 4432-9981", email: "paulagimenez@gmail.com", tipo: "minorista", desde: "feb 2025", compras: 0, reparaciones: 2, gastadoUsd: 180 },
+  { id: "c-7", nombre: "Andrés Molina", telefono: "+54 9 11 5567-3320", email: "amolina@gmail.com", tipo: "minorista", desde: "ago 2023", compras: 4, reparaciones: 2, gastadoUsd: 3350 },
+  { id: "c-8", nombre: "Valentina Cruz", telefono: "+54 9 11 6698-1145", email: "valu.cruz@gmail.com", tipo: "minorista", desde: "abr 2025", compras: 1, reparaciones: 1, gastadoUsd: 815 },
 ];
 
 // ───────────────────────── Servicios (catálogo) ─────────────────────────

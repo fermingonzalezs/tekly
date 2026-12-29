@@ -46,10 +46,11 @@ export function DatoChip({ clave, valor, mono }: Dato) {
   );
 }
 
-/** Fila de chips (baja de renglón en pantallas angostas). */
+/** Chips en línea: el que no entra en el renglón se corta con «…» (lo hace
+ * el contenedor, ver `TablaAgrupada`). */
 export function ChipsDatos({ datos }: { datos: Dato[] }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
+    <span className="[&>*+*]:ml-1.5 [&>*]:align-middle">
       {datos.map((dato, i) => (
         <DatoChip key={`${dato.clave}-${i}`} {...dato} />
       ))}

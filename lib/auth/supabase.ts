@@ -3,7 +3,11 @@ import { createServerClient as createSSRClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
-import { organizacionEnContexto, soloLecturaDeOrganizacion } from "@/lib/auth/scope";
+import {
+  organizacionEnContexto,
+  soloLecturaDeOrganizacion,
+  usuarioDeTokenEnContexto,
+} from "@/lib/auth/scope";
 
 /**
  * Única pieza del repo que importa los SDKs de Supabase. El resto de la app
@@ -51,7 +55,23 @@ export function createServerClient() {
       organizationId,
     ) as unknown as ReturnType<typeof crearClienteSSR>;
   }
+  // Conector para Claude: el token del usuario en vez de las cookies.
+  const usuario = usuarioDeTokenEnContexto();
+  if (usuario) {
+    return createTokenClient(usuario.token) as unknown as ReturnType<typeof crearClienteSSR>;
+  }
   return crearClienteSSR();
+}
+
+/** Cliente que actúa como el dueño del token (con su RLS), sin cookies. */
+export function createTokenClient(token: string) {
+  return createClient(url, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    global: {
+      fetch: fetchWithClockSkewRetry,
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  });
 }
 
 function crearClienteSSR() {

@@ -5,7 +5,7 @@ import { LoginForm } from "./login-form";
 
 export default async function LoginPage(
   props: {
-    searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; next?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
@@ -15,7 +15,7 @@ export default async function LoginPage(
       <div className="absolute inset-0 bg-white/55" />
       <div className="relative">
         <AuthModal title="Iniciar sesión" description="Entrá a tu cuenta de Tekly">
-          <LoginForm initialError={searchParams.error} />
+          <LoginForm initialError={searchParams.error} next={searchParams.next} />
         </AuthModal>
       </div>
       <AvisoCookies />

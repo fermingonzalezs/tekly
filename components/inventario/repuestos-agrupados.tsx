@@ -93,7 +93,7 @@ export function RepuestosAgrupados({
           </>
         ),
         stock: (
-          <span className="inline-flex flex-wrap items-center justify-center gap-1.5">
+          <span className="inline-flex items-center justify-center gap-1.5">
             <NumeroStock
               n={r.stock}
               tono={tonoStock(r.stock, r.stockMin)}

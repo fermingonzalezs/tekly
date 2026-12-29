@@ -5,7 +5,6 @@ import { ChartTitle } from "@/components/ui/chart-title";
 import { listReportesBugs } from "@/lib/db/admin";
 import { rolLabel } from "@/lib/status";
 import { cn } from "@/lib/utils";
-import { thDivider } from "@/lib/ui-styles";
 import type { Rol } from "@/lib/auth/types";
 import { dotClass } from "@/lib/status";
 import { ResolverReporte } from "./resolver-reporte";
@@ -56,13 +55,13 @@ export default async function AdminReportesPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-xs">
-                  <th className={cn("px-5 py-3", thDivider)}>Fecha</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Organización</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Usuario</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Sección</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Estaba haciendo</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Problema</th>
-                  <th className={cn("px-5 py-3", thDivider)}>Estado</th>
+                  <th className="px-5 py-3">Fecha</th>
+                  <th className="px-5 py-3">Organización</th>
+                  <th className="px-5 py-3">Usuario</th>
+                  <th className="px-5 py-3">Sección</th>
+                  <th className="px-5 py-3">Estaba haciendo</th>
+                  <th className="px-5 py-3">Problema</th>
+                  <th className="px-5 py-3">Estado</th>
                   <th className="px-5 py-3">
                     <span className="sr-only">Acciones</span>
                   </th>

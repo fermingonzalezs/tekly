@@ -14,10 +14,15 @@ import {
   deleteMember,
   getHistorialMember,
   setMemberEmail,
+  getSession,
+  listConexiones,
+  desconectar,
+  type Conexion,
 } from "@/lib/auth";
 import type { AuthResult, Rol } from "@/lib/auth/types";
-import { updateNegocio, uploadLogo, removeLogo, type Negocio } from "@/lib/db/configuracion";
-import { updatePlantillaTurno } from "@/lib/db/tiendas";
+import { getNegocio, updateNegocio, uploadLogo, removeLogo, type Negocio } from "@/lib/db/configuracion";
+import { guardarTienda, updatePlantillaTurno } from "@/lib/db/tiendas";
+import { guardarVendedor } from "@/lib/db/vendedores";
 import type { PlantillaTurno } from "@/lib/types";
 import {
   createCategoria,
@@ -105,6 +110,38 @@ export async function updateNegocioAction(data: Negocio): Promise<void> {
   revalidatePath("/configuracion");
 }
 
+/** Vendedores y tiendas (Usuarios y roles): alta, nombre y activar/desactivar. */
+export async function guardarVendedorAction(
+  id: string | null,
+  nombre: string,
+  activo: boolean,
+): Promise<{ error?: string }> {
+  await requireRoleEscritura("admin");
+  try {
+    await guardarVendedor(id, { nombre, activo });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo guardar el vendedor." };
+  }
+  revalidatePath("/configuracion");
+  revalidatePath("/ventas");
+  return {};
+}
+
+export async function guardarTiendaAction(
+  id: string | null,
+  nombre: string,
+  activa: boolean,
+): Promise<{ error?: string }> {
+  await requireRoleEscritura("admin");
+  try {
+    await guardarTienda(id, { nombre, activa }, (await getNegocio()).nombre);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo guardar la tienda." };
+  }
+  for (const p of ["/configuracion", "/ventas", "/reparaciones", "/agenda"]) revalidatePath(p);
+  return {};
+}
+
 /** Plantilla de «Copiar texto» de los turnos de una tienda (`null` = la
  * principal). Devuelve el error en vez de tirarlo: en producción Next
  * esconde el mensaje de una excepción. */
@@ -190,4 +227,15 @@ export async function borrarCategoriaAction(id: string): Promise<{ error: string
   }
   revalidarCategorias();
   return { error: null };
+}
+
+/** Aplicaciones conectadas (Claude) con el usuario de la sesión. `null` = la
+ * conexión por OAuth todavía no está activada en Supabase. */
+export async function listConexionesAction(): Promise<Conexion[] | null> {
+  if (!(await getSession())) return null;
+  return listConexiones();
+}
+
+export async function desconectarAction(clienteId: string): Promise<{ error: string | null }> {
+  return desconectar(clienteId);
 }

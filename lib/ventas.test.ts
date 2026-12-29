@@ -13,7 +13,9 @@ import {
   saldarUltimoPago,
   montoConRecargo,
   montoPagoLabel,
+  montoCobradoLabel,
   montoDoblePago,
+  montosRecibo,
   montoDobleVuelto,
   montoDobleLabel,
   montoVueltoLabel,
@@ -30,7 +32,11 @@ import {
   graficosDeVentas,
   pagoGeneraMovimientoCaja,
   celularCanjeBorrable,
+  pagosPorItem,
+  recargoDePagos,
+  conRecargoEnItems,
 } from "@/lib/ventas";
+import type { Pago, VentaItem } from "@/lib/types";
 
 describe("calcularMargenPct", () => {
   it("0 si no hay precio (evita división por 0)", () => {
@@ -465,39 +471,22 @@ describe("resumenPorModalidad", () => {
 });
 
 describe("resolverVendedor", () => {
-  const usuarios = [
-    { id: "u1", nombre: "Ana" },
-    { id: "u2", nombre: "Beto" },
+  const lista = [
+    { id: "v1", nombre: "Ana", profileId: "u1", activo: true },
+    { id: "v2", nombre: "Beto", profileId: null, activo: false },
   ];
 
-  it("toma el nombre del usuario elegido, no el que manda el cliente", () => {
-    expect(resolverVendedor({ vendedorId: "u2", vendedorNombre: "Otro" }, usuarios)).toEqual({
-      ok: true,
-      vendedorId: "u2",
-      vendedorNombre: "Beto",
-    });
+  it("toma el vendedor de la lista", () => {
+    expect(resolverVendedor("v1", lista)).toEqual({ ok: true, vendedor: lista[0] });
   });
 
-  it("rechaza un usuario que no es de la organización o no está activo", () => {
-    expect(resolverVendedor({ vendedorId: "x", vendedorNombre: "" }, usuarios).ok).toBe(false);
-  });
-
-  it("acepta un nombre escrito a mano, limpio", () => {
-    expect(resolverVendedor({ vendedorId: "", vendedorNombre: "  Juan   Pérez " }, usuarios)).toEqual({
-      ok: true,
-      vendedorId: "",
-      vendedorNombre: "Juan Pérez",
-    });
-  });
-
-  it("a mano: vacío o demasiado largo es error", () => {
-    expect(resolverVendedor({ vendedorId: "", vendedorNombre: "   " }, usuarios).ok).toBe(false);
-    expect(resolverVendedor({ vendedorId: "", vendedorNombre: "a".repeat(81) }, usuarios).ok).toBe(false);
+  it("rechaza uno desactivado, ajeno o vacío", () => {
+    for (const id of ["v2", "x", ""]) expect(resolverVendedor(id, lista).ok).toBe(false);
   });
 });
 
 describe("motivoNoConfirmable · vendedor", () => {
-  it("pide el nombre si el vendedor se escribe a mano y está vacío", () => {
+  it("pide el vendedor si no hay ninguno elegido", () => {
     expect(
       motivoNoConfirmable({
         clienteNombre: "Ana",
@@ -506,21 +495,7 @@ describe("motivoNoConfirmable · vendedor", () => {
         pagos: [{ montoUsd: 10, medio: "pesos" }],
         totalPrecio: 10,
       }),
-    ).toBe("Escribí el nombre del vendedor");
-  });
-});
-
-describe("motivoNoConfirmable · tienda nueva", () => {
-  it("pide el nombre de la tienda nueva si está vacío", () => {
-    expect(
-      motivoNoConfirmable({
-        clienteNombre: "Ana",
-        tiendaNueva: " ",
-        items: [{ detalle: "x", precioUsd: 10 }],
-        pagos: [{ montoUsd: 10, medio: "pesos" }],
-        totalPrecio: 10,
-      }),
-    ).toBe("Escribí el nombre de la tienda nueva");
+    ).toBe("Elegí un vendedor");
   });
 });
 
@@ -697,5 +672,100 @@ describe("batería de equipos usados en ventas", () => {
     expect(detalleItemVenta({ detalle, condicion: "A", bateria: 84 })).toBe("IPHONE 18 PRO 256GB BLACK A 🔋84%");
     expect(detalleItemVenta({ detalle, bateria: 84 })).toBe("IPHONE 18 PRO 256GB BLACK 🔋84%");
     expect(detalleItemVenta({ detalle })).toBe(detalle);
+  });
+});
+
+describe("montosRecibo", () => {
+  const item = (x: Partial<import("@/lib/types").VentaItem>) => ({
+    detalle: "iPhone", cantidad: 1, precioUsd: 1470, celularId: "c1", ...x,
+  });
+  const venta = { modalidad: "minorista" as const };
+
+  it("cobrado de más: muestra el precio de lista, sin recargo", () => {
+    const r = montosRecibo({
+      ...venta, totalUsd: 1477, items: [item({ precioUsd: 1477, precioStockUsd: 1470 })],
+    });
+    expect(r).toEqual({ unitarios: [1470], descuentoUsd: 0, totalUsd: 1470 });
+  });
+
+  it("cobrado de menos: precio de lista y descuento", () => {
+    const r = montosRecibo({
+      ...venta, totalUsd: 1400, items: [item({ precioUsd: 1400, precioStockUsd: 1470 })],
+    });
+    expect(r).toEqual({ unitarios: [1470], descuentoUsd: 70, totalUsd: 1400 });
+  });
+
+  it("mayorista usa su precio; sin stock, el guardado en la venta", () => {
+    const items = [item({ precioUsd: 1300, precioStockUsd: 1470, precioStockMayoristaUsd: 1300 })];
+    expect(montosRecibo({ modalidad: "mayorista", totalUsd: 1300, items }).unitarios).toEqual([1300]);
+    const sinStock = [item({ celularId: undefined, precioUsd: 90, precioListaUsd: 100 })];
+    expect(montosRecibo({ ...venta, totalUsd: 90, items: sinStock })).toEqual({
+      unitarios: [100], descuentoUsd: 10, totalUsd: 90,
+    });
+  });
+
+  it("un producto por cantidad que aumentó después no infla el recibo", () => {
+    const items = [item({ celularId: undefined, otroId: "o1", precioUsd: 20, precioStockUsd: 30 })];
+    expect(montosRecibo({ ...venta, totalUsd: 20, items }).totalUsd).toBe(20);
+  });
+
+  it("un regalo va en 0", () => {
+    const items = [item({}), item({ regalo: true, precioUsd: 0, precioStockUsd: 25 })];
+    expect(montosRecibo({ ...venta, totalUsd: 1470, items }).unitarios).toEqual([1470, 0]);
+  });
+});
+
+describe("montoCobradoLabel", () => {
+  it("muestra solo la moneda en la que se cobró", () => {
+    expect(montoCobradoLabel({ usd: 1477 })).toBe("U$ 1.477");
+    expect(montoCobradoLabel({ usd: 1477, ars: 2166759 })).toContain("2.166.759");
+    expect(montoCobradoLabel({ usd: 1477, ars: 2166759 })).not.toContain("U$");
+  });
+});
+
+describe("cobrado por ítem", () => {
+  const pagos = [
+    { medio: "dolares", caja: "usd", montoUsd: 1170, item: 0 },
+    { medio: "tarjeta", caja: "ars", montoUsd: 500, recargoPct: 10, item: 1 },
+  ] as Pago[];
+  const items = [{ detalle: "A" }, { detalle: "B" }, { detalle: "C" }] as VentaItem[];
+
+  it("suma solo el recargo de los medios que lo tienen", () => {
+    expect(recargoDePagos(pagos)).toBe(50);
+    expect(recargoDePagos([pagos[0]])).toBe(0);
+  });
+  it("asigna cada pago a su ítem y deja vacío el que no tiene", () => {
+    expect(pagosPorItem({ items, pagos })).toEqual([[pagos[0]], [pagos[1]], []]);
+  });
+  it("null si ningún pago dice de qué ítem es", () => {
+    expect(pagosPorItem({ items, pagos: [{ ...pagos[0], item: undefined }] })).toBeNull();
+  });
+});
+
+describe("el recargo suma a la ganancia", () => {
+  const items: VentaItem[] = [
+    { detalle: "A", cantidad: 1, precioUsd: 300, costoUsd: 200 },
+    { detalle: "B", cantidad: 1, precioUsd: 100, costoUsd: 80 },
+    { detalle: "R", cantidad: 1, precioUsd: 0, costoUsd: 5, regalo: true },
+  ];
+
+  it("el de un pago cargado en un ítem va a ese ítem", () => {
+    const r = conRecargoEnItems(items, [
+      { montoUsd: 300, item: 0 },
+      { montoUsd: 100, recargoPct: 10, item: 1 },
+    ]);
+    expect(r.map((i) => i.recargoUsd)).toEqual([undefined, 10, undefined]);
+    expect(r[1].precioUsd).toBe(100);
+    expect(margenVenta(r).gananciaUsd).toBe(400 + 10 - 285);
+    expect(margenPonderado([{ items: r }])).toBeCloseTo((125 / 410) * 100, 5);
+  });
+
+  it("el de un pago general se prorratea y no toca los regalos", () => {
+    const r = conRecargoEnItems(items, [{ montoUsd: 400, recargoPct: 10 }]);
+    expect(r.map((i) => i.recargoUsd)).toEqual([30, 10, undefined]);
+  });
+
+  it("sin recargo devuelve los mismos ítems", () => {
+    expect(conRecargoEnItems(items, [{ montoUsd: 400 }])).toBe(items);
   });
 });

@@ -21,9 +21,9 @@ const num1Fijo = new Intl.NumberFormat("es-AR", {
   maximumFractionDigits: 1,
   useGrouping: "always",
 });
-/** Dólares con **un decimal fijo**: "U$ 1.590,5" / "U$ 590,0". Para costos y
- * precios unitarios del detalle de una venta, donde los centavos del
- * prorrateo del descuento importan; el resto de la app sigue con `fmtUsd`. */
+/** Dólares con **un decimal fijo**: "U$ 1.590,5" / "U$ 590,0". Solo
+ * para costos prorrateados de una compra; Ventas y el resto de la app van sin
+ * decimales (`fmtUsd`). */
 export const fmtUsd1 = (n: number) => `U$ ${num1Fijo.format(n)}`;
 
 export const fmtArs = (n: number) => ars.format(n);

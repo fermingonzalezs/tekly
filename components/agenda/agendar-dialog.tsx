@@ -15,7 +15,6 @@ import { turnoTipo, medioPago, MEDIOS_CAJA } from "@/lib/status";
 import { fmtUsd } from "@/lib/format";
 import { senaEnCaja } from "@/lib/pedidos";
 import { useDolar } from "@/lib/dolar";
-import { TIENDA_NOMBRE_MAX } from "@/lib/tiendas";
 import {
   DURACIONES,
   DURACION_POR_TIPO,
@@ -53,8 +52,6 @@ function defaultCaja(medio: MedioPago): "usd" | "ars" {
 
 const rid = () => Math.random().toString(36).slice(2);
 
-/** Valor del Select de Tienda para «+ Nueva tienda…» (como en Nueva venta). */
-const TIENDA_NUEVA = "__nueva__";
 
 type DraftPago = { _k: string; medio: MedioPago; montoUsd: number; caja: "usd" | "ars" };
 
@@ -120,16 +117,10 @@ export function AgendarDialog({
   const duracionTocada = useRef(editando);
   const [atiendeId, setAtiendeId] = useState<string>(turno?.atiendeId ?? "");
 
-  // Tienda: "" = la principal (nombre del negocio), un id, o TIENDA_NUEVA.
-  // Mismo criterio diferido que Nueva venta: la nueva se crea al guardar.
+  // Tienda: "" = la principal (nombre del negocio) o un id.
   const [tiendaSel, setTiendaSel] = useState(turno?.tiendaId ?? "");
-  const [tiendaNueva, setTiendaNueva] = useState("");
-  const [tiendaModal, setTiendaModal] = useState(false);
-  const [tiendaModalNombre, setTiendaModalNombre] = useState("");
   const tienda: TiendaSeleccion =
-    tiendaSel === TIENDA_NUEVA
-      ? { tipo: "nueva", nombre: tiendaNueva }
-      : tiendaSel
+    tiendaSel
         ? { tipo: "existente", id: tiendaSel }
         : { tipo: "principal" };
   // Un turno de una tienda ya desactivada: se sigue mostrando su nombre.
@@ -375,14 +366,7 @@ export function AgendarDialog({
             <Field label="Tienda / página">
               <Select
                 value={tiendaSel}
-                onChange={(e) => {
-                  if (e.target.value === TIENDA_NUEVA) {
-                    setTiendaModalNombre("");
-                    setTiendaModal(true);
-                    return;
-                  }
-                  setTiendaSel(e.target.value);
-                }}
+                onChange={(e) => setTiendaSel(e.target.value)}
               >
                 <option value="">{negocio.nombre || "Tienda principal"}</option>
                 {tiendaInactiva && <option value={tiendaInactiva.id}>{tiendaInactiva.nombre}</option>}
@@ -391,9 +375,6 @@ export function AgendarDialog({
                     {t.nombre}
                   </option>
                 ))}
-                <option value={TIENDA_NUEVA}>
-                  {tiendaNueva ? `${tiendaNueva} (nueva)` : "+ Nueva tienda…"}
-                </option>
               </Select>
             </Field>
             <Field label="Atiende" className="sm:col-span-2">
@@ -538,41 +519,6 @@ export function AgendarDialog({
           fija={senaFija}
         />
       </div>
-
-      <Dialog
-        open={tiendaModal}
-        onClose={() => setTiendaModal(false)}
-        title="Nueva tienda"
-        formulario
-        footer={
-          <>
-            <Button onClick={() => setTiendaModal(false)} variant="outline" fullOnMobile>
-              Cancelar
-            </Button>
-            <Button
-              disabled={!tiendaModalNombre.trim()}
-              onClick={() => {
-                setTiendaNueva(tiendaModalNombre.trim());
-                setTiendaSel(TIENDA_NUEVA);
-                setTiendaModal(false);
-              }}
-              variant="primary"
-              fullOnMobile
-            >
-              Usar esta tienda
-            </Button>
-          </>
-        }
-      >
-        <Field label="Nombre de la tienda">
-          <Input
-            value={tiendaModalNombre}
-            onChange={(e) => setTiendaModalNombre(e.target.value)}
-            maxLength={TIENDA_NOMBRE_MAX}
-            autoFocus
-          />
-        </Field>
-      </Dialog>
     </Dialog>
   );
 }

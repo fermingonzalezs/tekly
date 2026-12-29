@@ -321,6 +321,11 @@ Errores reales que ya nos mordieron una vez — no repetirlos:
   policy** (`organization_id` queda `NULL`, que nunca es igual a nada). Toda
   tabla de negocio nueva necesita `alter column organization_id set default
   current_user_org_id()`.
+- **Las funciones de RLS van envueltas en `(select …)`**:
+  `organization_id = (select current_user_org_id())`,
+  `(select org_puede_escribir())`, `(select current_user_rol()) = 'admin'`.
+  Sin eso Postgres las evalúa por fila (79 ms → 2 ms en `movimientos_stock`,
+  `20261229140000_rls_una_vez_por_consulta.sql`).
 - `to authenticated` solo (sin predicado de pertenencia) es autenticación sin
   autorización — siempre con `organization_id = current_user_org_id()`.
   Policies de `update` llevan `using` **y** `with check` (sin el segundo,
@@ -581,6 +586,40 @@ cálculo de margen.
   navegador" del PKCE) — ver "Auth: páginas y flujo".
 - **Leaked password protection** (Authentication → Policies): desactivada
   por default, activar antes de producción.
+
+### Rendimiento (29/12)
+
+- `vercel.json` fija la región **`gru1`** (San Pablo), la misma de la base:
+  desde EE. UU. cada consulta tardaba ~400 ms y se suman en cadena.
+- Lo que pide más de un componente por página va con `cache()` de React
+  (`getSession`, `getNegocio`, `listCategorias`, `listVendedores`, …).
+- Consultas independientes, siempre en `Promise.all`.
+
+### Conector para Claude (29/12)
+
+`/api/mcp` (MCP sobre HTTP, sin estado): cada usuario conecta Claude con su
+cuenta y trabaja con **sus** permisos. Tarjeta «Conectar con Claude» en Mi
+cuenta (`components/configuracion/conectar-claude.tsx`).
+
+- **Login**: OAuth 2.1 de Supabase Auth. Sin token la ruta responde 401 y
+  apunta a `/.well-known/oauth-protected-resource`; el usuario autoriza en
+  `/oauth/consent` (el login vuelve ahí con `?next=`). Solo valen tokens con
+  `client_id`. **Hay que activarlo a mano** en Supabase: Authentication →
+  OAuth Server, Authorization Path `/oauth/consent`, dynamic client
+  registration.
+- **Permisos**: `conUsuarioDeToken` (`lib/auth/scope.ts`) hace que
+  `createServerClient()` y `getSession()` usen el token; corren la misma RLS y
+  las **mismas server actions** que la app. Las herramientas
+  (`lib/conector/herramientas/*`) no reimplementan reglas: traducen y llaman a
+  la action. `roles` es solo el espejo para no ofrecer lo que no se puede.
+- **Escribir** exige `confirmar: true`; sin eso devuelve una vista previa.
+  Cada escritura queda en `conector_registro` (la lee el admin).
+- **Privacidad** (`privacidad.ts`, con test): a un vendedor no le llegan
+  costos, márgenes ni ganancias, y `claveCodigo` no sale para nadie. Un campo
+  de costo nuevo tiene que llamarse `costo…`/`margen…`/`ganancia…`.
+- Afuera a propósito: usuarios y roles, contraseñas, plan y pagos, logo e
+  importación masiva.
+- Una action nueva que un usuario debería poder usar → sumarle su herramienta.
 
 ### Resumen mensual (plan 022)
 
@@ -942,6 +981,19 @@ la regla es para no reintroducirlos en código nuevo:
   locale es-AR). Es el formato único para dólares en toda la app.
 - `fmtArs(n)` → pesos con `Intl` (`$ …`). El "dólar blue" va en `$` porque es
   un monto en pesos.
+- **Detalle de la venta = lo cobrado; recibo = precio de lista** (29/12): con
+  pagos por ítem (`pagosPorItem`), la tabla de Ítems muestra Precio (el que se
+  puso) · Medio · Cobrado (recargo incluido, `recargoDePagos`) y cierra en
+  «Total cobrado». Seña, canje y vuelto van en su propia
+  fila para que «Cobrado» sume el total. `ventas.total_usd` sigue **sin** recargo.
+  **El recargo suma a la ganancia y al margen** en toda la app:
+  `conRecargoEnItems` lo reparte en `VentaItem.recargoUsd` al leer (no se
+  guarda) e `ingresoItem` es la base única; no calcular ganancia con
+  `precioUsd − costoUsd` a mano. `Pago.item` es la
+  posición del ítem: se lee con `enOrden` (`lib/db/ventas.ts`) y `createVenta`
+  separa los `created_at` por 1 ms.
+- **Ventas no muestra decimales** (29/12): montos con `fmtUsd` y márgenes con
+  `fmtPorc(n)`; los centavos se guardan igual, solo cambia lo que se ve.
 - No volver a usar `toLocaleString("en-US")` ni `"USD "` a mano.
 - Porcentajes con `fmtPorc(n, decimales)` → **«31,7%»** (coma, sin espacio);
   variaciones con `fmtPct`. Plurales con `plural(n, "venta")` (`lib/format.ts`).
@@ -972,7 +1024,10 @@ Aplica a **toda tabla, presente y futura** (menos los recibos/PDF):
   chevron** (Grupo / Variante de la vista Agrupada de Inventario): header y
   celdas van **al principio** (`COLUMNA_ARBOL` + `style={AL_PRINCIPIO}` en el
   `th`, porque el global le gana a `text-start`; `variantes-tabla.tsx`), para
-  que los chevrons y los nombres queden en línea. **Excepción (10/12): Detalle de Ventas
+  que los chevrons y los nombres queden en línea. **Excepción (29/12): el modelo / producto en
+  las tablas del stock** (Inventario: Unidades, Agrupado, Lista y Recuento) va
+  al principio, y cada fila es **un solo renglón**: lo que no entra se corta con
+  «…» y se lee entero en el `title` (nunca bajar de línea). **Excepción (10/12): Detalle de Ventas
   e Ítem de Ítems vendidos** (y la tabla de ítems del modal `VentaDetalle`):
   las celdas van al principio (`AL_PRINCIPIO`
   en `ventas-client.tsx`), el header de Detalle centrado como los demás. Un
@@ -1590,8 +1645,17 @@ sección existente. Para una sección nueva:
   Otros los excluyen. Filtro por estado en la barra de Otros. Una serie vendida
   puede volver a entrar (queda dos veces en `unidades`): buscar siempre la
   unidad por serie **y** estado.
+  **Agrupado no se mueve entre categorías (29/12)**: `TablaAgrupada` es
+  `table-fixed` con `colgroup` y siempre las mismas columnas (Repuestos deja
+  Precio vacío); no volver a anchos según contenido. «Ver desactivadas» va en
+  la barra de filtros, no en una fila sobre la tabla.
+  **Otros · Unidades (29/12)**: Otros tiene «Agrupado / Unidades», como los
+  celulares: Unidades es una fila por unidad (`otros-unidades.tsx`; un producto
+  por cantidad, una fila con su stock) y en Agrupado las «variantes» de un
+  producto son sus unidades iguales en color y condición.
+  La **condición** se cambia desde la tabla (`setCondicionOtroAction`).
   **Otros y Repuestos · Agrupado (plan 031 fase 2)**: cada pestaña tiene su
-  toggle «Agrupado / Lista» (default Agrupado, no persistido; «Lista» es la
+  toggle (Repuestos «Agrupado / Lista», Otros ver arriba; default Agrupado, no persistido; «Lista» es la
   tabla de siempre, con su Recuento y sus acciones intactas). **Otros**: en la
   pestaña «Otros» el grupo es la categoría; en una pestaña de una sola
   categoría (iPad, AirPods, `cat-<id>`) los productos van arriba de todo (sin
@@ -1621,7 +1685,8 @@ sección existente. Para una sección nueva:
   en «Nuevo ticket» hay que elegirla si la org tiene tiendas extra (si no, va
   la principal) y la tabla la muestra con `TiendaTag`
   (`components/ui/tienda-tag.tsx`, compartido con Ventas) bajo el cliente.
-  Detalle del ticket: Servicios asociados en una fila por ítem (13 px,
+  Detalle del ticket: «Información general» en una sola grilla de a dos
+  (`DatoTicket`; si queda uno solo al final ocupa la fila); Servicios asociados en una fila por ítem (13 px,
   truncado, ícono de `IconoCategoria`, **sin acciones**: ni editar precio ni
   quitar desde la tabla; total y su «≈ $» en una sola fila), Rentabilidad en una
   tira compacta (Presupuesto/Costo/Ganancia/Margen) y bloque **«Cobro y
@@ -1764,7 +1829,7 @@ sección existente. Para una sección nueva:
   ordenables. Se sacó la columna Costo de la lista (queda en el detalle).
   El detalle (`VentaDetalle`) tiene footer de **3 botones** (Eliminar
   admin, Cerrar y un menú **«Imprimir ▾»** con «Recibo y garantía (juntos)» / «Solo recibo» / «Solo garantía» (la garantía de la venta junta todos los ítems en una tabla; `TipoImpresion` en `ventas-client.tsx`),
-  navegable con flechas); "Ver compra de canje" pasó al bloque de pagos; el
+  navegable con flechas); el equipo recibido en canje se ve en un modal encima de la venta («Ver equipo recibido», `CanjeDetalleDialog`, mismo `CompraDetalle` que Compras) sin salir del historial; el
   viejo "Resumen financiero" se parte en **Pagos** (una fila por pago: chip
   de medio + caja + monto, recargo/cotización, link de canje, total cobrado)
   y **Rentabilidad** (Costo/Ganancia/Margen en 3 `StatCard`, solo
@@ -1973,11 +2038,11 @@ sección existente. Para una sección nueva:
   recalcula** todo (`errorItemsVenta`: al menos un ítem que no sea regalo,
   un celular/notebook no se regala). `ventas.regalo` (venta entera) quedó
   por compatibilidad: la UI ya no lo ofrece. En lista/detalle «−U$ X desc.»;
-  el recibo imprime precios de lista con el descuento como ajuste
-  (`ReciboLineas.ajustes`). En el modal, el **vendedor** se elige de la lista
-  de usuarios del sistema o «Otro (escribir a mano)», y en ese caso el nombre
-  se escribe **en la misma casilla** (con un botón para volver a la lista);
-  «Nueva tienda» abre un `Dialog` y queda seleccionada, y cada pago es **una
+  el recibo muestra cada producto a su **precio de lista** y la forma de pago
+  con **lo realmente cobrado, en la moneda de cada caja** (`montosRecibo`,
+  `montoCobradoLabel`, con test): si algo sale U$ 1.470 y entran pesos por
+  U$ 1.477, dice U$ 1.470 y los pesos. En el modal, vendedor y tienda se
+  eligen de las listas de Configuración, y cada pago es **una
   sola fila** de la tabla de cobro, **sin scroll horizontal**.
   **Stock reservado se vende** (01/12): el buscador y la precarga ofrecen
   celulares/notebooks/unidades de Otros `disponible` **o** `reservado`
@@ -1986,34 +2051,25 @@ sección existente. Para una sección nueva:
   reservada y el carrito 🛒 de Inventario también. **IMEI en el detalle**:
   `VENTA_COLS` embebe `celulares(imei)`/`notebooks(numero_serie)` →
   `VentaItem.serial` (solo lectura), que muestran el detalle y el recibo.
-  **Vendedor de la venta**: cualquier rol elige a cualquier usuario
-  **activo** de la organización (`listUsuariosVenta`, todos los roles) o
-  «Otro (escribir a mano)» (`vendedorId` vacío + nombre; columna
-  `ventas.vendedor_nombre`, solo cuando `vendedor_id` es null —
-  `toVenta` muestra `profiles.nombre ?? vendedor_nombre`). Arranca en el
-  usuario actual. Lápiz **«Editar nombre de usuario»** dentro de la casilla,
-  a la derecha, al lado de la flecha, con la aclaración «Con el lápiz cambiás
-  el nombre del usuario.» debajo («Datos de la venta» va de a 2 casillas por
-  fila, centradas; solo admin, no en la demo): `RenombrarUsuarioDialog` → `renombrarUsuarioAction` (=
-  `setMemberNombre`), el nombre nuevo se ve al instante y luego
-  `router.refresh()`. `createVentaAction` valida con `resolverVendedor`
-  (`lib/ventas.ts`, con test): el nombre de un usuario sale de `profiles`,
-  nunca del cliente; un id que no es de un usuario activo de la org se
-  rechaza. Una venta a mano no entra en el filtro por vendedor (filtra por
-  `vendedor_id`) ni en las métricas propias del dashboard del empleado.
+  **Vendedor de la venta** (29/12, `20261229120000_vendedores.sql`): tabla
+  `vendedores` (`nombre`, `profile_id` opcional, `activo`; `lib/db/vendedores.ts`),
+  se edita **solo por un admin** en Configuración → Usuarios y roles, debajo
+  de la tabla (`components/configuracion/vendedores-tiendas.tsx`). Al vender,
+  cualquier rol elige uno de los activos; no se escribe a mano ni se renombra
+  desde la venta. `createVentaAction` valida con `resolverVendedor`
+  (`lib/ventas.ts`, con test). Renombrarlo se ve también en las ventas viejas
+  y no cambia el nombre del usuario vinculado.
   **Tienda / página** (`ventas.tienda_id` → tabla `tiendas`, `lib/db/tiendas.ts`):
   para negocios que manejan más de una página desde la misma cuenta.
   `null` = la principal (el nombre de la organización, no es una fila).
-  Nueva venta ofrece la principal (default), las `tiendas` activas y
-  «+ Nueva tienda…» (`TiendaSeleccion`, creación diferida al confirmar como
-  `ClienteSeleccion`); `resolverTienda` (`lib/tiendas.ts`, con test) reusa
-  una existente con el mismo nombre (sin mayúsculas/espacios) y trata el
-  nombre de la principal como principal. Con tiendas extra, toda venta muestra
+  Se crean, renombran y desactivan en Configuración → Usuarios y roles (solo
+  admin); Ventas, Reparaciones y Agenda solo eligen (`TiendaSeleccion` =
+  principal o existente). Con tiendas extra, toda venta muestra
   la suya (la principal incluida) en el detalle y como chip `TiendaTag` bajo
   el número (Ventas e Ítems vendidos); filtro `?tienda=` (`principal` = sin
   tienda, o el id; `TIENDA_PRINCIPAL` en `lib/ventas-filtros.ts`), que aplica
-  también a KPIs y gráficos. Pendiente: administrarlas (renombrar/desactivar)
-  y membrete del recibo por tienda.
+  también a KPIs y gráficos. Pendiente:
+  membrete del recibo por tienda.
   `VentaItem.categoria`
   (`"celular" | "notebook" | "servicio" | "otro" | "libre"`) guarda el `origen` con el que
   se agregó el ítem en el modal -- alimenta `ventasPorRubro` de
@@ -2062,7 +2118,11 @@ sección existente. Para una sección nueva:
   falla a mitad con ese mismo `deleteVenta` (todo en `true`) para no dejar
   ventas/celulares/movimientos a medias — no es una transacción real,
   ver el comentario en `lib/db/ventas.ts`.
-- **Clientes** (`app/(app)/clientes/`, migrado): tabla (no cards). Soporta
+- **Clientes** (`app/(app)/clientes/`, migrado): tabla (no cards).
+  **Tipo** (29/12, `clientes.tipo`, `20261229100000_clientes_tipo.sql`):
+  minorista (default) o mayorista; columna, filtro y campo del alta. Al elegir
+  el cliente, Nueva venta arranca con esa modalidad (`modalidadDeCliente`,
+  `lib/clientes.ts`, con test) salvo que ya se haya elegido a mano. Soporta
   deep link `/clientes?open=<id>` (`useSearchParams`, mismo patrón que
   Compras) — es a donde linkean el mapa de valor, las cohortes y las listas
   de atención del tab Clientes de Analíticas. Fila →
@@ -2386,8 +2446,7 @@ sección existente. Para una sección nueva:
   solo insert bulk por entidad (`createCelularesBulk`/`createClientesBulk`)
   en vez de un loop llamando a `createCelular`/`createCliente` fila por
   fila. `estado` vacío en el CSV de celulares/notebooks default a
-  `disponible` (`ESTADO_IMPORT_DEFAULT`; el alta manual sigue en
-  `en_revision`); batería obligatoria en usados, ignorada (100) en `NUEVO`;
+  `disponible` (`ESTADO_IMPORT_DEFAULT`; el alta manual también, desde el 29/12); batería obligatoria en usados, ignorada (100) en `NUEVO`;
   montos aceptan `U$ 1.300` (`normalizarMonto`). La tabla de revisión se
   configura por columna con `COLUMNAS_CELULAR`/`_NOTEBOOK`/`_CLIENTE`
   (`lib/importacion.ts`: título, desplegable, monto `U$`, "no aplica"):

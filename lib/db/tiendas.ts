@@ -1,20 +1,49 @@
 import "server-only";
+import { cache } from "react";
 import { createServerClient, createServiceRoleClient } from "@/lib/auth/supabase";
 import { requireRoleEscritura } from "@/lib/auth";
 import { errorPlantillaTurno, leerPlantillaTurno } from "@/lib/agenda";
-import { resolverTienda } from "@/lib/tiendas";
+import { errorNombreLista, normalizarNombreTienda, resolverTienda } from "@/lib/tiendas";
 import type { PlantillaTurno, Tienda, TiendaSeleccion } from "@/lib/types";
 
-/** Tiendas extra activas de la organización (la principal no es una fila). */
-export async function listTiendas(): Promise<Tienda[]> {
+/** Tiendas extra de la organización, desactivadas incluidas (la principal no
+ * es una fila). */
+export const listTiendasTodas = cache(async (): Promise<Tienda[]> => {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("tiendas")
-    .select("id, nombre, texto_turno")
-    .eq("activa", true)
+    .select("id, nombre, texto_turno, activa")
     .order("nombre");
   if (error) throw error;
-  return data.map((t) => ({ id: t.id, nombre: t.nombre, textoTurno: leerPlantillaTurno(t.texto_turno) }));
+  return data.map((t) => ({
+    id: t.id,
+    nombre: t.nombre,
+    textoTurno: leerPlantillaTurno(t.texto_turno),
+    activa: t.activa,
+  }));
+});
+
+/** Las que se ofrecen al cargar una venta, un ticket o un turno. */
+export async function listTiendas(): Promise<Tienda[]> {
+  return (await listTiendasTodas()).filter((t) => t.activa);
+}
+
+/** Alta o edición de una tienda (Configuración, solo admin). */
+export async function guardarTienda(
+  id: string | null,
+  datos: { nombre: string; activa: boolean },
+  nombrePrincipal: string,
+): Promise<void> {
+  await requireRoleEscritura("admin");
+  const err = errorNombreLista(datos.nombre, await listTiendasTodas(), id, nombrePrincipal);
+  if (err) throw new Error(err);
+  const fila = { nombre: normalizarNombreTienda(datos.nombre), activa: datos.activa };
+  const tabla = createServerClient().from("tiendas");
+  const { data, error } = await (id
+    ? tabla.update(fila).eq("id", id).select("id")
+    : tabla.insert(fila).select("id"));
+  if (error) throw error;
+  if (!data?.length) throw new Error("La tienda no existe.");
 }
 
 /** Guarda la plantilla de «Copiar texto» de los turnos de una tienda
@@ -49,30 +78,11 @@ export async function updatePlantillaTurno(
   if (!data?.length) throw new Error("La tienda no existe.");
 }
 
-/** `tienda_id` para una venta nueva: `null` = la principal. Una tienda
- * «nueva» se crea acá (recién al confirmar la venta) o se reusa si ya
- * existía con el mismo nombre. */
-export async function resolveTiendaId(
-  sel: TiendaSeleccion | undefined,
-  nombrePrincipal: string,
-): Promise<string | null> {
-  const r = resolverTienda(sel, await listTiendas(), nombrePrincipal);
+/** `tienda_id` de la tienda elegida: `null` = la principal. Acepta una
+ * desactivada (un turno viejo la conserva al editarlo). */
+export async function resolveTiendaId(sel: TiendaSeleccion | undefined): Promise<string | null> {
+  if (!sel || sel.tipo === "principal") return null;
+  const r = resolverTienda(sel, await listTiendasTodas());
   if (!r.ok) throw new Error(r.error);
-  if (r.accion === "principal") return null;
-  if (r.accion === "usar") return r.id;
-  const supabase = createServerClient();
-  const { data, error } = await supabase
-    .from("tiendas")
-    .insert({ nombre: r.nombre })
-    .select("id")
-    .single();
-  if (error) {
-    // Carrera: otra venta la creó recién → usar esa.
-    if (error.code === "23505") {
-      const again = resolverTienda(sel, await listTiendas(), nombrePrincipal);
-      if (again.ok && again.accion === "usar") return again.id;
-    }
-    throw error;
-  }
-  return data.id;
+  return r.id;
 }

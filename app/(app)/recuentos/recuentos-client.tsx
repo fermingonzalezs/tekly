@@ -19,7 +19,7 @@ import {
   GraficoRanking,
 } from "@/components/seccion/graficos";
 import { dotClass, movimientoTipo } from "@/lib/status";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
 import {
   conteoMovimientos,
@@ -256,11 +256,11 @@ export function RecuentosClient({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Fecha</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Tipo</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Responsable</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Diferencias</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Estado</th>
+                  <th className="px-5 py-3 text-center">Fecha</th>
+                  <th className="px-5 py-3 text-center">Tipo</th>
+                  <th className="px-5 py-3 text-center">Responsable</th>
+                  <th className="px-5 py-3 text-center">Diferencias</th>
+                  <th className="px-5 py-3 text-center">Estado</th>
                   <th className="px-5 py-3 text-center">Acciones</th>
                 </tr>
               </thead>
@@ -319,10 +319,10 @@ export function RecuentosClient({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Fecha</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Tipo</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Ítem</th>
-                  <th className={cn("px-5 py-3 text-center", thDivider)}>Usuario</th>
+                  <th className="px-5 py-3 text-center">Fecha</th>
+                  <th className="px-5 py-3 text-center">Tipo</th>
+                  <th className="px-5 py-3 text-center">Ítem</th>
+                  <th className="px-5 py-3 text-center">Usuario</th>
                   <th className="px-5 py-3 text-center">Detalle</th>
                 </tr>
               </thead>

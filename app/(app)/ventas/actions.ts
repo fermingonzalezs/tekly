@@ -1,14 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireEscritura, requireRoleEscritura, setMemberNombre } from "@/lib/auth";
-import type { AuthResult } from "@/lib/auth/types";
+import { requireEscritura, requireRoleEscritura, requireUser } from "@/lib/auth";
+import { getCanje } from "@/lib/db/compras";
 import { resolveCliente } from "@/lib/db/clientes";
 import { registrarCambio, type RegistrarCambioInput } from "@/lib/db/cambios";
 import {
   createVenta,
   deleteVenta,
-  listUsuariosVenta,
   preciosDelStock,
   setVentaContabilizada,
   type DeleteVentaOpts,
@@ -16,7 +15,7 @@ import {
 import { errorPrecioFinal } from "@/lib/precios";
 import { errorAjuste, resolverVendedor } from "@/lib/ventas";
 import { resolveTiendaId } from "@/lib/db/tiendas";
-import { getNegocio } from "@/lib/db/configuracion";
+import { listVendedores } from "@/lib/db/vendedores";
 import {
   getTurno,
   liberarStockTurno,
@@ -37,8 +36,8 @@ import type {
 
 export async function createVentaAction(input: {
   cliente: Exclude<ClienteSeleccion, { tipo: "libre" }>;
+  /** `vendedores.id` (Configuración → Usuarios y roles). */
   vendedorId: string;
-  vendedorNombre: string;
   /** Omitido = la tienda principal. */
   tienda?: TiendaSeleccion;
   procedencia?: string;
@@ -64,7 +63,7 @@ export async function createVentaAction(input: {
   /** «Pasar a venta» desde un turno de la Agenda. */
   turnoId?: string;
 }) {
-  const user = await requireEscritura();
+  await requireEscritura();
 
   // Turno de origen: se lee de la base (RLS = de la org) y se pasa a venta
   // una sola vez. Su seña ya está en caja: cuenta como pagada.
@@ -120,16 +119,10 @@ export async function createVentaAction(input: {
     if (errorAjusteMsg) throw new Error(errorAjusteMsg);
   }
 
-  // Cualquier rol puede registrar la venta a nombre de otro usuario activo
-  // de la organización o escribir el vendedor a mano. El nombre de un
-  // usuario se toma de `profiles`, nunca del cliente.
-  const vendedor = resolverVendedor(
-    { vendedorId: input.vendedorId, vendedorNombre: input.vendedorNombre },
-    await listUsuariosVenta(),
-  );
+  // Uno de los vendedores activos que cargó el admin en Configuración.
+  const vendedor = resolverVendedor(input.vendedorId, await listVendedores());
   if (!vendedor.ok) throw new Error(vendedor.error);
-  const { vendedorId, vendedorNombre } = vendedor;
-  const tiendaId = await resolveTiendaId(input.tienda, (await getNegocio()).nombre);
+  const tiendaId = await resolveTiendaId(input.tienda);
 
   const cliente = await resolveCliente(input.cliente);
 
@@ -142,8 +135,9 @@ export async function createVentaAction(input: {
     venta = await createVenta({
     clienteId: cliente.id,
     cliente: cliente.nombre,
-    vendedorId,
-    vendedorNombre,
+    vendedorRef: vendedor.vendedor.id,
+    vendedorId: vendedor.vendedor.profileId ?? "",
+    vendedorNombre: vendedor.vendedor.nombre,
     tiendaId,
     procedencia: input.procedencia,
     modalidad: input.modalidad,
@@ -199,19 +193,10 @@ export async function registrarCambioAction(input: RegistrarCambioInput) {
   return venta;
 }
 
-/** Lápiz «Editar nombre de usuario» junto a Vendedor en Nueva venta: el admin
- * corrige el nombre de un usuario de la org sin ir a Configuración. Es el
- * mismo `setMemberNombre` (valida admin y que sea de su organización). */
-export async function renombrarUsuarioAction(
-  profileId: string,
-  nombre: string,
-): Promise<AuthResult> {
-  const result = await setMemberNombre(profileId, nombre);
-  if (!result.error) {
-    revalidatePath("/ventas");
-    revalidatePath("/configuracion");
-  }
-  return result;
+/** Equipo recibido en canje, para verlo sin salir de Ventas (solo lectura). */
+export async function getCanjeAction(compraId: string) {
+  await requireUser();
+  return getCanje(compraId);
 }
 
 /** Check «CONTAB» de la tabla de Ventas (solo admin). */

@@ -153,8 +153,7 @@ function armar(
             otros={d.otros}
             servicios={d.servicios}
             repuestos={d.repuestos}
-            vendedores={d.usuarios}
-            usuariosVenta={d.usuarios}
+            vendedores={d.vendedores}
             tiendas={d.tiendas}
             cajas={d.cajas}
             negocio={d.negocio}
@@ -305,6 +304,7 @@ function armar(
           miembros={admin ? d.miembros : []}
           negocio={admin ? d.negocio : null}
           tiendas={d.tiendas}
+          vendedores={d.vendedores}
         />
       );
     case "patrimonio":

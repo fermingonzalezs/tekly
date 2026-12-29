@@ -73,6 +73,7 @@ export function ClientePicker({
       email: value.email ?? "",
       instagram: value.instagram ?? "",
       nacimiento: isoAFechaDDMMAAAA(value.fechaNacimiento),
+      modalidad: value.modalidad ?? "minorista",
     });
   }
 
@@ -173,7 +174,10 @@ export function ClientePicker({
                 className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-neutral-50"
               >
                 <span className="font-medium">{c.nombre}</span>
-                <span className="text-xs text-neutral-500">{c.telefono}</span>
+                <span className="text-xs text-neutral-500">
+                  {c.tipo === "mayorista" && <span className="mr-2 text-accent">Mayorista</span>}
+                  {c.telefono}
+                </span>
               </button>
             ))}
             {matches.length === 0 && (

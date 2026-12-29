@@ -16,11 +16,8 @@ import {
   Printer,
   Search,
   ChevronDown,
-  ChevronLeft,
-  Pencil,
   ArrowUp,
   ArrowDown,
-  Store,
   Repeat,
   X,
   ArrowRight,
@@ -71,7 +68,8 @@ import {
   ALMACENAMIENTOS_CELULAR,
 } from "@/lib/status";
 import { erroresCanje, resumenCanje } from "@/lib/canje";
-import { fmtUsd, fmtUsd1, fmtArs, fmtNum, fmtDateSlash, fmtPorc } from "@/lib/format";
+import { CanjeDetalleDialog } from "@/components/compras/canje-detalle-dialog";
+import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, fmtPorc } from "@/lib/format";
 import { coincideSerie, otroCostoPromedio } from "@/lib/otros";
 import {
   descuentoEnUsd,
@@ -83,12 +81,18 @@ import {
   errorAjuste,
   cobradoNeto,
   montoConRecargo,
+  recargoDePagos,
+  pagosPorItem,
   montoPagoLabel,
+  montoCobradoLabel,
   montoDoblePago,
+  montosRecibo,
   montoDobleVuelto,
   cotizacionDePago,
   ventaTienePesos,
   margenVenta,
+  conRecargoEnItems,
+  ingresoItem,
   descuentoSinDiferencia,
   preciosConDiferencia,
   costoUnitarioItem,
@@ -97,7 +101,6 @@ import {
   condicionUsado,
   categoriaDe,
   motivoNoConfirmable,
-  VENDEDOR_LIBRE_MAX,
   OBSERVACIONES_VENTA_MAX,
   RUBRO_ORDEN,
   rubroLabels,
@@ -106,7 +109,6 @@ import {
   type ResumenVentas,
   type GraficosVentas,
 } from "@/lib/ventas";
-import { TIENDA_NOMBRE_MAX } from "@/lib/tiendas";
 import {
   DATE_PRESETS,
   type DatePreset,
@@ -121,11 +123,11 @@ import {
 import { useDolar } from "@/lib/dolar";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
-import { errorClienteNuevo } from "@/lib/clientes";
+import { errorClienteNuevo, modalidadDeCliente } from "@/lib/clientes";
 import { MontoDoble } from "@/components/ui/monto-doble";
 import { BarraFiltros } from "@/components/ui/barra-filtros";
 import { cruzoMinimo, nombreVariante, stockDeVariante } from "@/lib/variantes";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import type { DeleteVentaOpts, ItemVendido } from "@/lib/db/ventas";
 import type {
   Caja,
@@ -140,6 +142,7 @@ import type {
   ModalidadVenta,
   Tienda,
   TiendaSeleccion,
+  Vendedor,
   OtroItem,
   Turno,
   Pago,
@@ -157,7 +160,6 @@ import { useOutsideClick } from "@/components/ui/use-outside-click";
 import {
   createVentaAction,
   deleteVentaAction,
-  renombrarUsuarioAction,
   setVentaContabilizadaAction,
 } from "./actions";
 import {
@@ -211,18 +213,18 @@ function ventaMargenLabel(v: Venta): string {
   // Una venta en 0 (regalo) no tiene margen porcentual.
   if (v.totalUsd <= 0) return "—";
   const m = margenVenta(v.items);
-  return m.margenPct === null ? "—" : fmtPorc(m.margenPct, 1);
+  return m.margenPct === null ? "—" : fmtPorc(m.margenPct);
 }
 
 function itemGananciaLabel(i: VentaItem): string {
-  return i.costoUsd !== undefined ? fmtUsd((i.precioUsd - i.costoUsd) * i.cantidad) : "—";
+  return i.costoUsd !== undefined ? fmtUsd(ingresoItem(i) - i.costoUsd * i.cantidad) : "—";
 }
 
 function itemMargenLabel(i: VentaItem): string {
   // Un regalo (precio 0) no tiene margen: mostrar 0 % mentiría.
   if (i.precioUsd <= 0) return "—";
   return i.costoUsd !== undefined
-    ? `${fmtPorc(calcularMargenPct(i.precioUsd, i.costoUsd), 1)}`
+    ? `${fmtPorc(calcularMargenPct(ingresoItem(i), i.costoUsd * i.cantidad))}`
     : "—";
 }
 
@@ -257,25 +259,24 @@ function ChipRegalo() {
 function PrecioConLista({
   item,
   className,
-  decimal,
 }: {
   item: VentaItem;
   className?: string;
-  /** Un decimal (`fmtUsd1`): tabla de ítems del detalle de la venta. */
-  decimal?: boolean;
 }) {
-  const fmt = decimal ? fmtUsd1 : fmtUsd;
+  // Sin decimales: si el prorrateo solo movió centavos, la lista no aporta.
+  const lista = item.precioListaUsd;
+  const conLista = lista !== undefined && fmtUsd(lista) !== fmtUsd(item.precioUsd);
   return (
     <span className={cn("inline-flex flex-col items-center", className)}>
-      <span>{fmt(item.precioUsd)}</span>
+      <span>{fmtUsd(item.precioUsd)}</span>
       {item.precioArs !== undefined && (
         <span className="text-[11px] font-normal text-neutral-500 tabular-nums">
           en pesos {fmtArs(item.precioArs)}
         </span>
       )}
-      {item.precioListaUsd !== undefined && (
+      {conLista && (
         <span className="text-[11px] font-normal text-neutral-500 tabular-nums">
-          lista {fmt(item.precioListaUsd)}
+          lista {fmtUsd(lista)}
         </span>
       )}
     </span>
@@ -293,7 +294,8 @@ function DiferenciaLinea({ venta }: { venta: Venta }) {
   // descuento): acá se muestran por separado.
   const ajuste = descuentoSinDiferencia(venta);
   const diferencia = venta.diferenciaUsd ?? 0;
-  if (ajuste === 0 && diferencia === 0) return null;
+  const recargo = recargoDePagos(venta.pagos);
+  if (ajuste === 0 && diferencia === 0 && recargo === 0) return null;
   return (
     <>
       {ajuste !== 0 && (
@@ -316,6 +318,9 @@ function DiferenciaLinea({ venta }: { venta: Venta }) {
         >
           +{fmtUsd(-diferencia)} cobrado de más
         </span>
+      )}
+      {recargo > 0 && (
+        <span className="block text-[11px] font-normal text-neutral-500">+{fmtUsd(recargo)} recargo</span>
       )}
     </>
   );
@@ -348,12 +353,6 @@ function PagoChip({ pagos, className }: { pagos: Pago[]; className?: string }) {
   );
 }
 
-type PersonaOpcion = { id: string; nombre: string };
-
-/** Valor del Select de Vendedor para «Otro (escribir a mano)». */
-const VENDEDOR_LIBRE = "__libre__";
-/** Valor del Select de Tienda para «+ Nueva tienda…». */
-const TIENDA_NUEVA = "__nueva__";
 
 /** Payload de "Nueva venta" -- el mismo que recibe `createVentaAction`. Se
  * expone para que la demo pueda inyectar su propia implementación. */
@@ -417,7 +416,6 @@ export function VentasClient({
   servicios,
   repuestos,
   vendedores,
-  usuariosVenta,
   tiendas = [],
   cajas,
   negocio,
@@ -447,10 +445,7 @@ export function VentasClient({
   otros: OtroItem[];
   servicios: Servicio[];
   repuestos: Repuesto[];
-  vendedores: PersonaOpcion[];
-  /** Opciones del campo Vendedor de Nueva venta: usuarios activos de la
-   * organización (cualquier rol). Default: `vendedores`. */
-  usuariosVenta?: PersonaOpcion[];
+  vendedores: Vendedor[];
   /** Tiendas extra de la organización (la principal es `negocio.nombre`). */
   tiendas?: Tienda[];
   cajas: Caja[];
@@ -474,6 +469,7 @@ export function VentasClient({
 
   const searchParams = useSearchParams();
   const router = useRouter();
+  const [canjeAbierto, setCanjeAbierto] = useState<string | null>(null);
   // Nombres de Celulares/Notebooks de la tienda (plan 030).
   const categorias = useCategorias();
   const rubros = rubroLabels(categorias);
@@ -758,61 +754,59 @@ export function VentasClient({
           {
             titulo: "Recibo",
             sello: "recibo" as const,
-            children: (
-              <>
-                <ReciboLineas
-                  titulo="Detalle"
-                  forzarTabla
-                  lineas={recibo.venta.items.map((i) => ({
-                    detalle: detalleItemVenta(i),
-                    cantidad: i.cantidad,
-                    // Precio de lista: el descuento va como ajuste aparte.
-                    montoUsd: i.cantidad * (i.precioListaUsd ?? i.precioUsd),
-                    montoLabel: i.regalo ? "Regalo" : undefined,
-                    serial: i.serial ?? (i.celularId
-                      ? celularesPorId.get(i.celularId)?.imei
-                      : i.notebookId
-                        ? notebooksPorId.get(i.notebookId)?.numeroSerie
-                        : undefined),
-                  }))}
-                  ajustes={
-                    recibo.venta.regalo
-                      ? undefined
-                      : recibo.venta.ajusteUsd
+            children: (() => {
+              const { venta } = recibo;
+              const montos = montosRecibo(venta);
+              return (
+                <>
+                  <ReciboLineas
+                    titulo="Detalle"
+                    forzarTabla
+                    lineas={venta.items.map((i, k) => ({
+                      detalle: detalleItemVenta(i),
+                      cantidad: i.cantidad,
+                      // Precio de lista; lo cobrado va en «Forma de pago».
+                      montoUsd: i.cantidad * montos.unitarios[k],
+                      montoLabel: i.regalo ? "Regalo" : undefined,
+                      serial:
+                        i.serial ??
+                        (i.celularId
+                          ? celularesPorId.get(i.celularId)?.imei
+                          : i.notebookId
+                            ? notebooksPorId.get(i.notebookId)?.numeroSerie
+                            : undefined),
+                    }))}
+                    ajustes={
+                      montos.descuentoUsd > 0
+                        ? [{ label: "Descuento", montoUsd: montos.descuentoUsd, resta: true }]
+                        : undefined
+                    }
+                    total={montos.totalUsd}
+                  />
+                  <ReciboLineas
+                    titulo="Forma de pago"
+                    lineas={[
+                      ...venta.pagos.map((p) => ({
+                        detalle:
+                          (p.senaTurnoId ? "Seña del turno · " : p.sena ? "Seña · " : "") +
+                          medioPagoCfg[p.medio].label,
+                        montoUsd: p.montoUsd,
+                        montoLabel: montoCobradoLabel(montoDoblePago(p)),
+                      })),
+                      ...(venta.vuelto
                         ? [
                             {
-                              label: recibo.venta.ajusteUsd > 0 ? "Descuento" : "Recargo",
-                              montoUsd: Math.abs(recibo.venta.ajusteUsd),
-                              resta: recibo.venta.ajusteUsd > 0,
+                              detalle: "Vuelto · " + medioPagoCfg[venta.vuelto.medio].label,
+                              montoUsd: -venta.vuelto.montoUsd,
+                              montoLabel: "−" + montoCobradoLabel(montoDobleVuelto(venta.vuelto)),
                             },
                           ]
-                        : undefined
-                  }
-                  total={recibo.venta.totalUsd}
-                />
-                <ReciboLineas
-                  titulo="Forma de pago"
-                  lineas={[
-                    ...recibo.venta.pagos.map((p) => ({
-                      detalle: (p.senaTurnoId ? "Seña del turno · " : p.sena ? "Seña · " : "") + medioPagoCfg[p.medio].label,
-                      montoUsd: p.montoUsd,
-                      montoLabel: <MontoDoble monto={montoDoblePago(p)} />,
-                    })),
-                    ...(recibo.venta.vuelto
-                      ? [
-                          {
-                            detalle: "Vuelto · " + medioPagoCfg[recibo.venta.vuelto.medio].label,
-                            montoUsd: -recibo.venta.vuelto.montoUsd,
-                            montoLabel: (
-                              <MontoDoble monto={montoDobleVuelto(recibo.venta.vuelto)} negativo />
-                            ),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-              </>
-            ),
+                        : []),
+                    ]}
+                  />
+                </>
+              );
+            })(),
           },
           // «Recibo y garantía»: la garantía de toda la venta (una tabla con
           // todos los productos) en una hoja aparte del mismo documento.
@@ -882,6 +876,7 @@ export function VentasClient({
               label="Operaciones"
               value={resumen.operaciones}
               delta={delta(resumen.operaciones, resumenAnterior?.operaciones)}
+              deltaDecimales={0}
               deltaHint={deltaHint}
             />
             <StatCard
@@ -889,6 +884,7 @@ export function VentasClient({
               label="Facturado"
               value={fmtUsd(resumen.facturado)}
               delta={delta(resumen.facturado, resumenAnterior?.facturado)}
+              deltaDecimales={0}
               deltaHint={deltaHint}
             />
             {puedeVerCosto && (
@@ -902,6 +898,7 @@ export function VentasClient({
                     ? delta(resumen.gananciaUsd, resumenAnterior?.gananciaUsd ?? undefined)
                     : undefined
                 }
+                deltaDecimales={0}
                 deltaHint={deltaHint}
               />
             )}
@@ -909,9 +906,10 @@ export function VentasClient({
               <StatCard
                 align="left"
                 label="Margen promedio"
-                value={resumen.margenPct !== null ? fmtPorc(resumen.margenPct, 1) : "—"}
+                value={resumen.margenPct !== null ? fmtPorc(resumen.margenPct) : "—"}
                 hint={resumen.margenPct === null ? "sin costos cargados" : undefined}
                 delta={margenDelta}
+                deltaDecimales={0}
                 deltaHint={deltaHint}
               />
             ) : (
@@ -920,6 +918,7 @@ export function VentasClient({
                 label="Ítems vendidos"
                 value={resumen.itemsVendidos}
                 delta={delta(resumen.itemsVendidos, resumenAnterior?.itemsVendidos)}
+                deltaDecimales={0}
                 deltaHint={deltaHint}
               />
             )}
@@ -929,6 +928,7 @@ export function VentasClient({
                 label="Ticket promedio"
                 value={fmtUsd(resumen.ticketPromedio)}
                 delta={delta(resumen.ticketPromedio, resumenAnterior?.ticketPromedio)}
+                deltaDecimales={0}
                 deltaHint={deltaHint}
               />
             )}
@@ -1162,8 +1162,8 @@ export function VentasClient({
         otros={otros}
         servicios={servicios}
         repuestos={repuestos}
-        vendedores={usuariosVenta ?? vendedores}
-        tiendas={tiendas}
+        vendedores={vendedores.filter((v) => v.activo)}
+        tiendas={tiendas.filter((t) => t.activa !== false)}
         cajas={cajas}
         negocio={negocio}
         variantes={variantes}
@@ -1276,9 +1276,16 @@ export function VentasClient({
             puedeVerCosto={puedeVerCosto}
             cajas={cajas}
             celulares={celularesPorId}
+            onVerCanje={setCanjeAbierto}
           />
         )}
       </Dialog>
+      <CanjeDetalleDialog
+        key={canjeAbierto ?? "canje-detalle-none"}
+        compraId={canjeAbierto}
+        negocio={negocio}
+        onClose={() => setCanjeAbierto(null)}
+      />
 
       {!modoDemo && (
         <CambioDialog
@@ -1437,7 +1444,7 @@ function ThSort({
   const activo = filtros.sort === col;
   return (
     <th
-      className={cn("px-3 py-3", thDivider, className)}
+      className={cn("px-3 py-3", className)}
       aria-sort={
         activo ? (filtros.dir === "asc" ? "ascending" : "descending") : "none"
       }
@@ -1520,14 +1527,14 @@ function VentasTabla({
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
               {contab && (
-                <th className={cn("w-px whitespace-nowrap px-3 py-3", thDivider)}>Contab</th>
+                <th className="w-px whitespace-nowrap px-3 py-3">Contab</th>
               )}
               <ThSort label="Venta" col="numero" filtros={filtros} onSort={onSort} />
-              <th className={cn("px-3 py-3", thDivider)}>Cliente</th>
-              <th className={cn("px-3 py-3", thDivider)}>Detalle</th>
-              <th className={cn("px-3 py-3", thDivider)}>Pago</th>
+              <th className="px-3 py-3">Cliente</th>
+              <th className="px-3 py-3">Detalle</th>
+              <th className="px-3 py-3">Pago</th>
               {puedeVerCosto && (
-                <th className={cn("px-3 py-3", COL_MONTO, thDivider)}>Ganancia</th>
+                <th className={cn("px-3 py-3", COL_MONTO)}>Ganancia</th>
               )}
               {puedeVerCosto && (
                 <ThSort
@@ -1734,16 +1741,16 @@ function ItemsVendidosTabla({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-              <th className={cn("px-5 py-3", thDivider)}>Venta</th>
-              <th className={cn("px-5 py-3", thDivider)}>Cliente</th>
-              <th className={cn("px-5 py-3", thDivider)} style={AL_PRINCIPIO}>Ítem</th>
-              <th className={cn("px-5 py-3", thDivider)}>IMEI/Serial</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Precio</th>
+              <th className="px-5 py-3">Venta</th>
+              <th className="px-5 py-3">Cliente</th>
+              <th className="px-5 py-3" style={AL_PRINCIPIO}>Ítem</th>
+              <th className="px-5 py-3">IMEI/Serial</th>
+              <th className="px-5 py-3 text-center">Precio</th>
               {puedeVerCosto && (
-                <th className={cn("px-5 py-3 text-center", thDivider)}>Ganancia</th>
+                <th className="px-5 py-3 text-center">Ganancia</th>
               )}
               {puedeVerCosto && (
-                <th className={cn("px-5 py-3 text-center", thDivider)}>Margen</th>
+                <th className="px-5 py-3 text-center">Margen</th>
               )}
               <th className="w-px whitespace-nowrap px-5 py-3 text-center">Acciones</th>
             </tr>
@@ -2121,14 +2128,54 @@ function cajaLabel(p: Pago, cajas: Caja[]): string {
   return p.caja === "ars" ? "Caja en pesos" : "Caja en dólares";
 }
 
+/** Medio(s) con que se cobró un ítem, con su recargo si tuvo. */
+function MediosDeItem({ pagos }: { pagos: Pago[] }) {
+  if (pagos.length === 0) return <span className="text-neutral-500">—</span>;
+  return (
+    <span className="inline-flex flex-col items-center gap-1">
+      {pagos.map((p, k) => (
+        <span key={k} className="inline-flex flex-col items-center gap-0.5">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+            <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[p.medio].tone])} />
+            {medioPagoCfg[p.medio].label}
+          </span>
+          {!!p.recargoPct && (
+            <span className="text-[11px] font-normal text-neutral-500">+{p.recargoPct}% recargo</span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Lo que pagó el cliente por un ítem, recargo incluido. */
+function CobradoDeItem({ pagos, align }: { pagos: Pago[]; align: "center" | "end" }) {
+  if (pagos.length === 0) return <span className="font-normal text-neutral-500">—</span>;
+  return (
+    <span className={cn("inline-flex flex-col gap-1", align === "center" ? "items-center" : "items-end")}>
+      {pagos.map((p, k) => (
+        <MontoDoble key={k} monto={montoDoblePago(p)} align={align} />
+      ))}
+    </span>
+  );
+}
+
+/** Un pago que no es de un producto puntual. */
+function nombrePagoGeneral(p: Pago): string {
+  return p.sena ? "Seña" : p.medio === "canje" ? "Equipo entregado (canje)" : "Pago general";
+}
+
 function VentaDetalle({
   venta,
   tienda,
   puedeVerCosto,
   cajas,
   celulares,
+  onVerCanje,
 }: {
   venta: Venta;
+  /** Abre el equipo recibido en canje en un modal, sin salir de Ventas. */
+  onVerCanje: (compraId: string) => void;
   /** Nombre a mostrar (la principal incluida si hay tiendas extra). */
   tienda: string | null;
   puedeVerCosto: boolean;
@@ -2150,7 +2197,19 @@ function VentaDetalle({
     },
   ];
   const m = margenVenta(venta.items);
-  const totalCobrado = cobradoNeto(venta.pagos, venta.vuelto?.montoUsd ?? 0);
+  const recargo = recargoDePagos(venta.pagos);
+  // Lo que pagó el cliente de verdad: con el recargo de cada medio.
+  const totalCobrado = cobradoNeto(venta.pagos, venta.vuelto?.montoUsd ?? 0) + recargo;
+  // Con pagos por ítem, cada fila muestra el precio puesto y lo cobrado; sin
+  // ellos (ventas viejas) queda el subtotal.
+  const porItem = pagosPorItem(venta);
+  const columnas = (puedeVerCosto ? 4 : 3) + (porItem ? 1 : 0);
+  // Lo que no es de un producto (seña, canje, vuelto) va en su propia fila,
+  // para que la columna «Cobrado» sume el total.
+  const generales = porItem
+    ? venta.pagos.filter((p) => p.item === undefined || !venta.items[p.item])
+    : [];
+  const vueltoFila = porItem ? venta.vuelto : undefined;
 
   return (
     <div className="space-y-4">
@@ -2201,6 +2260,12 @@ function VentaDetalle({
               <span className="shrink-0 text-xs tabular-nums text-neutral-500">
                 ×{i.cantidad}
               </span>
+              {porItem ? (
+                <span className="flex shrink-0 flex-col items-end gap-1 text-sm font-semibold">
+                  <CobradoDeItem pagos={porItem[idx]} align="end" />
+                  <MediosDeItem pagos={porItem[idx]} />
+                </span>
+              ) : (
               <span className="flex shrink-0 flex-col items-end text-sm font-semibold tabular-nums">
                 {fmtUsd(i.cantidad * i.precioUsd)}
                 {i.precioArs !== undefined && (
@@ -2214,12 +2279,30 @@ function VentaDetalle({
                   </span>
                 )}
               </span>
+              )}
             </div>
           ))}
-          {(!!venta.ajusteUsd || !!venta.diferenciaUsd) && (
+          {generales.map((p, k) => (
+            <div key={`g-${k}`} className="flex items-center justify-between gap-2 px-3 py-2.5">
+              <span className="text-sm text-neutral-800">{nombrePagoGeneral(p)}</span>
+              <span className="flex shrink-0 flex-col items-end gap-1 text-sm font-semibold">
+                <CobradoDeItem pagos={[p]} align="end" />
+                <MediosDeItem pagos={[p]} />
+              </span>
+            </div>
+          ))}
+          {vueltoFila && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+              <span className="text-sm text-neutral-800">Vuelto</span>
+              <span className="flex shrink-0 flex-col items-end text-sm font-semibold">
+                <MontoDoble monto={montoDobleVuelto(vueltoFila)} align="end" negativo />
+              </span>
+            </div>
+          )}
+          {(!!venta.ajusteUsd || !!venta.diferenciaUsd || recargo > 0) && (
             <>
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px] text-neutral-600">
-                <span>Subtotal</span>
+                <span>{porItem ? "Precio de los productos" : "Subtotal"}</span>
                 <span className="tabular-nums">
                   {fmtUsd(venta.totalUsd + (venta.ajusteUsd ?? 0))}
                 </span>
@@ -2247,6 +2330,12 @@ function VentaDetalle({
                   </span>
                 </div>
               )}
+              {recargo > 0 && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px] text-neutral-600">
+                  <span>Recargo del medio de pago</span>
+                  <span className="tabular-nums">+{fmtUsd(recargo)}</span>
+                </div>
+              )}
             </>
           )}
           <div
@@ -2254,11 +2343,11 @@ function VentaDetalle({
             style={{ backgroundColor: "var(--accent-soft)" }}
           >
             <span className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-neutral-900">
-              Total
+              {recargo > 0 ? "Total cobrado" : "Total"}
               {venta.regalo && <ChipRegalo />}
             </span>
             <span className="text-sm font-semibold tabular-nums">
-              {fmtUsd(venta.totalUsd)}
+              {fmtUsd(venta.totalUsd + recargo)}
             </span>
           </div>
         </Card>
@@ -2266,13 +2355,20 @@ function VentaDetalle({
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                <th className={cn("px-4 py-2", thDivider)}>Detalle</th>
-                <th className={cn("px-4 py-2 text-center", thDivider)}>Cant</th>
+                <th className="px-4 py-2">Detalle</th>
+                <th className="px-4 py-2 text-center">Cant</th>
                 {puedeVerCosto && (
-                  <th className={cn("px-4 py-2 text-center", thDivider)}>Costo</th>
+                  <th className="px-4 py-2 text-center">Costo</th>
                 )}
-                <th className={cn("px-4 py-2 text-center", thDivider)}>Precio</th>
-                <th className="px-4 py-2 text-center">Subtotal</th>
+                <th className="px-4 py-2 text-center">Precio</th>
+                {porItem ? (
+                  <>
+                    <th className="px-4 py-2 text-center">Medio</th>
+                    <th className="px-4 py-2 text-center">Cobrado</th>
+                  </>
+                ) : (
+                  <th className="px-4 py-2 text-center">Subtotal</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -2302,46 +2398,92 @@ function VentaDetalle({
                   <td className="whitespace-nowrap px-4 py-2.5 text-center tabular-nums">{i.cantidad}</td>
                   {puedeVerCosto && (
                     <td className="whitespace-nowrap px-4 py-2.5 text-center tabular-nums text-neutral-500">
-                      {i.costoUsd !== undefined ? fmtUsd1(i.costoUsd) : "—"}
+                      {i.costoUsd !== undefined ? fmtUsd(i.costoUsd) : "—"}
                     </td>
                   )}
                   <td className="whitespace-nowrap px-4 py-2.5 text-center tabular-nums">
-                    <PrecioConLista item={i} decimal />
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-center font-semibold tabular-nums">
-                    {fmtUsd1(i.cantidad * i.precioUsd)}
-                    {i.precioListaUsd !== undefined && (
-                      <span className="block text-[11px] font-normal text-neutral-500">
-                        lista {fmtUsd1(i.cantidad * i.precioListaUsd)}
-                      </span>
+                    {porItem ? (
+                      <PrecioConLista
+                        item={{ ...i, precioUsd: i.precioListaUsd ?? i.precioUsd, precioListaUsd: undefined }}
+                      />
+                    ) : (
+                      <PrecioConLista item={i} />
                     )}
+                  </td>
+                  {porItem ? (
+                    <>
+                      <td className="whitespace-nowrap px-4 py-2.5">
+                        <MediosDeItem pagos={porItem[idx]} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 font-semibold">
+                        <CobradoDeItem pagos={porItem[idx]} align="center" />
+                      </td>
+                    </>
+                  ) : (
+                    <td className="whitespace-nowrap px-4 py-2.5 text-center font-semibold tabular-nums">
+                      {fmtUsd(i.cantidad * i.precioUsd)}
+                      {i.precioListaUsd !== undefined && (
+                        <span className="block text-[11px] font-normal text-neutral-500">
+                          lista {fmtUsd(i.cantidad * i.precioListaUsd)}
+                        </span>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {generales.map((p, k) => (
+                <tr key={`g-${k}`} className="border-t border-neutral-100">
+                  <td className="px-4 py-2.5 text-[13px]" colSpan={columnas - 1}>
+                    {nombrePagoGeneral(p)}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <MediosDeItem pagos={[p]} />
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2.5 font-semibold">
+                    <CobradoDeItem pagos={[p]} align="center" />
                   </td>
                 </tr>
               ))}
-              {(!!venta.ajusteUsd || !!venta.diferenciaUsd) && (
+              {vueltoFila && (
+                <tr className="border-t border-neutral-100">
+                  <td className="px-4 py-2.5 text-[13px]" colSpan={columnas - 1}>
+                    Vuelto
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                      <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[vueltoFila.medio].tone])} />
+                      {medioPagoCfg[vueltoFila.medio].label}
+                    </span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2.5 font-semibold">
+                    <MontoDoble monto={montoDobleVuelto(vueltoFila)} align="center" negativo />
+                  </td>
+                </tr>
+              )}
+              {(!!venta.ajusteUsd || !!venta.diferenciaUsd || recargo > 0) && (
                 <>
                   <tr className="border-t border-neutral-100 text-neutral-600">
                     <td
                       className="px-4 py-2 text-[13px]"
-                      colSpan={puedeVerCosto ? 4 : 3}
+                      colSpan={columnas}
                     >
-                      Subtotal
+                      {porItem ? "Precio de los productos" : "Subtotal"}
                     </td>
                     <td className="px-4 py-2 text-center text-[13px] tabular-nums">
-                      {fmtUsd1(venta.totalUsd + (venta.ajusteUsd ?? 0))}
+                      {fmtUsd(venta.totalUsd + (venta.ajusteUsd ?? 0))}
                     </td>
                   </tr>
                   {descuentoSinDiferencia(venta) !== 0 && (
                     <tr className="border-t border-neutral-100 text-neutral-600">
                       <td
                         className="px-4 py-2 text-[13px]"
-                        colSpan={puedeVerCosto ? 4 : 3}
+                        colSpan={columnas}
                       >
                         {descuentoSinDiferencia(venta) > 0 ? "Descuento" : "Recargo"}
                       </td>
                       <td className="px-4 py-2 text-center text-[13px] tabular-nums">
                         {descuentoSinDiferencia(venta) > 0 ? "−" : "+"}
-                        {fmtUsd1(Math.abs(descuentoSinDiferencia(venta)))}
+                        {fmtUsd(Math.abs(descuentoSinDiferencia(venta)))}
                       </td>
                     </tr>
                   )}
@@ -2354,14 +2496,22 @@ function VentaDetalle({
                     >
                       <td
                         className="px-4 py-2 text-[13px]"
-                        colSpan={puedeVerCosto ? 4 : 3}
+                        colSpan={columnas}
                       >
                         {venta.diferenciaUsd > 0 ? "Diferencia sin cobrar" : "Cobrado de más"}
                       </td>
                       <td className="px-4 py-2 text-center text-[13px] tabular-nums">
                         {venta.diferenciaUsd > 0 ? "−" : "+"}
-                        {fmtUsd1(Math.abs(venta.diferenciaUsd))}
+                        {fmtUsd(Math.abs(venta.diferenciaUsd))}
                       </td>
+                    </tr>
+                  )}
+                  {recargo > 0 && (
+                    <tr className="border-t border-neutral-100 text-neutral-600">
+                      <td className="px-4 py-2 text-[13px]" colSpan={columnas}>
+                        Recargo del medio de pago
+                      </td>
+                      <td className="px-4 py-2 text-center text-[13px] tabular-nums">+{fmtUsd(recargo)}</td>
                     </tr>
                   )}
                 </>
@@ -2372,12 +2522,12 @@ function VentaDetalle({
               >
                 <td
                   className="px-4 py-2.5 uppercase tracking-wide"
-                  colSpan={puedeVerCosto ? 4 : 3}
+                  colSpan={columnas}
                 >
-                  Total
+                  {recargo > 0 ? "Total cobrado" : "Total"}
                 </td>
                 <td className="px-4 py-2.5 text-center tabular-nums">
-                  {fmtUsd1(venta.totalUsd)}
+                  {fmtUsd(venta.totalUsd + recargo)}
                 </td>
               </tr>
             </tbody>
@@ -2480,7 +2630,7 @@ function VentaDetalle({
                 if (!p.recargoPct && !propia) return null;
                 return (
                   <p className="mt-1 text-xs text-neutral-500">
-                    {p.recargoPct ? `+${p.recargoPct}% recargo` : ""}
+                    {p.recargoPct ? `+${p.recargoPct}% recargo (${fmtUsd(recargoDePagos([p]))})` : ""}
                     {p.recargoPct && propia ? " · " : ""}
                     {propia ? `dólar ${fmtArs(cot)}` : ""}
                   </p>
@@ -2494,12 +2644,9 @@ function VentaDetalle({
                     </span>
                   )}
                   {p.compraId && (
-                    <a
-                      href={`/compras?open=${p.compraId}`}
-                      className="inline-block text-xs font-semibold text-accent hover:underline"
-                    >
-                      Ver compra de canje
-                    </a>
+                    <Button variant="link" size="sm" onClick={() => onVerCanje(p.compraId!)}>
+                      Ver equipo recibido
+                    </Button>
                   )}
                   {p.celularId &&
                     (() => {
@@ -2603,7 +2750,7 @@ function VentaDetalle({
             <StatCard
               align="left"
               label="Margen"
-              value={m.margenPct === null ? "—" : fmtPorc(m.margenPct, 1)}
+              value={m.margenPct === null ? "—" : fmtPorc(m.margenPct)}
             />
           </div>
         </div>
@@ -2682,7 +2829,7 @@ function RentabilidadEnVivo({
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">Margen</p>
           <p className="text-sm font-semibold tabular-nums text-neutral-900">
-            {sinDato ? "—" : fmtPorc(margenPct, 1)}
+            {sinDato ? "—" : fmtPorc(margenPct)}
           </p>
         </div>
       </div>
@@ -3203,7 +3350,7 @@ function NuevaVentaDialog({
   otros,
   servicios,
   repuestos,
-  vendedores: vendedoresProp,
+  vendedores,
   tiendas = [],
   cajas,
   negocio,
@@ -3223,7 +3370,7 @@ function NuevaVentaDialog({
   otros: OtroItem[];
   servicios: Servicio[];
   repuestos: Repuesto[];
-  vendedores: PersonaOpcion[];
+  vendedores: Vendedor[];
   tiendas?: Tienda[];
   cajas: Caja[];
   negocio: Negocio;
@@ -3238,35 +3385,23 @@ function NuevaVentaDialog({
 }) {
   const [cliente, setCliente] = useState<ClienteSeleccion | null>(precarga.cliente ?? null);
 
-  // Nombres de usuario corregidos desde el lápiz de Vendedor: se ven al
-  // instante, sin esperar el refresh de la página.
-  const routerVenta = useRouter();
-  const [nombresEditados, setNombresEditados] = useState<Record<string, string>>({});
-  const vendedores = vendedoresProp.map((v) =>
-    nombresEditados[v.id] ? { ...v, nombre: nombresEditados[v.id] } : v,
-  );
-  const [renombrando, setRenombrando] = useState<PersonaOpcion | null>(null);
-
-  // Vendedor: se elige un usuario del sistema o «Otro», y en ese caso el
-  // nombre se escribe en la misma casilla. Arranca en el usuario actual.
+  // Vendedor: uno de la lista de Configuración. Arranca en el del usuario.
   const [vendedorSel, setVendedorSel] = useState(
-    vendedores.some((v) => v.id === user.id) ? user.id : (vendedores[0]?.id ?? VENDEDOR_LIBRE),
+    vendedores.find((v) => v.profileId === user.id)?.id ?? "",
   );
-  const [vendedorLibre, setVendedorLibre] = useState("");
-  const vendedorEsLibre = vendedorSel === VENDEDOR_LIBRE;
-  // Tienda: "" = la principal (nombre del negocio), un id, o TIENDA_NUEVA.
+  // Tienda: "" = la principal (nombre del negocio), o un id.
   const [tiendaSel, setTiendaSel] = useState(
     precarga.tiendaId && tiendas.some((t) => t.id === precarga.tiendaId) ? precarga.tiendaId : "",
   );
-  const [tiendaNueva, setTiendaNueva] = useState("");
-  const tienda: TiendaSeleccion =
-    tiendaSel === TIENDA_NUEVA
-      ? { tipo: "nueva", nombre: tiendaNueva }
-      : tiendaSel
-        ? { tipo: "existente", id: tiendaSel }
-        : { tipo: "principal" };
+  const tienda: TiendaSeleccion = tiendaSel
+    ? { tipo: "existente", id: tiendaSel }
+    : { tipo: "principal" };
   const [procedencia, setProcedencia] = useState(PROCEDENCIAS[0]);
-  const [modalidad, setModalidad] = useState<ModalidadVenta>("minorista");
+  const [modalidad, setModalidad] = useState<ModalidadVenta>(
+    modalidadDeCliente(precarga.cliente ?? null, clientesOpciones) ?? "minorista",
+  );
+  /** Elegida a mano: ya no la cambia el tipo del cliente. */
+  const [modalidadManual, setModalidadManual] = useState(false);
 
   const cajasActivas = cajas.filter(
     (c) => c.activa && (!modoDemo || c.medioPago !== "canje"),
@@ -3343,8 +3478,7 @@ function NuevaVentaDialog({
                 return o ? catDeOtro(o, p.serial, dolarVentaApi) : undefined;
               })();
       if (!c) return [];
-      // La modalidad arranca en «Minorista»: precio de lista.
-      const draft = draftDeCatalogo(c, mayoristaDe(c), "minorista");
+      const draft = draftDeCatalogo(c, mayoristaDe(c), modalidad);
       return [p.tipo === "otro" ? { ...draft, cantidad: p.cantidad } : draft];
     }),
   );
@@ -3404,8 +3538,6 @@ function NuevaVentaDialog({
   const [descuentoTipo, setDescuentoTipo] = useState<DescuentoTipo>("usd");
   const [descuentoValor, setDescuentoValor] = useState("");
   const [observaciones, setObservaciones] = useState("");
-  const [tiendaModal, setTiendaModal] = useState(false);
-  const [tiendaModalNombre, setTiendaModalNombre] = useState("");
   const [canjeModalKey, setCanjeModalKey] = useState<string | null>(null);
   const [confirmMonto, setConfirmMonto] = useState(false);
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
@@ -3413,11 +3545,6 @@ function NuevaVentaDialog({
 
   // ── Diferencia (descuento/recargo) y regalo de la venta (plan 026) ──
   const puedeVerCosto = tieneRol(user, "admin", "tecnico");
-  const esAdmin = tieneRol(user, "admin");
-  // Lápiz de Vendedor: solo admin (el server lo revalida), no en la demo y
-  // con un usuario del sistema elegido (no «Otro (escribir a mano)»).
-  const puedeRenombrarVendedor =
-    esAdmin && !modoDemo && vendedores.some((v) => v.id === vendedorSel);
   const costoRepuesto = (id: string) => repuestos.find((r) => r.id === id)?.costoUsd;
   const subtotalPrecio = items.reduce((a, i) => a + i.cantidad * i.precioUsd, 0);
   // Los regalos (ítems de regalo, del stock) no suman al subtotal ni
@@ -3454,8 +3581,6 @@ function NuevaVentaDialog({
     precioUsd: resultadoAjuste.items[k].precioUsd,
     costoUsd: costoUnitarioItem(i, costoRepuesto),
   }));
-  const rentabilidad = margenVenta(itemsConCosto);
-  const margenPct = rentabilidad.margenPct ?? 0;
   // Venta de regalo: todos los ítems son regalo → total 0, no se cobra.
   const ventaRegalo = esVentaRegalo(items);
   // Seña del turno de origen («Pasar a venta»): ya está en caja, cuenta como
@@ -3465,6 +3590,15 @@ function NuevaVentaDialog({
   const pagosEfectivos = ventaRegalo
     ? []
     : pagos.filter((p) => p.montoUsd > 0 || p.medio === "canje" || p.sena);
+  /** Índice del ítem en el que se cargó un pago (`Pago.item`). */
+  const indiceDePago = (itemK?: string) => {
+    const idx = itemK ? items.findIndex((i) => i._k === itemK) : -1;
+    return idx >= 0 ? idx : undefined;
+  };
+  // El recargo de los medios suma a la ganancia.
+  const pagosDeItems = pagosEfectivos.map((p) => ({ ...p, item: indiceDePago(p.itemK) }));
+  const rentabilidad = margenVenta(conRecargoEnItems(itemsConCosto, pagosDeItems));
+  const margenPct = rentabilidad.margenPct ?? 0;
   const pagosConSenaTurno =
     senaTurnoUsd > 0
       ? [...pagosEfectivos, { montoUsd: senaTurnoUsd, medio: "pesos" as const }]
@@ -3517,10 +3651,7 @@ function NuevaVentaDialog({
 
   const motivo = errorClienteNuevo(cliente) ?? motivoNoConfirmable({
     clienteNombre,
-    vendedorNombre: vendedorEsLibre
-      ? vendedorLibre
-      : (vendedores.find((v) => v.id === vendedorSel)?.nombre ?? ""),
-    ...(tiendaSel === TIENDA_NUEVA ? { tiendaNueva } : {}),
+    vendedorNombre: vendedores.find((v) => v.id === vendedorSel)?.nombre ?? "",
     items: items.map((i) => ({ detalle: i.detalle, precioUsd: i.precioUsd, regalo: i.regalo })),
     pagos: [
       ...pagosEfectivos.map((p) => ({
@@ -3549,10 +3680,7 @@ function NuevaVentaDialog({
     errorClienteNuevo(cliente) ??
     motivoNoConfirmable({
       clienteNombre,
-      vendedorNombre: vendedorEsLibre
-        ? vendedorLibre
-        : (vendedores.find((v) => v.id === vendedorSel)?.nombre ?? ""),
-      ...(tiendaSel === TIENDA_NUEVA ? { tiendaNueva } : {}),
+      vendedorNombre: vendedores.find((v) => v.id === vendedorSel)?.nombre ?? "",
       items: items.map((i) => ({ detalle: i.detalle, precioUsd: 1, regalo: i.regalo })),
       pagos: [],
       totalPrecio: 0,
@@ -3588,11 +3716,14 @@ function NuevaVentaDialog({
   const rentabilidadFinal =
     diferenciaPendiente !== 0 && !errorAjusteMsg
       ? margenVenta(
-          preciosConDiferencia(
-            items.map((i) => ({ ...i, costoUsd: costoUnitarioItem(i, costoRepuesto) })),
-            ajustePedido,
-            totalPrecio - restante,
-          ).items,
+          conRecargoEnItems(
+            preciosConDiferencia(
+              items.map((i) => ({ ...i, costoUsd: costoUnitarioItem(i, costoRepuesto) })),
+              ajustePedido,
+              totalPrecio - restante,
+            ).items,
+            pagosDeItems,
+          ),
         )
       : rentabilidad;
 
@@ -3613,6 +3744,13 @@ function NuevaVentaDialog({
     const draft = draftDeCatalogo(c, mayoristaDe(c), modalidad);
     setItems((p) => [...p, draft]);
     setPagos((p) => [...p, pagoVacio(draft._k)]);
+  }
+
+  function elegirCliente(c: ClienteSeleccion | null) {
+    setCliente(c);
+    // Un cliente mayorista arranca con precio mayorista (y al revés).
+    const m = modalidadDeCliente(c, clientesOpciones);
+    if (m && m !== modalidad && !modalidadManual) cambiarModalidad(m);
   }
 
   /** Cambiar la modalidad re-precia los equipos que nadie tocó a mano
@@ -3744,13 +3882,11 @@ function NuevaVentaDialog({
     if (!cliente || cliente.tipo === "libre") return;
     setErrorCrear(null);
     startTransition(async () => {
-      const vendedorNombre = vendedorEsLibre
-        ? vendedorLibre.trim().replace(/\s+/g, " ")
-        : (vendedores.find((v) => v.id === vendedorSel)?.nombre ?? "");
+      const vendedorNombre = vendedores.find((v) => v.id === vendedorSel)?.nombre ?? "";
       try {
         const venta = await crearVenta({
           cliente,
-          vendedorId: vendedorEsLibre ? "" : vendedorSel,
+          vendedorId: vendedorSel,
           vendedorNombre,
           tienda,
           procedencia,
@@ -3768,8 +3904,8 @@ function NuevaVentaDialog({
           totalUsd: totalPrecio,
           // Cada pago de un ítem lleva su índice (`Pago.item`).
           pagos: pagosEfectivos.map(({ _k, itemK, ...p }) => {
-            const idx = itemK ? items.findIndex((i) => i._k === itemK) : -1;
-            return idx >= 0 ? { ...p, item: idx } : p;
+            const idx = indiceDePago(itemK);
+            return idx !== undefined ? { ...p, item: idx } : p;
           }),
           vuelto: vueltoEfectivo
             ? {
@@ -4109,7 +4245,7 @@ function NuevaVentaDialog({
         <>
         <Card className="p-4">
           <Eyebrow>Cliente</Eyebrow>
-          <ClientePicker clientes={clientesOpciones} value={cliente} onChange={setCliente} />
+          <ClientePicker clientes={clientesOpciones} value={cliente} onChange={elegirCliente} />
         </Card>
 
         <Card className="p-4">
@@ -4117,97 +4253,27 @@ function NuevaVentaDialog({
           {/* Casillas centradas (el modo formulario las deja al principio). */}
           <GrillaCampos className="sm:grid-cols-2 [&_input]:!text-center [&_select]:!text-center [&_select]:![text-align-last:center]">
             <Field label="Vendedor">
-              {vendedorEsLibre ? (
-                <div className="flex items-center gap-1.5">
-                  <Input
-                    autoFocus
-                    value={vendedorLibre}
-                    maxLength={VENDEDOR_LIBRE_MAX}
-                    onChange={(e) => setVendedorLibre(e.target.value)}
-                    placeholder="Nombre del vendedor"
-                    aria-label="Nombre del vendedor"
-                  />
-                  <IconButton
-                    aria-label="Volver a la lista de usuarios"
-                    title="Volver a la lista de usuarios"
-                    icon={ChevronLeft}
-                    variant="ghost"
-                    onClick={() => {
-                      setVendedorLibre("");
-                      setVendedorSel(
-                        vendedores.some((v) => v.id === user.id)
-                          ? user.id
-                          : (vendedores[0]?.id ?? VENDEDOR_LIBRE),
-                      );
-                    }}
-                  />
-                </div>
-              ) : (
-                // Lápiz «Editar nombre de usuario» DENTRO de la casilla, a la
-                // derecha, al lado de la flecha del desplegable (que ocupa
-                // hasta ~1.6rem del borde, ver `globals.css`). Padding parejo
-                // de los dos lados para que el nombre quede centrado.
-                <>
-                <div className="relative">
-                  <Select
-                    className={puedeRenombrarVendedor ? "pl-[3.5rem] pr-[3.5rem]" : undefined}
-                    value={vendedorSel}
-                    onChange={(e) => {
-                      setVendedorSel(e.target.value);
-                      if (e.target.value === VENDEDOR_LIBRE) setVendedorLibre("");
-                    }}
-                    aria-label="Vendedor"
-                  >
-                    {vendedores.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.nombre}
-                      </option>
-                    ))}
-                    <option value={VENDEDOR_LIBRE}>Otro (escribir a mano)</option>
-                  </Select>
-                  {puedeRenombrarVendedor && (
-                    <IconButton
-                      aria-label="Editar nombre de usuario"
-                      title="Editar nombre de usuario"
-                      icon={Pencil}
-                      variant="ghost"
-                      size="sm"
-                      className="absolute right-[1.6rem] top-1/2 -translate-y-1/2"
-                      onClick={() =>
-                        setRenombrando(vendedores.find((v) => v.id === vendedorSel) ?? null)
-                      }
-                    />
-                  )}
-                </div>
-                {puedeRenombrarVendedor && (
-                  <p className="mt-1 text-[11px] text-neutral-500">
-                    Con el lápiz cambiás el nombre del usuario.
-                  </p>
+              <Select value={vendedorSel} onChange={(e) => setVendedorSel(e.target.value)}>
+                {!vendedorSel && (
+                  <option value="" disabled>
+                    Elegí un vendedor
+                  </option>
                 )}
-                </>
-              )}
+                {vendedores.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.nombre}
+                  </option>
+                ))}
+              </Select>
             </Field>
             <Field label="Tienda / página">
-              <Select
-                value={tiendaSel}
-                onChange={(e) => {
-                  if (e.target.value === TIENDA_NUEVA) {
-                    setTiendaModalNombre("");
-                    setTiendaModal(true);
-                    return;
-                  }
-                  setTiendaSel(e.target.value);
-                }}
-              >
+              <Select value={tiendaSel} onChange={(e) => setTiendaSel(e.target.value)}>
                 <option value="">{negocio.nombre || "Tienda principal"}</option>
                 {tiendas.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.nombre}
                   </option>
                 ))}
-                <option value={TIENDA_NUEVA}>
-                  {tiendaNueva ? `${tiendaNueva} (nueva)` : "+ Nueva tienda…"}
-                </option>
               </Select>
             </Field>
             <Field label="Procedencia">
@@ -4223,7 +4289,10 @@ function NuevaVentaDialog({
             <Field label="Modalidad">
               <Select
                 value={modalidad}
-                onChange={(e) => cambiarModalidad(e.target.value as ModalidadVenta)}
+                onChange={(e) => {
+                  setModalidadManual(true);
+                  cambiarModalidad(e.target.value as ModalidadVenta);
+                }}
               >
                 {MODALIDADES.map((m) => (
                   <option key={m} value={m}>
@@ -4747,53 +4816,6 @@ function NuevaVentaDialog({
         }}
       />
 
-      <RenombrarUsuarioDialog
-        key={renombrando ? `renombrar-${renombrando.id}` : "renombrar-none"}
-        usuario={renombrando}
-        onClose={() => setRenombrando(null)}
-        onGuardado={(id, nombre) => {
-          setNombresEditados((m) => ({ ...m, [id]: nombre }));
-          setRenombrando(null);
-          routerVenta.refresh();
-        }}
-      />
-      <Dialog
-        open={tiendaModal}
-        onClose={() => setTiendaModal(false)}
-        title="Nueva tienda"
-        size="lg"
-        formulario
-        description="Se guarda al confirmar la venta."
-        footer={
-          <>
-            <Button onClick={() => setTiendaModal(false)} variant="outline" fullOnMobile>
-              Cancelar
-            </Button>
-            <Button
-              disabled={!tiendaModalNombre.trim()}
-              onClick={() => {
-                setTiendaNueva(tiendaModalNombre.trim());
-                setTiendaSel(TIENDA_NUEVA);
-                setTiendaModal(false);
-              }}
-              variant="primary" fullOnMobile
-            >
-              Guardar
-            </Button>
-          </>
-        }
-      >
-        <Field label="Nombre de la tienda">
-          <Input
-            value={tiendaModalNombre}
-            onChange={(e) => setTiendaModalNombre(e.target.value)}
-            maxLength={TIENDA_NOMBRE_MAX}
-            placeholder="Ej. Heavenstore"
-            autoFocus
-          />
-        </Field>
-      </Dialog>
-
       <Dialog
         open={confirmMonto}
         onClose={() => setConfirmMonto(false)}
@@ -5285,77 +5307,3 @@ function CambioDialog({
   );
 }
 
-/** Modal del lápiz «Editar nombre de usuario» (Vendedor de Nueva venta). Le
- * cambia el nombre al usuario en todo el sistema: el vendedor de las ventas
- * nuevas y de las ya cargadas, y Configuración → Usuarios y roles. */
-function RenombrarUsuarioDialog({
-  usuario,
-  onClose,
-  onGuardado,
-}: {
-  usuario: PersonaOpcion | null;
-  onClose: () => void;
-  onGuardado: (id: string, nombre: string) => void;
-}) {
-  const [nombre, setNombre] = useState(usuario?.nombre ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-  const limpio = nombre.trim().replace(/\s+/g, " ");
-  const sinCambios = limpio === (usuario?.nombre ?? "");
-
-  function guardar() {
-    if (!usuario || limpio.length < 2 || sinCambios) return;
-    setError(null);
-    startTransition(async () => {
-      const r = await renombrarUsuarioAction(usuario.id, limpio);
-      if (r.error) setError(r.error);
-      else onGuardado(usuario.id, limpio);
-    });
-  }
-
-  return (
-    <Dialog
-      open={!!usuario}
-      onClose={onClose}
-      title="Editar nombre de usuario"
-      size="md"
-      formulario
-      description="Cambia en todo el sistema: ventas nuevas, ventas ya cargadas y Usuarios y roles."
-      footer={
-        <>
-          <Button onClick={onClose} variant="outline" fullOnMobile disabled={pending}>
-            Cancelar
-          </Button>
-          <Button
-            onClick={guardar}
-            variant="primary"
-            fullOnMobile
-            loading={pending}
-            disabled={limpio.length < 2 || sinCambios}
-          >
-            {pending ? "Guardando…" : "Guardar"}
-          </Button>
-        </>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          guardar();
-        }}
-        className="space-y-3"
-      >
-        <Field label="Nombre">
-          <Input
-            autoFocus
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            maxLength={60}
-            placeholder="Nombre y apellido"
-          />
-        </Field>
-        {error && <p className="text-[13px] text-red-600">{error}</p>}
-      </form>
-    </Dialog>
-  );
-}

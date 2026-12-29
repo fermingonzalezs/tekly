@@ -128,6 +128,21 @@ export async function listCompras(): Promise<Compra[]> {
   return (data as unknown as CompraRow[]).map(toCompra);
 }
 
+/** Compra de canje por su número visible («C-12»). Solo canjes: la pide
+ * Ventas para cualquier rol; el resto de las compras es de admin/técnico. */
+export async function getCanje(id: string): Promise<Compra | null> {
+  const numero = Number(id.replace(/^C-/, ""));
+  if (!Number.isInteger(numero)) return null;
+  const { data, error } = await createServerClient()
+    .from("compras")
+    .select(COMPRA_COLS)
+    .eq("numero", numero)
+    .eq("origen", "canje")
+    .maybeSingle();
+  if (error) throw error;
+  return data ? toCompra(data as unknown as CompraRow) : null;
+}
+
 /** `proveedor` -- compra a proveedor de siempre (default). Un canje
  * generado desde "Nueva venta" (`lib/db/ventas.ts` → `createVenta`) pasa
  * `origen: "canje"` + `clienteId`/`clienteNombre`/`ventaId`.

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { getDolarServer } from "@/lib/dolar-server";
 import { createServerClient } from "@/lib/auth/supabase";
 import {
@@ -43,12 +44,12 @@ function toCategoria(r: CategoriaRow): CategoriaInventario {
 }
 
 /** Categorías de inventario de la organización (plan 030), ordenadas. */
-export async function listCategorias(): Promise<CategoriaInventario[]> {
+export const listCategorias = cache(async (): Promise<CategoriaInventario[]> => {
   const supabase = createServerClient();
   const { data, error } = await supabase.from("categorias_inventario").select(COLS);
   if (error) throw error;
   return ordenarCategorias((data as CategoriaRow[]).map(toCategoria));
-}
+});
 
 export type DatosCategoria = {
   nombre: string;

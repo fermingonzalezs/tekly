@@ -21,12 +21,13 @@ function SubmitButton() {
   );
 }
 
-export function LoginForm({ initialError }: { initialError?: string }) {
+export function LoginForm({ initialError, next }: { initialError?: string; next?: string }) {
   const [state, formAction] = useFormState(loginAction, initialState);
   const error = state.error ?? initialError ?? null;
 
   return (
     <form action={formAction} className="space-y-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <Field label="Email">
         <Input name="email" type="email" required autoComplete="email" autoFocus />
       </Field>

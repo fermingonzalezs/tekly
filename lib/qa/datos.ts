@@ -6,7 +6,8 @@
  * así se ven los desbordes. Puro: sin Supabase. */
 import type {
   Caja, CategoriaGasto, Celular, Cliente, Compra, Conciliacion, IngresoStock, ListaDifusion,
-  MovimientoCaja, MovimientoCC, MovimientoItem, Pedido, Recuento, Tienda, Turno, Variante, Venta,
+  MovimientoCaja, MovimientoCC, MovimientoItem, Pago, Pedido, Recuento, Tienda, Turno, Variante, Venta,
+  Vendedor,
 } from "@/lib/types";
 import type { Miembro, Negocio } from "@/lib/db/configuracion";
 import type { MovimientoStockBulk } from "@/lib/db/inventario";
@@ -14,10 +15,18 @@ import { sumarDias } from "@/lib/date-presets";
 import { fmtDayMonth } from "@/lib/format";
 import { crearSeedDemo, fechaISOLocal } from "@/lib/demo/seed";
 import { listasDifusion } from "@/lib/mock-data";
+import { conRecargoEnItems } from "@/lib/ventas";
 
 const DOLAR = 1465;
 const may = (s: string) => s.toUpperCase();
 const CLIENTE_LARGO = "MARIA DE LOS ANGELES FERNANDEZ ETCHEVERRY";
+
+const PAGOS_MIXTOS: Pago[] = [
+  { medio: "dolares", caja: "usd", montoUsd: 200, sena: true },
+  { medio: "pesos", caja: "ars", montoUsd: 540, montoArs: 928800, item: 0 },
+  { medio: "tarjeta", caja: "ars", montoUsd: 200, recargoPct: 15, montoArs: 395600, item: 1 },
+  { medio: "dolares", caja: "usd", montoUsd: 155, item: 2 },
+];
 
 export function crearDatosQa(hoy: Date) {
   const s = crearSeedDemo(hoy);
@@ -28,7 +37,11 @@ export function crearDatosQa(hoy: Date) {
   };
 
   const nombre = (id: string, n: string) => (id === "demo-cliente-1" ? CLIENTE_LARGO : may(n));
-  const clientesOpciones = s.clientes.map((c) => ({ ...c, nombre: nombre(c.id, c.nombre) }));
+  const clientesOpciones = s.clientes.map((c, i) => ({
+    ...c,
+    nombre: nombre(c.id, c.nombre),
+    tipo: i % 3 === 0 ? ("mayorista" as const) : ("minorista" as const),
+  }));
 
   // ── Stock ──
   const variantes: Variante[] = [];
@@ -92,6 +105,9 @@ export function crearDatosQa(hoy: Date) {
   // ── Reparaciones / agenda ──
   const tickets = s.tickets.map((t, i) => ({
     ...t,
+    // El primero trae todos los datos; el segundo suma la clave (7 tarjetas).
+    ...(i < 2 ? { reparacionSolicitada: "CAMBIO DE MÓDULO", descripcionEquipo: "NO DABA IMAGEN" } : {}),
+    ...(i === 1 ? { claveCodigo: "1234" } : {}),
     cliente: i === 1 ? CLIENTE_LARGO : may(t.cliente),
     equipo: may(t.equipo),
     marca: "APPLE",
@@ -156,6 +172,26 @@ export function crearDatosQa(hoy: Date) {
   ];
 
   // ── Compras ──
+  // El pago con el equipo entregado (canje C-1010).
+  ventas[3] = {
+    ...ventas[3],
+    pagos: [...ventas[3].pagos, { medio: "canje", montoUsd: 250, caja: "usd", compraId: "C-1010" }],
+  };
+  // Pesos y dólares juntos: seña en U$, el resto en pesos, una tarjeta con
+  // recargo y otro producto en U$.
+  ventas[0] = {
+    ...ventas[0],
+    items: conRecargoEnItems(
+      [
+        { detalle: "WATCH ULTRA 3 49MM", cantidad: 1, precioUsd: 740, costoUsd: 592, categoria: "otro", serial: "PRUEBA0901" },
+        { detalle: "AIRPODS 4 ANC", cantidad: 1, precioUsd: 200, costoUsd: 160, categoria: "otro", serial: "PRUEBA0501" },
+        { detalle: "PENCIL PRO", cantidad: 1, precioUsd: 155, costoUsd: 124, categoria: "otro", serial: "PRUEBA0401" },
+      ],
+      PAGOS_MIXTOS,
+    ),
+    pagos: PAGOS_MIXTOS,
+    totalUsd: 1095, ajusteUsd: 0, diferenciaUsd: 0, vuelto: undefined, cotizacion: 1720,
+  };
   const compras: Compra[] = [
     { id: "C-1012", ...dia(1), origen: "proveedor", proveedor: "IMPORT CELL MAYORISTA", items: celulares.slice(6, 9).map((c) => ({ detalle: `${c.modelo} ${c.almacenamiento} ${c.color}`, cantidad: 1, costoUsd: c.costoUsd })), totalUsd: 2220, medioPago: "dolares", cajaId: "demo-caja-3", estado: "recibida", subeStock: true, costosAdicionalesUsd: 45 },
     { id: "C-1011", ...dia(5), origen: "proveedor", proveedor: "FERRETERIA CENTRO", items: [{ detalle: "HERRAMIENTAS DE TALLER", cantidad: 1, costoUsd: 120 }], totalUsd: 120, medioPago: "pesos", cajaId: "demo-caja-1", estado: "pendiente", montoArs: 120 * DOLAR, cotizacion: DOLAR },
@@ -190,13 +226,17 @@ export function crearDatosQa(hoy: Date) {
     { id: "demo-vendedor-2", nombre: "Diego Luna", email: "diego@ejemplo.com", instagram: null, roles: ["vendedor"], rol: "vendedor", activo: true, pendiente: true },
     { id: "demo-tecnico-1", nombre: "Ramiro Díaz", email: "ramiro@ejemplo.com", instagram: null, roles: ["tecnico"], rol: "tecnico", activo: false, pendiente: false },
   ];
+  const vendedores: Vendedor[] = [
+    ...miembros.map((m) => ({ id: m.id, nombre: m.nombre.toUpperCase(), profileId: m.id, activo: m.activo })),
+    { id: "vendedor-externo", nombre: "LAURA (EXTERNA)", profileId: null, activo: true },
+  ];
   const usuarios = miembros.filter((m) => m.activo).map(({ id, nombre }) => ({ id, nombre }));
   const negocio: Negocio = s.negocio;
   const listas: ListaDifusion[] = listasDifusion;
 
   return {
     ...s, clientesOpciones, clientes, variantes, celulares, notebooks, otros, repuestos, tiendas, ventas, tickets, turnos, pedidos,
-    cajas, movimientos, conciliaciones, movimientosCC, compras, ingresos, movimientosStock, movimientosItem, recuentos, miembros, usuarios, negocio, listas,
+    cajas, movimientos, conciliaciones, movimientosCC, compras, ingresos, movimientosStock, movimientosItem, recuentos, miembros, usuarios, vendedores, negocio, listas,
   };
 }
 

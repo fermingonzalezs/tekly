@@ -8,7 +8,6 @@ import { puedePasarAVenta } from "@/lib/turno-venta";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { thDivider } from "@/lib/ui-styles";
 import { fmtArs, fmtUsd } from "@/lib/format";
 import { etiquetaDia, horaFin, textoTurno } from "@/lib/agenda";
 import { MenuAcciones, type AccionMenu } from "@/components/ui/menu-acciones";
@@ -334,10 +333,10 @@ export function TurnoDetalle({
                   <table className="w-full text-sm">
                     <thead>
                       <tr>
-                        <th className={cn("px-4 py-2 text-center", thDivider)}>
+                        <th className="px-4 py-2 text-center">
                           Celular
                         </th>
-                        <th className={cn("px-4 py-2 text-center", thDivider)}>
+                        <th className="px-4 py-2 text-center">
                           Estado
                         </th>
                         <th className="px-4 py-2 text-center">Precio</th>
@@ -467,7 +466,7 @@ export function TurnoDetalle({
                   <table className="w-full text-sm">
                     <thead>
                       <tr>
-                        <th className={cn("px-4 py-2 text-center", thDivider)}>Ítem</th>
+                        <th className="px-4 py-2 text-center">Ítem</th>
                         <th className="px-4 py-2 text-center">Precio</th>
                       </tr>
                     </thead>

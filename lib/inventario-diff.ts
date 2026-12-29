@@ -82,5 +82,13 @@ export function diffOtro(antes: OtroItem, despues: OtroItem): string {
       cambios.push(`costo ${fmtUsd(antes.costoUsd)} → ${fmtUsd(despues.costoUsd)}`);
     }
   }
+  if (antes.serializado && despues.serializado) {
+    for (const u of despues.unidades) {
+      const previa = antes.unidades.find((a) => a.serial === u.serial && a.estado === u.estado);
+      if (previa && (previa.condicion ?? "") !== (u.condicion ?? "")) {
+        cambios.push(`${u.serial}: condición ${previa.condicion || "—"} → ${u.condicion || "—"}`);
+      }
+    }
+  }
   return cambios.length ? cambios.join(", ") : "Editado (sin cambios)";
 }

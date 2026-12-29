@@ -1,7 +1,8 @@
 import { hoyISO } from "@/lib/date-presets";
 import { categoriasOtros, nombreCategoria } from "@/lib/categorias";
 import { diasEnStock } from "@/lib/inventario";
-import { unidadEnStock } from "@/lib/otros";
+import { estadoUnidad, serialesQueCoinciden, unidadEnStock } from "@/lib/otros";
+import { CONDICIONES_CELULAR } from "@/lib/status";
 import {
   condicionLabel,
   normalizar,
@@ -14,6 +15,7 @@ import type {
   Notebook,
   OtroItem,
   OtroUnidad,
+  OtroUnidadEstado,
   Repuesto,
   Variante,
 } from "@/lib/types";
@@ -325,4 +327,97 @@ export function resumenRepuestosGrupo(repuestos: Repuesto[]): ResumenRepuestos {
     sinStock: repuestos.filter((r) => r.stock <= 0).length,
     bajoMinimo: repuestos.filter((r) => r.stock > 0 && r.stock <= r.stockMin).length,
   };
+}
+
+// ───────────────────── Otros: variantes y unidades (29/12) ─────────────────────
+
+export type VarianteOtro = {
+  clave: string;
+  condicion?: string;
+  color?: string;
+  unidades: OtroUnidad[];
+  /** Unidades que cuentan como stock (ni vendidas ni extraviadas). */
+  stock: number;
+  reservadas: number;
+};
+
+/** «Variantes» de un producto serializado de Otros: sus unidades juntadas por
+ * condición + color (no son filas de la base: salen de los datos de cada
+ * unidad). Nuevas primero; después por condición y color. */
+export function variantesDeOtro(unidades: OtroUnidad[]): VarianteOtro[] {
+  const porClave = new Map<string, VarianteOtro>();
+  for (const u of unidades) {
+    const condicion = u.condicion?.trim() || undefined;
+    const color = u.color?.trim() || undefined;
+    const clave = `${normalizar(condicion ?? "")}|${normalizar(color ?? "")}`;
+    const v = porClave.get(clave) ?? { clave, condicion, color, unidades: [], stock: 0, reservadas: 0 };
+    v.unidades.push(u);
+    if (unidadEnStock(u)) v.stock++;
+    if (u.estado === "reservado") v.reservadas++;
+    porClave.set(clave, v);
+  }
+  const orden = (c?: string) => {
+    const i = (CONDICIONES_CELULAR as readonly string[]).indexOf((c ?? "").toUpperCase());
+    return i === -1 ? CONDICIONES_CELULAR.length : i;
+  };
+  return [...porClave.values()].sort(
+    (a, b) =>
+      orden(a.condicion) - orden(b.condicion) || (a.color ?? "").localeCompare(b.color ?? "", "es"),
+  );
+}
+
+export type FilaUnidadOtro = {
+  key: string;
+  producto: OtroItem;
+  serial?: string;
+  color?: string;
+  condicion?: string;
+  bateria?: number;
+  notas?: string;
+  costoUsd: number;
+  /** Sin dato = producto por cantidad que quedó en 0. */
+  estado?: OtroUnidadEstado;
+  stock: number;
+};
+
+/** Filas de la vista «Unidades» de Otros: una por unidad serializada y una por
+ * producto por cantidad. Lo vendido solo aparece si se lo busca (por estado o
+ * por su serie), igual que en la vista Agrupada. */
+export function filasUnidadesOtros(
+  otros: OtroItem[],
+  { busqueda = "", estado }: { busqueda?: string; estado?: OtroUnidadEstado } = {},
+): FilaUnidadOtro[] {
+  return otros.flatMap((o): FilaUnidadOtro[] => {
+    if (!o.serializado) {
+      return [
+        {
+          key: o.id,
+          producto: o,
+          condicion: o.condicion,
+          costoUsd: o.costoUsd,
+          estado: o.cantidad > 0 ? "disponible" : undefined,
+          stock: Math.max(0, o.cantidad),
+        },
+      ];
+    }
+    const buscadas = new Set(serialesQueCoinciden(o, busqueda));
+    return o.unidades
+      .map((u, i) => ({ u, i }))
+      .filter(({ u }) =>
+        (estado ? estadoUnidad(u) === estado : buscadas.size > 0 || estadoUnidad(u) !== "vendido") &&
+        (buscadas.size === 0 || buscadas.has(u.serial)),
+      )
+      .map(({ u, i }) => ({
+        key: `${o.id}:${u.serial}:${i}`,
+        producto: o,
+        serial: u.serial,
+        color: u.color,
+        condicion: u.condicion,
+        bateria: u.bateria ?? undefined,
+        notas: u.notas,
+        costoUsd: u.costoUsd,
+        estado: estadoUnidad(u),
+        stock: unidadEnStock(u) ? 1 : 0,
+      }));
+  });
 }

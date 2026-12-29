@@ -137,6 +137,8 @@ export type Cliente = {
   email: string;
   /** Usuario de Instagram normalizado (`lib/instagram.ts`), sin «@». */
   instagram?: string;
+  /** Con qué precio arranca «Nueva venta» al elegirlo. */
+  tipo: ModalidadVenta;
   desde: string;
   /** Opcional -- solo para "Demografía de clientes" en el dashboard de
    * Clientes. Un cliente sin esto queda afuera de ese cálculo. */
@@ -148,7 +150,14 @@ export type Cliente = {
 
 /** Opción liviana para los selectores de cliente (`ClientePicker`) --
  * no trae `compras`/`reparaciones`/`gastadoUsd` (no hacen falta para elegir). */
-export type ClienteOpcion = { id: string; nombre: string; telefono: string; email: string };
+export type ClienteOpcion = {
+  id: string;
+  nombre: string;
+  telefono: string;
+  email: string;
+  /** Omitido = minorista. */
+  tipo?: ModalidadVenta;
+};
 
 /** Resultado de `ClientePicker`: un cliente ya existente, uno a crear (se
  * persiste recién cuando la acción del formulario que lo usa se confirma,
@@ -165,6 +174,8 @@ export type ClienteSeleccion =
       instagram?: string;
       /** ISO `YYYY-MM-DD`. */
       fechaNacimiento?: string;
+      /** Minorista (default) o mayorista: `tipo` ya discrimina la selección. */
+      modalidad?: ModalidadVenta;
     }
   | { tipo: "libre"; nombre: string };
 
@@ -676,6 +687,10 @@ export type VentaItem = {
    * suma al total y conserva su costo. */
   regalo?: boolean;
   costoUsd?: number;
+  /** Recargo del medio de pago que le tocó a esta línea (total, no unitario):
+   * suma a la ganancia. Calculado desde los pagos (`conRecargoEnItems`), no se
+   * guarda ni entra en `precioUsd`/`totalUsd`. */
+  recargoUsd?: number;
   /** `venta_items.id` (solo lectura: lo arma `lib/db/ventas.ts`). Lo usa
    * «Registrar cambio» para saber qué línea se cambia. */
   itemId?: string;
@@ -691,6 +706,10 @@ export type VentaItem = {
    * «Otros» serializado). Solo lectura: lo arma `lib/db/ventas.ts` al leer;
    * nunca se manda al crear una venta. */
   serial?: string;
+  /** Precio de lista (y mayorista) que tiene hoy en el stock. Solo lectura,
+   * para el recibo (`montosRecibo`). */
+  precioStockUsd?: number;
+  precioStockMayoristaUsd?: number;
   /** % de batería de la unidad vendida, solo si es usada (celular o
    * notebook que no es NUEVO). Solo lectura, igual que `serial`. */
   bateria?: number;
@@ -859,6 +878,8 @@ export type Tienda = {
   nombre: string;
   /** Plantilla de «Copiar texto» de sus turnos (null = la de siempre). */
   textoTurno?: PlantillaTurno | null;
+  /** `false` = desactivada: no se ofrece, pero lo ya cargado la conserva. */
+  activa?: boolean;
 };
 
 /** Campos del turno que puede llevar el texto para el cliente. */
@@ -873,12 +894,18 @@ export type PlantillaTurno = {
   campos: Record<CampoTextoTurno, boolean>;
 };
 
-/** Elección del campo «Tienda» de Nueva venta. `nueva` se crea recién
- * cuando la venta se confirma (mismo criterio diferido que `ClienteSeleccion`). */
-export type TiendaSeleccion =
-  | { tipo: "principal" }
-  | { tipo: "existente"; id: string }
-  | { tipo: "nueva"; nombre: string };
+/** Elección del campo «Tienda». Las tiendas se cargan y se editan solo en
+ * Configuración → Usuarios y roles (admin). */
+export type TiendaSeleccion = { tipo: "principal" } | { tipo: "existente"; id: string };
+
+/** Vendedor de la organización (Configuración → Usuarios y roles). Puede ser
+ * un usuario del sistema (`profileId`) o solo un nombre. */
+export type Vendedor = {
+  id: string;
+  nombre: string;
+  profileId: string | null;
+  activo: boolean;
+};
 
 /** Caja física/específica — puede haber varias por moneda (ej. "Mostrador"
  * y "Taller" en ARS, "Caja USD" y "Bóveda USD" en USD). */

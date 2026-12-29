@@ -65,3 +65,19 @@ export function soloLecturaDeOrganizacion<C extends object>(client: C, organizat
     },
   });
 }
+
+/** Pedido que llega con el token de un usuario en vez de cookies (el conector
+ *  para Claude, `/api/mcp`). Mientras está activo, `createServerClient` usa ESE
+ *  token: corre la RLS del usuario, y `getSession` / `requireRole…` funcionan
+ *  igual que en la app. El token ya viene validado por la ruta. */
+export type UsuarioDeToken = { token: string; id: string; email: string; debeCrearContrasena: boolean };
+
+const storeUsuario = new AsyncLocalStorage<UsuarioDeToken>();
+
+export function usuarioDeTokenEnContexto(): UsuarioDeToken | undefined {
+  return storeUsuario.getStore();
+}
+
+export function conUsuarioDeToken<T>(usuario: UsuarioDeToken, fn: () => Promise<T>): Promise<T> {
+  return storeUsuario.run(usuario, fn);
+}

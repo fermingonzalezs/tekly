@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createServerClient, createServiceRoleClient } from "@/lib/auth/supabase";
 import { requireRole } from "@/lib/auth";
 import type { Rol } from "@/lib/auth/types";
@@ -113,7 +114,7 @@ export type Negocio = {
 
 /** `organizations` sí tiene policy de select para `authenticated` -- lectura
  * normal, sin service role. */
-export async function getNegocio(): Promise<Negocio> {
+export const getNegocio = cache(async (): Promise<Negocio> => {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("organizations")
@@ -144,7 +145,7 @@ export async function getNegocio(): Promise<Negocio> {
     logoUrl: data.logo_url ?? null,
     textoTurno: leerPlantillaTurno(data.texto_turno),
   };
-}
+});
 
 /** `organizations` NO tiene policy de update para `authenticated` (a
  * propósito -- ver la migración): editar datos del negocio es admin-only,

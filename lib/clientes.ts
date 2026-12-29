@@ -1,4 +1,6 @@
 import { normalizarInstagram } from "@/lib/instagram";
+import type { ClienteOpcion, ClienteSeleccion, ModalidadVenta } from "@/lib/types";
+
 /** Lógica pura de "Demografía de clientes · edad" -- sin Supabase, testeable
  * sin red. `lib/db/clientes.ts` trae los clientes reales y le pasa acá solo
  * `fechaNacimiento`/`desde` en ISO. */
@@ -88,6 +90,16 @@ export function isoAFechaDDMMAAAA(iso?: string): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 
+/** Con qué modalidad arranca la venta de ese cliente; `null` sin cliente. */
+export function modalidadDeCliente(
+  sel: ClienteSeleccion | null,
+  clientes: Pick<ClienteOpcion, "id" | "tipo">[],
+): ModalidadVenta | null {
+  if (!sel) return null;
+  if (sel.tipo === "existente") return clientes.find((c) => c.id === sel.id)?.tipo ?? "minorista";
+  return sel.tipo === "nuevo" ? (sel.modalidad ?? "minorista") : null;
+}
+
 // ── Formulario de cliente (alta rápida de Nueva venta y sección Clientes) ──
 
 /** Lo que se tipea en el formulario de un cliente (la fecha en DD/MM/AAAA). */
@@ -97,6 +109,7 @@ export type BorradorCliente = {
   email: string;
   instagram: string;
   nacimiento: string;
+  modalidad: ModalidadVenta;
 };
 
 export const BORRADOR_CLIENTE_VACIO: BorradorCliente = {
@@ -105,6 +118,7 @@ export const BORRADOR_CLIENTE_VACIO: BorradorCliente = {
   email: "",
   instagram: "",
   nacimiento: "",
+  modalidad: "minorista",
 };
 
 /** Teléfono de un cliente **nuevo**: obligatorio, con al menos 6 dígitos
@@ -163,5 +177,6 @@ export function datosDeBorrador(b: BorradorCliente) {
     email: b.email.trim() || undefined,
     instagram: ig.ok ? (ig.usuario ?? undefined) : undefined,
     fechaNacimiento: fechaDDMMAAAAaIso(b.nacimiento),
+    modalidad: b.modalidad,
   };
 }

@@ -5,12 +5,15 @@ import { cn } from "@/lib/utils";
 /** Variación porcentual como pill verde/rojo (sin flecha). */
 export function Delta({
   value,
+  decimales = 1,
   className,
 }: {
   value: number;
+  decimales?: number;
   className?: string;
 }) {
-  const up = value >= 0;
+  // Redondeado antes del signo: un −0,3 sin decimales no es «−0%».
+  const up = Number(value.toFixed(decimales)) >= 0;
   return (
     <span
       className={cn(
@@ -20,7 +23,7 @@ export function Delta({
       )}
     >
       {up ? "+" : "−"}
-      {fmtPorc(Math.abs(value), 1)}
+      {fmtPorc(Math.abs(value), decimales)}
     </span>
   );
 }
@@ -36,6 +39,7 @@ export function StatCard({
   label,
   value,
   delta,
+  deltaDecimales,
   deltaHint = "vs mes previo",
   hint,
   align = "center",
@@ -48,6 +52,8 @@ export function StatCard({
   value: React.ReactNode;
   /** Si se pasa, se muestra la variación % con flecha y `deltaHint`. */
   delta?: number;
+  /** Decimales del `delta` (1 por defecto; Ventas usa 0). */
+  deltaDecimales?: number;
   deltaHint?: string;
   /** Nota secundaria cuando no hay `delta`. */
   hint?: string;
@@ -90,7 +96,7 @@ export function StatCard({
             center && "justify-center",
           )}
         >
-          <Delta value={delta} />
+          <Delta value={delta} decimales={deltaDecimales} />
           <span className="text-[11px] text-neutral-500">{deltaHint}</span>
         </div>
       ) : hint ? (

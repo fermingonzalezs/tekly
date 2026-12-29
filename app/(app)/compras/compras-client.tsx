@@ -25,6 +25,13 @@ import {
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, Label, Select, Textarea } from "@/components/ui/field";
+import {
+  CompraDetalle,
+  ReciboCanje,
+  contraparteDe,
+  equipoDeCanje,
+  hrefDeIngreso,
+} from "@/components/compras/compra-detalle";
 import { CarritoCompra } from "@/components/compras/carrito-compra";
 import { seriesOcupadasOtros } from "@/lib/otros";
 import { OpcionTarjeta } from "@/components/ui/opcion-tarjeta";
@@ -36,18 +43,12 @@ import { SeccionTabla } from "@/components/ui/seccion-tabla";
 import { BarraFiltros } from "@/components/ui/barra-filtros";
 import { GraficoBarrasVerticales, GraficoRanking } from "@/components/seccion/graficos";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  ReciboImprimir,
-  ReciboCampos,
-  ReciboChecklist,
-  ReciboNota,
-} from "@/components/recibos/recibo";
 import { medioPago as medioPagoCfg, MEDIOS_CAJA, compraEstado, dotClass } from "@/lib/status";
-import { fmtUsd, fmtUsd1, fmtArs, fmtDateSlash, plural } from "@/lib/format";
+import { fmtUsd, fmtUsd1, fmtArs, plural } from "@/lib/format";
 import { useDolar } from "@/lib/dolar";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import {
   gastoPorMes,
   gastoPorProveedor,
@@ -112,14 +113,6 @@ const TIPO_ICONO: Record<TipoItemCompra, typeof Smartphone> = {
 };
 
 /** Link a la unidad/ítem en Inventario. */
-function hrefDeIngreso(i: IngresoStock): string | null {
-  if (i.celularId) return `/inventario?tab=celulares&celular=${i.celularId}`;
-  if (i.notebookId) return `/inventario?tab=notebooks&notebook=${i.notebookId}`;
-  if (i.repuestoId) return `/inventario?tab=repuestos&q=${encodeURIComponent(i.detalle)}`;
-  if (i.otroId) return `/inventario?tab=otros&q=${encodeURIComponent(i.detalle)}`;
-  return null;
-}
-
 function matchesIngreso(i: IngresoStock, q: string) {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
@@ -128,29 +121,9 @@ function matchesIngreso(i: IngresoStock, q: string) {
     .some((x) => x!.toLowerCase().includes(needle));
 }
 
-/** Nombre de la contraparte -- proveedor de siempre, o el cliente cuando
- * es un canje recibido en una venta (`origen === "canje"`, ver "Ventas" en
- * CLAUDE.md). */
-function contraparteDe(c: Compra) {
-  return c.proveedor || (c.origen === "canje" ? c.cliente ?? "" : "") || "Sin proveedor";
-}
-
 /** Canje cuyo equipo todavía no pasó al inventario. */
 function canjeSinIngresar(c: Compra) {
   return c.origen === "canje" && !c.celularId;
-}
-
-/** Datos del equipo de un canje. Los canjes anteriores a las columnas
- * `canje_*` (plan 020) toman el modelo del ítem y el color del checklist. */
-function equipoDeCanje(c: Compra) {
-  return {
-    modelo: c.canjeModelo || c.items[0]?.detalle || "—",
-    /** Canjes anteriores al 10/12 no lo tienen (puede estar en el modelo). */
-    almacenamiento: c.canjeAlmacenamiento || "",
-    color: c.canjeColor || c.checklist?.color || "",
-    condicion: c.canjeCondicion || "",
-    bateria: c.canjeBateria,
-  };
 }
 
 /** «iPhone 18 Pro 256GB × 10 · Funda»: las líneas iguales, juntas. */
@@ -483,11 +456,11 @@ export function ComprasClient({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Compra</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Proveedor</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Detalle</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Medio</th>
-              <th className={cn("px-3 py-3 lg:px-5 text-center", thDivider)}>Estado</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Compra</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Proveedor</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Detalle</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Medio</th>
+              <th className="px-3 py-3 lg:px-5 text-center">Estado</th>
               <th className="px-3 py-3 lg:px-5 text-center">Total</th>
             </tr>
           </thead>
@@ -675,47 +648,7 @@ export function ComprasClient({
       </ConfirmDialog>
 
       {open && open.origen === "canje" && (
-        <ReciboImprimir
-          open={recibo}
-          onClose={() => setRecibo(false)}
-          titulo="Recibo de canje"
-          nro={open.id}
-          fecha={fmtDateSlash(open.fechaISO)}
-          cliente={open.cliente ?? ""}
-          negocio={negocio}
-          compacto
-          sello="canje"
-        >
-          {(() => {
-            const eq = equipoDeCanje(open);
-            return (
-              <ReciboCampos
-                filas={[
-                  ["Modelo", eq.modelo],
-                  ...(eq.almacenamiento ? [["Almacenamiento", eq.almacenamiento] as [string, string]] : []),
-                  ["Serial / IMEI", open.imei || "—"],
-                  ["Color", eq.color || "—"],
-                  ["Estado", eq.condicion || "—"],
-                  [
-                    "Batería",
-                    eq.condicion === "NUEVO" ? "No aplica" : eq.bateria !== undefined ? `${eq.bateria}%` : "—",
-                  ],
-                ]}
-              />
-            );
-          })()}
-          {open.checklist && (
-            <ReciboChecklist titulo="Checklist de ingreso" checklist={open.checklist} ocultarColor />
-          )}
-          <ReciboCampos
-            className="mt-5"
-            filas={[
-              ["Aplicado a", open.ventaId ? `Venta ${open.ventaId}` : "—"],
-              ["Valor reconocido", fmtUsd(open.totalUsd)],
-            ]}
-          />
-          <ReciboNota titulo="Detalles del equipo" texto={open.aclaraciones ?? ""} />
-        </ReciboImprimir>
+        <ReciboCanje compra={open} negocio={negocio} open={recibo} onClose={() => setRecibo(false)} />
       )}
 
       {pasando && (
@@ -802,204 +735,6 @@ export function ComprasClient({
         onCupoIa={setCupoIa}
       />
     </SeccionTabla>
-  );
-}
-
-function CompraDetalle({ compra, ingresos }: { compra: Compra; ingresos: IngresoStock[] }) {
-  const metaFields = [
-    {
-      label: compra.origen === "canje" ? "Proveedor (cliente del canje)" : "Proveedor",
-      value: contraparteDe(compra),
-    },
-    { label: "Fecha", value: compra.fecha },
-    { label: "Medio de pago", value: medioPagoCfg[compra.medioPago].label },
-    { label: "Estado", value: compraEstado[compra.estado].label },
-    ...(compra.origen === "proveedor"
-      ? [{ label: "Stock", value: compra.subeStock ? "Ingresó al stock" : "No sube al stock" }]
-      : [{ label: "Stock", value: compra.celularId ? "En el stock" : "Sin ingresar" }]),
-    ...(compra.costosAdicionalesUsd
-      ? [{ label: "Costos adicionales", value: fmtUsd(compra.costosAdicionalesUsd) }]
-      : []),
-    ...(compra.montoArs != null
-      ? [
-          { label: "Monto pagado", value: fmtArs(compra.montoArs) },
-          { label: "Cotización", value: fmtArs(compra.cotizacion ?? 0) },
-        ]
-      : []),
-  ];
-  return (
-    <div className="space-y-4">
-      <div>
-        <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-          Información general
-        </p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {metaFields.map((f) => (
-            <Card key={f.label} className="p-2 text-center">
-              <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                {f.label}
-              </p>
-              <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{f.value}</p>
-            </Card>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-          Ítems
-        </p>
-        <Card className="divide-y divide-neutral-100 overflow-hidden md:hidden">
-          {agruparLineas(compra.items).map((i, idx) => (
-            <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1 truncate text-sm text-neutral-900">
-                {i.detalle}
-              </span>
-              <span className="shrink-0 text-xs tabular-nums text-neutral-500">×{i.cantidad}</span>
-              <span className="shrink-0 text-sm font-semibold tabular-nums">
-                {fmtUsd(i.cantidad * i.costoUsd)}
-              </span>
-            </div>
-          ))}
-          <div
-            className="flex items-center justify-between gap-2 px-3 py-2"
-            style={{ backgroundColor: "var(--accent-soft)" }}
-          >
-            <span className="text-sm font-semibold uppercase tracking-wide text-neutral-900">
-              Total
-            </span>
-            <span className="text-sm font-semibold tabular-nums">{fmtUsd(compra.totalUsd)}</span>
-          </div>
-        </Card>
-        <div className="hidden overflow-hidden rounded-xl border border-neutral-200 md:block">
-          <table className="w-full text-sm [&_td]:text-center [&_th]:text-center">
-            <thead>
-              <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                <th className={cn("px-4 py-2 text-center", thDivider)}>Detalle</th>
-                <th className={cn("px-4 py-2", thDivider)}>Cant</th>
-                <th className={cn("px-4 py-2", thDivider)}>Costo unit.</th>
-                <th className="px-4 py-2">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {agruparLineas(compra.items).map((i, idx) => (
-                <tr key={idx} className="border-t border-neutral-100 first:border-t-0">
-                  <td className="px-4 py-2.5">{i.detalle}</td>
-                  <td className="px-4 py-2.5 tabular-nums">{i.cantidad}</td>
-                  <td className="px-4 py-2.5 tabular-nums text-neutral-500">{fmtUsd(i.costoUsd)}</td>
-                  <td className="px-4 py-2.5 font-semibold tabular-nums">
-                    {fmtUsd(i.cantidad * i.costoUsd)}
-                  </td>
-                </tr>
-              ))}
-              <tr
-                className="border-t border-neutral-100 font-semibold text-neutral-900"
-                style={{ backgroundColor: "var(--accent-soft)", backgroundImage: "none" }}
-              >
-                <td className="px-4 py-2.5 uppercase tracking-wide" colSpan={3}>
-                  Total
-                </td>
-                <td className="px-4 py-2.5 tabular-nums">{fmtUsd(compra.totalUsd)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {compra.notas && (
-        <p className="text-sm text-neutral-600">
-          <span className="font-semibold text-neutral-900">Notas: </span>
-          {compra.notas}
-        </p>
-      )}
-
-      {ingresos.length > 0 && (
-        <div>
-          <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Ingresó al stock
-          </p>
-          <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200">
-            {ingresos.map((i) => {
-              const href = hrefDeIngreso(i);
-              return (
-                <li key={i.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                  <span className="min-w-0 flex-1 truncate">
-                    {i.detalle}
-                    {i.serie && (
-                      <span className="ml-2 font-mono text-xs text-neutral-500">{i.serie}</span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-xs tabular-nums text-neutral-500">×{i.cantidad}</span>
-                  {href && (
-                    <a href={href} className="shrink-0 text-xs font-semibold text-accent hover:underline">
-                      Ver en inventario
-                    </a>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
-      {compra.origen === "canje" && (
-        <div>
-          <p className="mb-1.5 border-b border-neutral-200 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
-            Información del equipo
-          </p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(() => {
-              const eq = equipoDeCanje(compra);
-              return [
-                { label: "Modelo", value: eq.modelo },
-                { label: "Almacenamiento", value: eq.almacenamiento || "—" },
-                { label: "IMEI / serial", value: compra.imei || "—" },
-                { label: "Color", value: eq.color || "—" },
-                { label: "Estado", value: eq.condicion || "—" },
-                {
-                  label: "Batería",
-                  value:
-                    eq.condicion === "NUEVO" ? "No aplica" : eq.bateria !== undefined ? `${eq.bateria}%` : "—",
-                },
-                { label: "Precio de compra", value: fmtUsd(compra.totalUsd) },
-                { label: "Testeo", value: compra.checklist ? "Hecho" : "No se hizo" },
-                { label: "Venta", value: compra.ventaId ?? "—" },
-              ];
-            })().map((f) => (
-              <Card key={f.label} className="p-2 text-center">
-                <p className="font-grotesk truncate border-b border-neutral-300 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                  {f.label}
-                </p>
-                <p className="mt-1.5 break-words text-sm font-normal text-neutral-600">{f.value}</p>
-              </Card>
-            ))}
-          </div>
-          {compra.celularId && (
-            <a
-              href={`/inventario?tab=celulares&celular=${compra.celularId}`}
-              className="mt-3 inline-block text-xs font-semibold text-accent hover:underline"
-            >
-              Ver celular en inventario
-            </a>
-          )}
-          {compra.checklist && (
-            <div className="mt-3">
-              <ReciboChecklist
-                titulo="Checklist de ingreso"
-                checklist={compra.checklist}
-                ocultarColor
-              />
-            </div>
-          )}
-          {compra.aclaraciones && (
-            <p className="mt-3 text-sm text-neutral-600">
-              <span className="font-semibold text-neutral-900">Detalles: </span>
-              {compra.aclaraciones}
-            </p>
-          )}
-        </div>
-      )}
-    </div>
   );
 }
 

@@ -17,7 +17,6 @@ import {
   indiceColorCategoria,
   ordenarCategorias,
 } from "@/lib/categorias";
-import { thDivider } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
 import type { CategoriaInventario } from "@/lib/types";
 import {
@@ -62,12 +61,12 @@ export function CategoriasInventario() {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-xs">
-              <th className={cn("px-4 py-3", thDivider)}>Categoría</th>
-              <th className={cn("px-4 py-3", thDivider)}>En Inventario</th>
-              <th className={cn("px-4 py-3", thDivider)}>Serializada</th>
-              <th className={cn("px-4 py-3", thDivider)}>Batería</th>
-              <th className={cn("px-4 py-3", thDivider)}>Precios</th>
-              <th className={cn("px-4 py-3", thDivider)}>Estado</th>
+              <th className="px-4 py-3">Categoría</th>
+              <th className="px-4 py-3">En Inventario</th>
+              <th className="px-4 py-3">Serializada</th>
+              <th className="px-4 py-3">Batería</th>
+              <th className="px-4 py-3">Precios</th>
+              <th className="px-4 py-3">Estado</th>
               <th className="w-px px-3 py-3">
                 <span className="sr-only">Orden</span>
               </th>

@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { listMiembros, getNegocio } from "@/lib/db/configuracion";
-import { listTiendas } from "@/lib/db/tiendas";
+import { listTiendasTodas } from "@/lib/db/tiendas";
+import { listVendedores } from "@/lib/db/vendedores";
 import { tieneRol } from "@/lib/roles";
 import { ConfiguracionClient } from "./configuracion-client";
 
@@ -27,10 +28,11 @@ export default async function ConfiguracionPage({
     );
   }
 
-  const [miembros, negocio, tiendas] = await Promise.all([
+  const [miembros, negocio, tiendas, vendedores] = await Promise.all([
     listMiembros(),
     getNegocio(),
-    listTiendas(),
+    listTiendasTodas(),
+    listVendedores(),
   ]);
 
   return (
@@ -40,6 +42,7 @@ export default async function ConfiguracionPage({
         miembros={miembros}
         negocio={negocio}
         tiendas={tiendas}
+        vendedores={vendedores}
       />
     </Suspense>
   );

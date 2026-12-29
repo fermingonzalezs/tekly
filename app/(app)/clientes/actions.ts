@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser, requireEscritura, requireRoleEscritura } from "@/lib/auth";
 import { createCliente, updateCliente, deleteCliente, clienteHistorial } from "@/lib/db/clientes";
-import type { Cliente } from "@/lib/types";
+import type { Cliente, ModalidadVenta } from "@/lib/types";
 
 export async function createClienteAction(data: {
   nombre: string;
@@ -11,6 +11,7 @@ export async function createClienteAction(data: {
   email?: string;
   instagram?: string;
   fechaNacimiento?: string;
+  tipo?: ModalidadVenta;
 }): Promise<Cliente> {
   await requireEscritura();
   const cliente = await createCliente(data);
@@ -26,6 +27,7 @@ export async function updateClienteAction(
     email?: string;
     instagram?: string;
     fechaNacimiento?: string;
+    tipo?: ModalidadVenta;
   },
 ): Promise<Cliente> {
   await requireEscritura();

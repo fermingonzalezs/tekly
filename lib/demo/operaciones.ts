@@ -13,7 +13,7 @@ import type {
   Venta,
   VentaItem,
 } from "@/lib/types";
-import { margenVenta, montoConRecargo, preciosConDiferencia } from "@/lib/ventas";
+import { conRecargoEnItems, margenVenta, montoConRecargo, preciosConDiferencia } from "@/lib/ventas";
 import { fechaDisplayDe, fechaISOLocal, type DemoState } from "@/lib/demo/seed";
 
 export type CrearVentaDemoInput = {
@@ -146,7 +146,7 @@ export function crearVentaDemo(
         input.ajusteUsd ?? 0,
         input.pagos.reduce((a, p) => a + p.montoUsd, 0),
       );
-  const itemsFinales = items ?? conDif!.items;
+  const itemsFinales = conRecargoEnItems(items ?? conDif!.items, pagos);
   const totalUsd = conDif ? conDif.totalUsd : 0;
 
   const venta: Venta = {

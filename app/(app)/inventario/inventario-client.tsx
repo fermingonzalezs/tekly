@@ -7,7 +7,6 @@ import {
   categoriasEnOtros,
   categoriasOtros,
   GARANTIA_PRODUCTO_MAX,
-  indiceColorCategoria,
   nombreCategoria,
   nombreTipo,
   serializadoDeCategoria,
@@ -19,11 +18,9 @@ import {
   Plus,
   ClipboardCheck,
   Search,
-  ChevronDown,
   Laptop,
   Package,
   Settings2,
-  Tag,
   Trash2,
   Pencil,
 } from "lucide-react";
@@ -48,11 +45,10 @@ import {
   dotClass,
   ALMACENAMIENTOS_CELULAR,
 } from "@/lib/status";
-import { filterPill, thDivider } from "@/lib/ui-styles";
-import { GHOST_STRIPES, chartColor } from "@/lib/chart";
+import { filterPill } from "@/lib/ui-styles";
+import { GHOST_STRIPES } from "@/lib/chart";
 import { fmtUsd, fmtArs, fmtPorc, plural } from "@/lib/format";
 import { useDolar } from "@/lib/dolar";
-import { precioOtroLabel } from "@/lib/precios";
 import {
   coincideCelular,
   coincideNotebook,
@@ -65,11 +61,7 @@ import {
   coincideBusquedaOtro,
   coincideEstadoOtro,
   estadoUnidad,
-  otroCantidad,
-  otroCostoPromedio,
   unidadEnStock,
-  serialesQueCoinciden,
-  seriesEnStock,
 } from "@/lib/otros";
 import {
   CELULAR_ESTADOS,
@@ -116,6 +108,7 @@ import {
   deleteRepuestoAction,
   updateOtroAction,
   setEstadoUnidadOtroAction,
+  setCondicionOtroAction,
   crearRecuentoOtrosAction,
   deleteOtroAction,
   getMovimientosAction,
@@ -148,6 +141,7 @@ import {
 import { VarianteDialog } from "@/components/inventario/variante-dialog";
 import { VariantesTabla } from "@/components/inventario/variantes-tabla";
 import { OtrosAgrupados } from "@/components/inventario/otros-agrupados";
+import { OtrosUnidades } from "@/components/inventario/otros-unidades";
 import { RepuestosAgrupados } from "@/components/inventario/repuestos-agrupados";
 import {
   RenombrarGrupoDialog,
@@ -175,24 +169,6 @@ type Tab = "celulares" | "notebooks" | "repuestos" | "otros";
 type CatOtros = "resto" | string;
 type TabVista = Tab | `cat-${string}`;
 /** `?tab=cat-<id>` o la clave de una categoría con pestaña (`?tab=ipad`). */
-/** N.º de serie de un producto de Otros en la tabla: la unidad en stock (la
- * buscada primero) + «+N» con el resto en el `title`. «—» si es por
- * cantidad o no le quedan unidades. */
-function SeriesOtro({ o, busqueda }: { o: OtroItem; busqueda: string }) {
-  const { principal, mas, todas } = seriesEnStock(o, busqueda);
-  if (!principal) return <span className="text-neutral-500">—</span>;
-  return (
-    <span className="inline-flex items-center gap-1.5" title={todas.join(", ")}>
-      <span className="font-mono text-xs text-neutral-700">{principal}</span>
-      {mas > 0 && (
-        <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] tabular-nums text-neutral-600">
-          +{mas}
-        </span>
-      )}
-    </span>
-  );
-}
-
 /** «Serializado» de un producto de Otros: lo decide su categoría, así que
  * se muestra (no se elige). */
 function ModoDeCategoria({ serializado }: { serializado: boolean }) {
@@ -311,6 +287,18 @@ function useMovimientos(
   return movimientos;
 }
 
+/** Condición de una notebook en un solo renglón (usadas: batería y ciclos). */
+function condicionNotebook(n: Notebook) {
+  if (n.condicion !== "usado") return condicionLabel(n);
+  return [
+    condicionLabel(n),
+    n.bateria !== null && `${n.bateria}%`,
+    n.ciclosBateria != null && `${n.ciclosBateria} ciclos`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function InventarioClient({
   initialCelulares,
   initialNotebooks,
@@ -375,7 +363,7 @@ export function InventarioClient({
   const [vistaCelulares, setVistaCelulares] = useState<"agrupado" | "unidades">("agrupado");
   const [vistaNotebooks, setVistaNotebooks] = useState<"agrupado" | "unidades">("agrupado");
   const [vistaRepuestos, setVistaRepuestos] = useState<"agrupado" | "lista">("agrupado");
-  const [vistaOtros, setVistaOtros] = useState<"agrupado" | "lista">("agrupado");
+  const [vistaOtros, setVistaOtros] = useState<"agrupado" | "unidades">("agrupado");
   const [verVariantesDesactivadas, setVerVariantesDesactivadas] = useState(false);
   const [varianteEditando, setVarianteEditando] = useState<Variante | null>(null);
   const [grupoRenombrando, setGrupoRenombrando] = useState<string | null>(null);
@@ -447,19 +435,10 @@ export function InventarioClient({
   const [openNotebookId, setOpenNotebookId] = useState<string | null>(null);
   const [openRepuestoId, setOpenRepuestoId] = useState<string | null>(null);
   const [openOtroId, setOpenOtroId] = useState<string | null>(null);
-  const [expandedOtros, setExpandedOtros] = useState<Set<string>>(new Set());
   const openCelular = celulares.find((e) => e.id === openCelularId) ?? null;
   const openNotebook = notebooks.find((n) => n.id === openNotebookId) ?? null;
   const openRepuesto = repuestos.find((r) => r.id === openRepuestoId) ?? null;
   const openOtro = otros.find((o) => o.id === openOtroId) ?? null;
-
-  function toggleExpandOtro(id: string) {
-    setExpandedOtros((p) => {
-      const next = new Set(p);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  }
 
   /** Reponer = cargar una compra (plan 025). */
   function reponer(_id: string) {
@@ -576,33 +555,6 @@ export function InventarioClient({
       (otrosCat !== "resto" || !catFiltroOtros || o.categoriaId === catFiltroOtros) &&
       coincideBusquedaOtro(o, q),
   );
-  // Búsqueda por número de serie: el producto se abre solo y muestra solo las
-  // unidades que coinciden, resaltadas.
-  const serialesBuscados = new Map(
-    otrosFiltrados
-      .map((o) => [o.id, new Set(serialesQueCoinciden(o, q))] as const)
-      .filter(([, set]) => set.size > 0),
-  );
-  const unidadesVisibles = (o: OtroItem & { serializado: true }) => {
-    const buscados = serialesBuscados.get(o.id);
-    return o.unidades.filter(
-      (u) =>
-        (!buscados || buscados.has(u.serial)) &&
-        (!estadoOtros || estadoUnidad(u) === estadoOtros),
-    );
-  };
-  // Columna «N.º de serie» de Otros: solo en pestañas de categorías
-  // serializadas (Configuración → Categorías). En «Otros» (varias
-  // categorías), si la filtrada —o alguna de las que agrupa— lo es.
-  const esCatSerializada = (id: string) => serializadoDeCategoria(categorias, id) === true;
-  const serieEnOtros =
-    otrosCat !== "resto"
-      ? esCatSerializada(otrosCat)
-      : catFiltroOtros
-        ? esCatSerializada(catFiltroOtros)
-        : catsEnOtros.some((c) => esCatSerializada(c.id));
-  const columnasOtros = (puedeVerCosto ? 6 : 5) + (serieEnOtros ? 1 : 0);
-
   // Lápiz «Editar categoría» (solo admin): la categoría de la pestaña activa
   // —en «Otros», la filtrada— abre ahí mismo el dialog de Configuración.
   const [categoriaEditando, setCategoriaEditando] = useState<CategoriaInventario | null>(null);
@@ -789,6 +741,25 @@ export function InventarioClient({
     </div>
   );
 
+  // Va con los filtros (no en una fila suelta) para que la tabla arranque a la
+  // misma altura en todas las categorías.
+  const botonDesactivadas = (
+    <Button
+      variant="outline"
+      onClick={() => setVerVariantesDesactivadas((v) => !v)}
+    >
+      {verVariantesDesactivadas
+        ? "Ver activas"
+        : `Ver desactivadas (${
+            variantes.filter(
+              (v) =>
+                !v.activa &&
+                v.categoria === (tab === "notebooks" ? "notebook" : "celular"),
+            ).length
+          })`}
+    </Button>
+  );
+
   const filtrosTab =
     tab === "celulares" ? (
       <>
@@ -831,6 +802,7 @@ export function InventarioClient({
             </option>
           ))}
         </Select>
+        {vistaCelulares === "agrupado" && botonDesactivadas}
       </>
     ) : tab === "notebooks" ? (
       <>
@@ -860,13 +832,14 @@ export function InventarioClient({
         <Select
           value={condicionFiltro}
           onChange={(e) => setCondicionFiltro(e.target.value)}
-          className={cn("w-full md:w-48", filterPill)}
+          className={cn("w-full md:w-56", filterPill)}
           aria-label="Filtrar por condición"
         >
           <option value="todas">Todas las condiciones</option>
           <option value="nuevo">Nuevas</option>
           <option value="usado">Usadas</option>
         </Select>
+        {vistaNotebooks === "agrupado" && botonDesactivadas}
       </>
     ) : tab === "repuestos" ? (
       <>
@@ -898,7 +871,7 @@ export function InventarioClient({
           onChange={setVistaOtros}
           options={[
             { value: "agrupado" as const, label: "Agrupado" },
-            { value: "lista" as const, label: "Lista" },
+            { value: "unidades" as const, label: "Unidades" },
           ]}
         />
         {otrosCat === "resto" && catsEnOtros.length > 1 && (
@@ -1136,22 +1109,8 @@ export function InventarioClient({
         {tab === "celulares" &&
           (() => {
             if (vistaCelulares === "agrupado") {
-              const desactivadas = variantes.filter(
-                (v) => !v.activa && v.categoria === "celular",
-              ).length;
               return (
                 <div className="space-y-3">
-                  <div className="flex justify-end">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setVerVariantesDesactivadas((v) => !v)}
-                    >
-                      {verVariantesDesactivadas
-                        ? "Ver activas"
-                        : `Ver desactivadas (${desactivadas})`}
-                    </Button>
-                  </div>
                   <VariantesTabla
                     variantes={variantes}
                     celulares={celulares}
@@ -1240,7 +1199,7 @@ export function InventarioClient({
                     </p>
                   )}
                 </div>
-                <Card className="hidden overflow-hidden md:block">
+                <Card className="hidden overflow-x-auto md:block">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-neutral-100 text-xs text-neutral-500">
@@ -1263,53 +1222,53 @@ export function InventarioClient({
                           />
                         </th>
                         <th
-                          className={cn("px-3 py-3", thDivider)}
+                          className="px-2 py-3"
                           style={{ textAlign: "left" }}
                         >
                           Celular
                         </th>
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
+                        <th className="whitespace-nowrap px-2 py-3 text-center">
                           Color
                         </th>
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
-                          Almacenamiento
+                        <th className="whitespace-nowrap px-2 py-3 text-center" title="Almacenamiento">
+                          Almac.
                         </th>
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
+                        <th className="whitespace-nowrap px-2 py-3 text-center">
                           IMEI/Serial
                         </th>
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
+                        <th className="whitespace-nowrap px-2 py-3 text-center">
                           Batería
                         </th>
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
+                        <th className="whitespace-nowrap px-2 py-3 text-center">
                           Condición
                         </th>
                         {puedeVerCosto && (
                           <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
+                            className="whitespace-nowrap px-2 py-3 text-center"
                           >
                             Costo
                           </th>
                         )}
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
+                        <th className="whitespace-nowrap px-2 py-3 text-center">
                           Venta
                         </th>
                         {puedeVerCosto && (
                           <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
+                            className="whitespace-nowrap px-2 py-3 text-center"
                           >
                             Margen
                           </th>
                         )}
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
+                        <th className="whitespace-nowrap px-2 py-3 text-center">
                           Estado
                         </th>
                         <th
-                          className={cn("whitespace-nowrap px-3 py-3 text-center", thDivider)}
+                          className="whitespace-nowrap px-2 py-3 text-center"
                           title="Días desde que entró al stock"
                         >
                           Días
                         </th>
-                        <th className="w-px px-3 py-3 text-center">
+                        <th className="w-px px-2 py-3 text-center">
                           <span className="sr-only">
                             Copiar texto para publicar
                           </span>
@@ -1334,37 +1293,37 @@ export function InventarioClient({
                             />
                           </td>
                           <td
-                            className="max-w-[200px] truncate px-5 py-2 font-medium"
+                            className="max-w-[200px] truncate px-2 py-2 font-medium"
                             style={{ textAlign: "left" }}
                             title={e.modelo}
                           >
                             {e.modelo}
                           </td>
-                          <td className="max-w-[110px] truncate px-3 py-2 text-center text-neutral-500">
+                          <td className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500" title={e.color}>
                             {e.color}
                           </td>
-                          <td className="px-3 py-2 text-center tabular-nums">
+                          <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums">
                             {e.almacenamiento}
                           </td>
-                          <td className="px-3 py-2 text-center font-mono text-xs text-neutral-500">
+                          <td className="whitespace-nowrap px-2 py-2 text-center font-mono text-xs text-neutral-500">
                             {e.imei || "—"}
                           </td>
-                          <td className="px-3 py-2 text-center tabular-nums">
+                          <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums">
                             {e.bateria}%
                           </td>
-                          <td className="px-3 py-2 text-center text-neutral-500">
+                          <td className="whitespace-nowrap px-2 py-2 text-center text-neutral-500">
                             {e.condicion}
                           </td>
                           {puedeVerCosto && (
-                            <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-500">
+                            <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-neutral-500">
                               {fmtUsd(e.costoUsd)}
                             </td>
                           )}
-                          <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
+                          <td className="whitespace-nowrap px-2 py-2 text-center font-semibold tabular-nums">
                             {fmtUsd(e.precioUsd)}
                           </td>
                           {puedeVerCosto && (
-                            <td className="px-3 py-2 text-center tabular-nums text-emerald-700">
+                            <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-emerald-700">
                               {(
                                 ((e.precioUsd - e.costoUsd) / e.precioUsd) *
                                 100
@@ -1372,7 +1331,7 @@ export function InventarioClient({
                               %
                             </td>
                           )}
-                          <td className="px-3 py-2 text-center">
+                          <td className="whitespace-nowrap px-2 py-2 text-center">
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                               <span
                                 className={cn(
@@ -1383,10 +1342,10 @@ export function InventarioClient({
                               {celularStatus[e.estado].label}
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-600">
+                          <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-neutral-600">
                             {diasEnStock(e, hoy) ?? "—"}
                           </td>
-                          <td className="w-px whitespace-nowrap px-3 py-2 text-center">
+                          <td className="w-px whitespace-nowrap px-2 py-2 text-center">
                             <div className="inline-flex items-center gap-1">
                               {vendible(e.estado) && (
                                 <BotonCarrito tipo="celular" id={e.id} nombre={[e.modelo, e.almacenamiento, e.color].filter(Boolean).join(" ")} precioUsd={e.precioUsd} />
@@ -1416,19 +1375,6 @@ export function InventarioClient({
         {/* ── Notebooks ─────────────────────────── */}
         {tab === "notebooks" && vistaNotebooks === "agrupado" && (
           <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setVerVariantesDesactivadas((v) => !v)}
-              >
-                {verVariantesDesactivadas
-                  ? "Ver activas"
-                  : `Ver desactivadas (${
-                      variantes.filter((v) => !v.activa && v.categoria === "notebook").length
-                    })`}
-              </Button>
-            </div>
             <VariantesTabla
               categoria="notebook"
               variantes={variantes}
@@ -1527,7 +1473,7 @@ export function InventarioClient({
                 </p>
               )}
             </div>
-            <Card className="hidden overflow-hidden md:block">
+            <Card className="hidden overflow-x-auto md:block">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-neutral-100 text-xs">
@@ -1547,42 +1493,42 @@ export function InventarioClient({
                         }
                       />
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="px-2 py-3" style={{ textAlign: "left" }}>
                       Modelo
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
-                      N.º de serie
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
+                      Serie
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
                       CPU
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
                       Memoria
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
-                      Almacenamiento
+                    <th className="whitespace-nowrap px-2 py-3 text-center" title="Almacenamiento">
+                      Almac.
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
-                      Placa de video
+                    <th className="whitespace-nowrap px-2 py-3 text-center" title="Placa de video">
+                      Placa
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
                       Pantalla
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
                       Condición
                     </th>
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
                       Estado
                     </th>
                     {puedeVerCosto && (
-                      <th className={cn("px-3 py-3 text-center", thDivider)}>
+                      <th className="whitespace-nowrap px-2 py-3 text-center">
                         Costo
                       </th>
                     )}
-                    <th className={cn("px-3 py-3 text-center", thDivider)}>
+                    <th className="whitespace-nowrap px-2 py-3 text-center">
                       Precio
                     </th>
-                    <th className="w-px px-3 py-3 text-center">
+                    <th className="w-px px-2 py-3 text-center">
                       <span className="sr-only">
                         Copiar texto para publicar
                       </span>
@@ -1606,44 +1552,41 @@ export function InventarioClient({
                           onChange={() => toggleSel(n.id)}
                         />
                       </td>
-                      <td className="max-w-[220px] truncate px-5 py-2 font-medium">
+                      <td
+                        className="max-w-[190px] truncate px-2 py-2 font-medium"
+                        style={{ textAlign: "left" }}
+                        title={n.modelo}
+                      >
                         {n.modelo}
                       </td>
-                      <td className="px-3 py-2 text-center font-mono text-xs text-neutral-500">
+                      <td className="whitespace-nowrap px-2 py-2 text-center font-mono text-xs text-neutral-500">
                         {n.numeroSerie || "—"}
                       </td>
-                      <td className="px-3 py-2 text-center text-neutral-500">
+                      <td className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500" title={n.cpu || undefined}>
                         {n.cpu || "—"}
                       </td>
-                      <td className="px-3 py-2 text-center text-neutral-500">
+                      <td className="whitespace-nowrap px-2 py-2 text-center text-neutral-500">
                         {n.memoria || "—"}
                       </td>
-                      <td className="px-3 py-2 text-center text-neutral-500">
+                      <td className="max-w-[88px] truncate px-2 py-2 text-center text-neutral-500" title={n.almacenamiento || undefined}>
                         {n.almacenamiento || "—"}
                       </td>
-                      <td className="px-3 py-2 text-center text-neutral-500">
+                      <td className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500" title={n.gpu || undefined}>
                         {n.gpu || "—"}
                       </td>
-                      <td className="px-3 py-2 text-center text-neutral-500">
-                        {n.pantalla || "—"}
-                        {n.resolucion && (
-                          <p className="text-xs tabular-nums text-neutral-500">{n.resolucion}</p>
-                        )}
+                      <td
+                        className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500"
+                        title={[n.pantalla, n.resolucion].filter(Boolean).join(" · ") || undefined}
+                      >
+                        {[n.pantalla, n.resolucion].filter(Boolean).join(" · ") || "—"}
                       </td>
-                      <td className="px-3 py-2 text-center">
-                        <p className="text-neutral-700">{condicionLabel(n)}</p>
-                        {n.condicion === "usado" && n.bateria !== null && (
-                          <p className="text-xs tabular-nums text-neutral-500">
-                            Batería {n.bateria}%
-                          </p>
-                        )}
-                        {n.condicion === "usado" && n.ciclosBateria != null && (
-                          <p className="text-xs tabular-nums text-neutral-500">
-                            {n.ciclosBateria} ciclos
-                          </p>
-                        )}
+                      <td
+                        className="max-w-[108px] truncate px-2 py-2 text-center text-neutral-700"
+                        title={condicionNotebook(n)}
+                      >
+                        {condicionNotebook(n)}
                       </td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="whitespace-nowrap px-2 py-2 text-center">
                         <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                           <span
                             className={cn(
@@ -1655,14 +1598,14 @@ export function InventarioClient({
                         </span>
                       </td>
                       {puedeVerCosto && (
-                        <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-500">
+                        <td className="whitespace-nowrap px-2 py-2 text-center tabular-nums text-neutral-500">
                           {fmtUsd(n.costoUsd)}
                         </td>
                       )}
-                      <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
+                      <td className="whitespace-nowrap px-2 py-2 text-center font-semibold tabular-nums">
                         {fmtUsd(n.precioUsd)}
                       </td>
-                      <td className="w-px whitespace-nowrap px-3 py-2 text-center">
+                      <td className="w-px whitespace-nowrap px-2 py-2 text-center">
                         <div className="inline-flex items-center gap-1">
                           {vendible(n.estado) && (
                             <BotonCarrito tipo="notebook" id={n.id} nombre={[n.modelo, n.cpu, n.memoria].filter(Boolean).join(" ")} precioUsd={n.precioUsd} />
@@ -1798,34 +1741,36 @@ export function InventarioClient({
                       </p>
                     )}
                   </div>
-                  <Card className="hidden overflow-hidden md:block">
+                  <Card className="hidden overflow-x-auto md:block">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-neutral-100 text-xs text-neutral-500">
                           <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
+                            className="px-3 py-3"
+                            style={{ textAlign: "left" }}
                           >
                             Repuesto
                           </th>
                           <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
+                            className="px-3 py-3"
+                            style={{ textAlign: "left" }}
                           >
                             Modelo
                           </th>
                           <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
+                            className="px-3 py-3 text-center"
                           >
                             Stock
                           </th>
                           {puedeVerCosto && (
                             <th
-                              className={cn("px-3 py-3 text-center", thDivider)}
+                              className="px-3 py-3 text-center"
                             >
                               Costo
                             </th>
                           )}
                           <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
+                            className="px-3 py-3 text-center"
                           >
                             Estado
                           </th>
@@ -1857,17 +1802,25 @@ export function InventarioClient({
                                   "bg-amber-50/40",
                               )}
                             >
-                              <td className="max-w-[160px] truncate px-3 py-2 text-center">
+                              <td
+                                className="max-w-[320px] truncate px-3 py-2"
+                                style={{ textAlign: "left" }}
+                                title={`${r.nombre} · ${r.sku}`}
+                              >
                                 <span className="font-medium">{r.nombre}</span>
-                                <span className="block truncate text-xs text-neutral-500">
+                                <span className="ml-2 text-xs text-neutral-500">
                                   {r.sku}
                                 </span>
                               </td>
-                              <td className="max-w-[120px] truncate px-3 py-2 text-center text-neutral-500">
+                              <td
+                                className="max-w-[180px] truncate px-3 py-2 text-neutral-500"
+                                style={{ textAlign: "left" }}
+                                title={r.modelo}
+                              >
                                 {r.modelo}
                               </td>
-                              <td className="px-3 py-2 text-center">
-                                <div className="mx-auto w-24">
+                              <td className="whitespace-nowrap px-3 py-2 text-center">
+                                <div className="inline-flex items-center gap-2 whitespace-nowrap">
                                   <p className="tabular-nums">
                                     <span className="font-semibold">
                                       {r.stock}
@@ -1878,7 +1831,7 @@ export function InventarioClient({
                                     </span>
                                   </p>
                                   <div
-                                    className="mt-1 h-1.5 overflow-hidden rounded-full"
+                                    className="h-1.5 w-16 overflow-hidden rounded-full"
                                     style={{ background: GHOST_STRIPES }}
                                   >
                                     <div
@@ -1892,11 +1845,11 @@ export function InventarioClient({
                                 </div>
                               </td>
                               {puedeVerCosto && (
-                                <td className="px-3 py-2 text-center tabular-nums text-neutral-500">
+                                <td className="whitespace-nowrap px-3 py-2 text-center tabular-nums text-neutral-500">
                                   {fmtUsd(r.costoUsd)}
                                 </td>
                               )}
-                              <td className="px-3 py-2 text-center">
+                              <td className="whitespace-nowrap px-3 py-2 text-center">
                                 <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                                   <span
                                     className={cn(
@@ -1907,7 +1860,7 @@ export function InventarioClient({
                                   {est.label}
                                 </span>
                               </td>
-                              <td className="px-3 py-2 text-center">
+                              <td className="whitespace-nowrap px-3 py-2 text-center">
                                 <Button
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -2014,6 +1967,7 @@ export function InventarioClient({
             hayFiltro={
               needle !== "" || otroFiltro !== "todos" || !!catFiltroOtros || !!estadoOtros
             }
+            busqueda={q}
             estado={estadoOtros}
             puedeVerCosto={puedeVerCosto}
             onAbrir={setOpenOtroId}
@@ -2024,316 +1978,17 @@ export function InventarioClient({
             }
           />
         )}
-        {tab === "otros" && vistaOtros === "lista" &&
-          (() => {
-            return (
-              <>
-                <div className="space-y-2 md:hidden">
-                  {otrosFiltrados.map((o) => {
-                    const cantidad = otroCantidad(o);
-                    const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id) || !!estadoOtros;
-                    return (
-                      <Card
-                        key={o.id}
-                        onClick={() => setOpenOtroId(o.id)}
-                        className="cursor-pointer overflow-hidden p-0"
-                      >
-                        <div className="flex items-center justify-between gap-2 bg-table-header px-4 py-2 text-white">
-                          <p className="min-w-0 flex-1 truncate text-sm font-semibold">
-                            {o.nombre}
-                          </p>
-                          {o.serializado && (
-                            <IconButton
-                              aria-label="Expandir"
-                              icon={ChevronDown}
-                              variant="ghost"
-                              size="sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleExpandOtro(o.id);
-                              }}
-                            />
-                          )}
-                        </div>
-
-                        <div className="p-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="min-w-0 flex-1 truncate text-xs text-neutral-500">
-                              {o.descripcion ?? "—"}
-                            </p>
-                            {serieEnOtros && o.serializado && <SeriesOtro o={o} busqueda={q} />}
-                            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                              <span
-                                className="h-1.5 w-1.5 rounded-full"
-                                style={{ background: chartColor(indiceColorCategoria(categorias, o.categoriaId)) }}
-                              />
-                              {nombreCategoria(categorias, o.categoriaId)}
-                            </span>
-                          </div>
-
-                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2.5 text-[11px] text-neutral-500">
-                            {puedeVerCosto && (
-                              <span>
-                                Costo {fmtUsd(otroCostoPromedio(o))}
-                                {o.serializado && (
-                                  <span className="ml-1 text-[10px]">
-                                    prom.
-                                  </span>
-                                )}
-                              </span>
-                            )}
-                            <span className="font-semibold text-neutral-900">
-                              {precioOtroLabel(o)}
-                            </span>
-                            {o.serializado ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-neutral-700">
-                                {cantidad}
-                                <Tag className="h-3 w-3 text-neutral-400" />
-                              </span>
-                            ) : (
-                              <span className="font-semibold text-neutral-900">
-                                {cantidad}
-                              </span>
-                            )}
-                          </div>
-
-                          {o.serializado && expanded && (
-                            <div
-                              className="animate-fade-in mt-2.5 overflow-hidden rounded-lg border border-neutral-200 font-mono"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <div
-                                className={cn(
-                                  "grid gap-2 border-b border-neutral-200 bg-neutral-100 px-3 py-1.5 text-start text-[10px] font-semibold uppercase tracking-wider text-neutral-500",
-                                  puedeVerCosto
-                                    ? "grid-cols-[1fr_1fr_104px_84px]"
-                                    : "grid-cols-[1fr_1fr_104px]",
-                                )}
-                              >
-                                <span>Serial</span>
-                                <span>Color</span>
-                                <span>Estado</span>
-                                {puedeVerCosto && (
-                                  <span className="text-end">Costo</span>
-                                )}
-                              </div>
-                              {unidadesVisibles(o).map((u, i) => (
-                                <div
-                                  key={`${u.serial}-${i}`}
-                                  className={cn(
-                                    "grid items-center gap-2 border-t border-neutral-100 px-3 py-1.5 text-[12px] first:border-t-0",
-                                    serialesBuscados.has(o.id) ? "bg-accent-soft" : "bg-white",
-                                    puedeVerCosto
-                                      ? "grid-cols-[1fr_1fr_104px_84px]"
-                                      : "grid-cols-[1fr_1fr_104px]",
-                                  )}
-                                >
-                                  <span className="truncate text-neutral-700">
-                                    {u.serial}
-                                  </span>
-                                  <span className="truncate text-neutral-500">
-                                    {u.color ?? "—"}
-                                  </span>
-                                  <span className="font-sans">
-                                    <ChipEstado estado={estadoUnidad(u)} />
-                                  </span>
-                                  {puedeVerCosto && (
-                                    <span className="text-end tabular-nums text-neutral-500">
-                                      {fmtUsd(u.costoUsd)}
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </Card>
-                    );
-                  })}
-                  {otrosFiltrados.length === 0 && (
-                    <p className="rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-                      Sin productos para esta búsqueda.
-                    </p>
-                  )}
-                </div>
-                <Card className="hidden overflow-hidden md:block">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
-                          Producto
-                        </th>
-                        {serieEnOtros && (
-                          <th className={cn("px-3 py-3 text-center", thDivider)}>
-                            N.º de serie
-                          </th>
-                        )}
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
-                          Descripción
-                        </th>
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
-                          Categoría
-                        </th>
-                        {puedeVerCosto && (
-                          <th
-                            className={cn("px-3 py-3 text-center", thDivider)}
-                          >
-                            Costo
-                          </th>
-                        )}
-                        <th className={cn("px-3 py-3 text-center", thDivider)}>
-                          Precio
-                        </th>
-                        <th className="px-3 py-3 text-center">Cantidad</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {otrosFiltrados.map((o) => {
-                        const cantidad = otroCantidad(o);
-                        const expanded = expandedOtros.has(o.id) || serialesBuscados.has(o.id) || !!estadoOtros;
-                        return (
-                          <Fragment key={o.id}>
-                            <tr
-                              onClick={() => setOpenOtroId(o.id)}
-                              className="cursor-pointer border-t border-neutral-100 first:border-t-0 hover:bg-neutral-50"
-                            >
-                              <td className="max-w-[180px] truncate px-5 py-2 font-medium">
-                                <span className="inline-flex items-center gap-1">
-                                  <span className="flex w-3.5 shrink-0 justify-center">
-                                    {o.serializado && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          toggleExpandOtro(o.id);
-                                        }}
-                                        className="text-neutral-400 hover:text-accent"
-                                      >
-                                        <ChevronDown
-                                          className={cn(
-                                            "h-3.5 w-3.5 transition-transform",
-                                            expanded && "rotate-180",
-                                          )}
-                                        />
-                                      </button>
-                                    )}
-                                  </span>
-                                  <span className="truncate">{o.nombre}</span>
-                                </span>
-                              </td>
-                              {serieEnOtros && (
-                                <td className="px-3 py-2 text-center">
-                                  <SeriesOtro o={o} busqueda={q} />
-                                </td>
-                              )}
-                              <td className="max-w-[220px] truncate px-5 py-2 text-neutral-500">
-                                {o.descripcion ?? "—"}
-                              </td>
-                              <td className="px-3 py-2 text-center">
-                                <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                                  <span
-                                    className="h-1.5 w-1.5 rounded-full"
-                                    style={{ background: chartColor(indiceColorCategoria(categorias, o.categoriaId)) }}
-                                  />
-                                  {nombreCategoria(categorias, o.categoriaId)}
-                                </span>
-                              </td>
-                              {puedeVerCosto && (
-                                <td className="px-3 py-2 text-center tabular-nums text-neutral-500">
-                                  {fmtUsd(otroCostoPromedio(o))}
-                                  {o.serializado && (
-                                    <span className="ml-1 text-[10px] text-neutral-500">
-                                      prom.
-                                    </span>
-                                  )}
-                                </td>
-                              )}
-                              <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
-                                {precioOtroLabel(o)}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-2 text-center font-semibold tabular-nums">
-                                {o.serializado ? (
-                                  <span className="inline-flex items-center gap-1 text-neutral-700">
-                                    {cantidad}
-                                    <Tag className="h-3 w-3 text-neutral-400" />
-                                  </span>
-                                ) : (
-                                  cantidad
-                                )}
-                              </td>
-                            </tr>
-                            {o.serializado && expanded && (
-                              <tr className="bg-neutral-50">
-                                <td
-                                  colSpan={columnasOtros}
-                                  className="px-3 py-3"
-                                >
-                                  <div className="animate-fade-in overflow-hidden rounded-lg border border-neutral-200 font-mono">
-                                    <div
-                                      className={cn(
-                                        "grid gap-2 border-b border-neutral-200 bg-neutral-100 px-3 py-1.5 text-start text-[10px] font-semibold uppercase tracking-wider text-neutral-500",
-                                        puedeVerCosto
-                                          ? "grid-cols-[1fr_1fr_104px_84px]"
-                                          : "grid-cols-[1fr_1fr_104px]",
-                                      )}
-                                    >
-                                      <span>Serial</span>
-                                      <span>Color</span>
-                                      <span>Estado</span>
-                                      {puedeVerCosto && (
-                                        <span className="text-end">Costo</span>
-                                      )}
-                                    </div>
-                                    {unidadesVisibles(o).map((u, i) => (
-                                      <div
-                                        key={`${u.serial}-${i}`}
-                                        className={cn(
-                                          "grid items-center gap-2 border-t border-neutral-100 px-3 py-1.5 text-[12px] first:border-t-0",
-                                    serialesBuscados.has(o.id) ? "bg-accent-soft" : "bg-white",
-                                          puedeVerCosto
-                                            ? "grid-cols-[1fr_1fr_104px_84px]"
-                                            : "grid-cols-[1fr_1fr_104px]",
-                                        )}
-                                      >
-                                        <span className="truncate text-neutral-700">
-                                          {u.serial}
-                                        </span>
-                                        <span className="truncate text-neutral-500">
-                                          {u.color ?? "—"}
-                                        </span>
-                                        <span className="font-sans">
-                                          <ChipEstado estado={estadoUnidad(u)} />
-                                        </span>
-                                        {puedeVerCosto && (
-                                          <span className="text-end tabular-nums text-neutral-500">
-                                            {fmtUsd(u.costoUsd)}
-                                          </span>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                </td>
-                              </tr>
-                            )}
-                          </Fragment>
-                        );
-                      })}
-                      {otrosFiltrados.length === 0 && (
-                        <tr>
-                          <td
-                            colSpan={columnasOtros}
-                            className="px-5 py-10 text-center text-sm text-neutral-500"
-                          >
-                            Sin productos para esta búsqueda.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </Card>
-              </>
-            );
-          })()}
+        {tab === "otros" && vistaOtros === "unidades" && (
+          <OtrosUnidades
+            otros={otrosFiltrados}
+            categorias={categorias}
+            conCategoria={otrosCat === "resto"}
+            busqueda={q}
+            estado={estadoOtros}
+            puedeVerCosto={puedeVerCosto}
+            onAbrir={setOpenOtroId}
+          />
+        )}
       </SeccionTabla>
 
       {/* Editar la categoría de la pestaña (mismo dialog que Configuración) */}
@@ -2767,7 +2422,7 @@ function RecuentoModalDialog({
           <table className="w-full text-sm">
             <thead>
               <tr>
-                <th className="px-3 py-2">Producto</th>
+                <th className="px-3 py-2" style={{ textAlign: "left" }}>Producto</th>
                 <th className="px-3 py-2 text-center">Sistema</th>
                 <th className="px-3 py-2 text-center">Cantidad real</th>
                 <th className="px-3 py-2">Comentario</th>
@@ -2776,7 +2431,13 @@ function RecuentoModalDialog({
             <tbody>
               {filtrados.map((item) => (
                 <tr key={item.id}>
-                  <td className="px-3 py-1.5 font-medium">{item.nombre}</td>
+                  <td
+                    className="max-w-[280px] truncate px-3 py-1.5 font-medium"
+                    style={{ textAlign: "left" }}
+                    title={item.nombre}
+                  >
+                    {item.nombre}
+                  </td>
                   <td className="px-3 py-1.5 text-center tabular-nums text-neutral-500">
                     {item.sistema}
                   </td>
@@ -3060,7 +2721,7 @@ export function CelularFormDialog({
       bateria: 100,
       condicion: "A",
       costoUsd: 0,
-      estado: "en_revision",
+      estado: "disponible",
       varianteId: varianteInicialId ?? "",
       // Usados: precio propio por defecto (cada equipo vale según su estado).
       precioPropio: precioPropioPorDefecto(
@@ -3667,7 +3328,7 @@ export function NotebookFormDialog({
       notas: "",
       costoUsd: 0,
       precioUsd: variantes.find((v) => v.id === varianteInicialId)?.precioUsd ?? 0,
-      estado: "en_revision",
+      estado: "disponible",
       condicion: "nuevo",
       bateria: null,
       ciclosBateria: null,
@@ -4487,6 +4148,38 @@ function RepuestoFormDialog({
   );
 }
 
+/** Condición de un producto o de una unidad de Otros, editable sin abrir el
+ * formulario. Un valor viejo que no está en la lista se muestra igual. */
+function SelectCondicion({
+  value,
+  etiqueta,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  etiqueta: string;
+  disabled: boolean;
+  onChange: (c: string) => void;
+}) {
+  const conocida = (CONDICIONES_CELULAR as readonly string[]).includes(value);
+  return (
+    <Select
+      aria-label={etiqueta}
+      className="!h-8 w-24 !rounded-lg !py-0 !text-xs"
+      value={value}
+      disabled={disabled}
+      onChange={(e) => e.target.value && onChange(e.target.value)}
+    >
+      {!conocida && <option value={value}>{value || "Sin dato"}</option>}
+      {CONDICIONES_CELULAR.map((c) => (
+        <option key={c} value={c}>
+          {condicionVarianteLabel(c)}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 function OtroFormDialog({
   item,
   open,
@@ -4581,6 +4274,7 @@ function OtroFormDialog({
       )
     : 0;
   const [cambiando, setCambiando] = useState<{ serial: string; estado: OtroUnidadEstado } | null>(null);
+  const [cambiandoCondicion, setCambiandoCondicion] = useState<{ serial?: string; condicion: string } | null>(null);
   const [errorEstado, setErrorEstado] = useState<string | null>(null);
   // Se vuelve a pedir el historial cuando cambia el producto (un cambio de
   // estado deja su registro).
@@ -4601,6 +4295,25 @@ function OtroFormDialog({
       setErrorEstado("No se pudo cambiar el estado. Probá de nuevo.");
     } finally {
       setCambiando(null);
+    }
+  }
+
+  async function cambiarCondicion(nueva: string, serial?: string) {
+    if (!item || cambiandoCondicion !== null) return;
+    setErrorEstado(null);
+    setCambiandoCondicion({ serial, condicion: nueva });
+    try {
+      const r = await setCondicionOtroAction(item.id, nueva, serial);
+      if (r.ok) {
+        onCambio(r.otro);
+        if (serial) {
+          setUnidadesManual((p) => p.map((x) => (x.serial === serial ? { ...x, condicion: nueva } : x)));
+        } else setCondicion(nueva);
+      } else setErrorEstado(r.error);
+    } catch {
+      setErrorEstado("No se pudo cambiar la condición. Probá de nuevo.");
+    } finally {
+      setCambiandoCondicion(null);
     }
   }
 
@@ -4641,13 +4354,19 @@ function OtroFormDialog({
     setBulkOpen(false);
   }
 
+  const seriesSinCosto = new Set(
+    item?.serializado ? item.unidades.filter((u) => u.costoUsd === 0).map((u) => u.serial) : [],
+  );
   const valid =
     !!nombre.trim() &&
-    (precioEnPesos ? precioArs > 0 : precioUsd > 0) &&
+    // Lo que ya estaba guardado sin precio, sin costo o sin stock no puede
+    // trabar el resto de la edición (p. ej. corregir la condición).
+    ((precioEnPesos ? precioArs > 0 : precioUsd > 0) || item?.precioUsd === 0) &&
     (serializado
       ? unidadesLimpias.length > 0 &&
-        unidadesLimpias.every((u) => u.costoUsd > 0)
-      : cantidad > 0 && costoUsd > 0);
+        unidadesLimpias.every((u) => u.costoUsd > 0 || seriesSinCosto.has(u.serial))
+      : cantidad >= 0 &&
+        (costoUsd > 0 || cantidad === 0 || (item?.serializado === false && item.costoUsd === 0)));
 
   if (item && modo === "ver") {
     const cat = nombreCategoria(categorias, item.categoriaId);
@@ -4691,7 +4410,19 @@ function OtroFormDialog({
           tituloDatos="Datos del producto"
           datos={[
             { label: "Categoría", valor: cat },
-            ...(item.serializado ? [] : [{ label: "Condición", valor: item.condicion || "—" }]),
+            ...(item.serializado ? [] : [
+                  {
+                    label: "Condición",
+                    valor: (
+                      <SelectCondicion
+                        etiqueta={`Condición de ${item.nombre}`}
+                        value={cambiandoCondicion?.condicion ?? item.condicion ?? ""}
+                        disabled={cambiandoCondicion !== null}
+                        onChange={(c) => cambiarCondicion(c)}
+                      />
+                    ),
+                  },
+                ]),
             { label: "Garantía", valor: item.garantia?.trim() || "La del negocio" },
             { label: "Stock", valor: `${stock} ${stock === 1 ? "ud" : "uds"}` },
             ...(puedeVerCosto ? [{ label: "Costo", valor: fmtUsd(costoU * stock) }] : []),
@@ -4700,15 +4431,17 @@ function OtroFormDialog({
           notas={item.descripcion}
           movimientos={movimientos}
         >
+          {errorEstado && (
+            <p role="alert" className="mt-3 text-[13px] text-red-600">
+              {errorEstado}
+            </p>
+          )}
           {item.serializado && item.unidades.length > 0 && (
             <>
               <TituloSeccion>Unidades</TituloSeccion>
-              <p className="mb-2 text-xs text-neutral-600">Tocá el estado de una unidad para cambiarlo.</p>
-              {errorEstado && (
-                <p role="alert" className="mb-2 text-[13px] text-red-600">
-                  {errorEstado}
-                </p>
-              )}
+              <p className="mb-2 text-xs text-neutral-600">
+                El estado y la condición de cada unidad se cambian desde acá.
+              </p>
               <div className="overflow-x-auto rounded-xl border border-neutral-200">
                 <table className="w-full text-[12.5px]">
                   <thead>
@@ -4739,7 +4472,22 @@ function OtroFormDialog({
                             />
                           )}
                         </td>
-                        <td className="px-2 py-1.5">{u.condicion || "—"}</td>
+                        <td className="px-2 py-1.5">
+                          {estadoUnidad(u) === "vendido" ? (
+                            u.condicion || "—"
+                          ) : (
+                            <SelectCondicion
+                              etiqueta={`Condición de ${u.serial}`}
+                              value={
+                                cambiandoCondicion?.serial === u.serial
+                                  ? cambiandoCondicion.condicion
+                                  : (u.condicion ?? "")
+                              }
+                              disabled={cambiandoCondicion !== null}
+                              onChange={(c) => cambiarCondicion(c, u.serial)}
+                            />
+                          )}
+                        </td>
                         {conBateria && <td className="px-2 py-1.5 tabular-nums">{u.bateria != null ? `${u.bateria}%` : "—"}</td>}
                         <td className="px-2 py-1.5">{u.color || "—"}</td>
                         {puedeVerCosto && <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{fmtUsd(u.costoUsd)}</td>}

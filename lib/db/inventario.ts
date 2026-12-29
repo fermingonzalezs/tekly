@@ -1,7 +1,7 @@
 import "server-only";
 import { getDolarServer } from "@/lib/dolar-server";
 import { bateriaCelular, celularStatus } from "@/lib/status";
-import { cambiarEstadoUnidad, conservarEstados, movimientoStockOtro } from "@/lib/otros";
+import { cambiarCondicionOtro, cambiarEstadoUnidad, conservarEstados, movimientoStockOtro } from "@/lib/otros";
 import { createServerClient } from "@/lib/auth/supabase";
 import { requireUser, requireRole } from "@/lib/auth";
 import type { SessionUser } from "@/lib/auth/types";
@@ -761,6 +761,30 @@ export async function setEstadoUnidadOtro(
     "otro",
     id,
     `${serial}: estado ${celularStatus[r.anterior].label} → ${celularStatus[estado].label}`,
+    "edicion",
+  );
+  return toOtro(row as unknown as OtroRow);
+}
+
+/** Cambia la condición del producto (por cantidad) o de una unidad, sin pasar
+ * por el formulario, y lo deja en el historial. */
+export async function setCondicionOtro(id: string, condicion: string, serial?: string): Promise<OtroItem> {
+  const supabase = createServerClient();
+  const otro = await getOtroItem(id);
+  const r = cambiarCondicionOtro(otro, condicion, serial);
+  if (!r.ok) throw new Error(r.error);
+  if (r.anterior === condicion) return otro;
+  const { data: row, error } = await supabase
+    .from("otros_items")
+    .update(r.patch)
+    .eq("id", id)
+    .select(OTRO_COLS)
+    .single();
+  if (error) throw error;
+  await addMovimiento(
+    "otro",
+    id,
+    `${serial ? `${serial}: ` : ""}condición ${r.anterior || "—"} → ${condicion}`,
     "edicion",
   );
   return toOtro(row as unknown as OtroRow);

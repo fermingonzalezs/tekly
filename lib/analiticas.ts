@@ -9,7 +9,7 @@ import type {
   Ticket,
   TicketStatus,
 } from "@/lib/types";
-import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, type Rubro, type RubroLabels } from "@/lib/ventas";
+import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, ingresoItem, recargoDePagos, type Rubro, type RubroLabels } from "@/lib/ventas";
 import { diasEntre, enRango, hoyISO, sumarDias, type Rango } from "@/lib/date-presets";
 import { otroCantidad, otroValorStock } from "@/lib/otros";
 import type { MovimientoStockBulk } from "@/lib/db/inventario";
@@ -192,10 +192,10 @@ export function margenPorTipo(
       const cat = categoriaDe(item);
       operaciones.set(cat, (operaciones.get(cat) ?? 0) + 1);
       if (item.costoUsd === undefined) continue;
-      ingreso.set(cat, (ingreso.get(cat) ?? 0) + item.precioUsd * item.cantidad);
+      ingreso.set(cat, (ingreso.get(cat) ?? 0) + ingresoItem(item));
       ganancia.set(
         cat,
-        (ganancia.get(cat) ?? 0) + (item.precioUsd - item.costoUsd) * item.cantidad,
+        (ganancia.get(cat) ?? 0) + ingresoItem(item) - item.costoUsd * item.cantidad,
       );
     }
   }
@@ -232,14 +232,15 @@ export function rentabilidadPorMes(
   meses = 6,
   hoy = new Date(),
 ): RentabilidadMes[] {
-  const totales = new Map<string, { facturacion: number; ganancia: number }>();
+  const totales = new Map<string, { facturacion: number; ganancia: number; recargo: number }>();
   for (const v of ventas) {
     const clave = v.fechaISO.slice(0, 7); // "YYYY-MM"
-    const acc = totales.get(clave) ?? { facturacion: 0, ganancia: 0 };
+    const acc = totales.get(clave) ?? { facturacion: 0, ganancia: 0, recargo: 0 };
     acc.facturacion += v.totalUsd;
+    acc.recargo += recargoDePagos(v.pagos);
     for (const item of v.items) {
       if (item.costoUsd === undefined) continue;
-      acc.ganancia += (item.precioUsd - item.costoUsd) * item.cantidad;
+      acc.ganancia += ingresoItem(item) - item.costoUsd * item.cantidad;
     }
     totales.set(clave, acc);
   }
@@ -247,14 +248,14 @@ export function rentabilidadPorMes(
   for (let i = meses - 1; i >= 0; i--) {
     const d = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1);
     const clave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const t = totales.get(clave) ?? { facturacion: 0, ganancia: 0 };
+    const t = totales.get(clave) ?? { facturacion: 0, ganancia: 0, recargo: 0 };
     out.push({
       mes: MESES[d.getMonth()],
       facturacion: Math.round(t.facturacion),
       ganancia: Math.round(t.ganancia),
       margenPct:
         t.facturacion > 0
-          ? Math.round((t.ganancia / t.facturacion) * 1000) / 10
+          ? Math.round((t.ganancia / (t.facturacion + t.recargo)) * 1000) / 10
           : 0,
     });
   }

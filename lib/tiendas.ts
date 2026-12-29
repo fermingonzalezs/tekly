@@ -12,37 +12,37 @@ export function normalizarNombreTienda(nombre: string): string {
   return nombre.trim().replace(/\s+/g, " ");
 }
 
-const clave = (nombre: string) => normalizarNombreTienda(nombre).toLocaleLowerCase("es");
+/** Vendedores y tiendas comparten la regla de nombre: obligatorio, con tope y
+ * sin repetir (sin importar mayúsculas ni espacios). `null` = válido. */
+export function errorNombreLista(
+  nombre: string,
+  otros: { id: string; nombre: string }[],
+  idPropio: string | null,
+  reservado?: string,
+): string | null {
+  const limpio = normalizarNombreTienda(nombre);
+  if (!limpio) return "Escribí un nombre.";
+  if (limpio.length > TIENDA_NOMBRE_MAX) {
+    return `El nombre no puede pasar de ${TIENDA_NOMBRE_MAX} caracteres.`;
+  }
+  const clave = (n: string) => normalizarNombreTienda(n).toLocaleLowerCase("es");
+  if (
+    (reservado && clave(reservado) === clave(limpio)) ||
+    otros.some((o) => o.id !== idPropio && clave(o.nombre) === clave(limpio))
+  ) {
+    return `Ya existe «${limpio}».`;
+  }
+  return null;
+}
 
 export type TiendaResuelta =
-  | { ok: true; accion: "principal" }
-  | { ok: true; accion: "usar"; id: string; nombre: string }
-  | { ok: true; accion: "crear"; nombre: string }
+  | { ok: true; id: string | null }
   | { ok: false; error: string };
 
-/**
- * Qué hacer con la tienda elegida en Nueva venta. Una «nueva» con el mismo
- * nombre (sin importar mayúsculas/espacios) que una existente la reusa, y
- * con el nombre de la principal es la principal: nunca se duplica.
- */
-export function resolverTienda(
-  sel: TiendaSeleccion | undefined,
-  tiendas: Tienda[],
-  nombrePrincipal: string,
-): TiendaResuelta {
-  if (!sel || sel.tipo === "principal") return { ok: true, accion: "principal" };
-  if (sel.tipo === "existente") {
-    const t = tiendas.find((x) => x.id === sel.id);
-    if (!t) return { ok: false, error: "La tienda elegida no existe." };
-    return { ok: true, accion: "usar", id: t.id, nombre: t.nombre };
-  }
-  const nombre = normalizarNombreTienda(sel.nombre);
-  if (!nombre) return { ok: false, error: "Escribí el nombre de la tienda." };
-  if (nombre.length > TIENDA_NOMBRE_MAX) {
-    return { ok: false, error: `El nombre de la tienda no puede pasar de ${TIENDA_NOMBRE_MAX} caracteres.` };
-  }
-  if (clave(nombre) === clave(nombrePrincipal)) return { ok: true, accion: "principal" };
-  const existente = tiendas.find((t) => clave(t.nombre) === clave(nombre));
-  if (existente) return { ok: true, accion: "usar", id: existente.id, nombre: existente.nombre };
-  return { ok: true, accion: "crear", nombre };
+/** `tienda_id` de la tienda elegida: `null` = la principal. */
+export function resolverTienda(sel: TiendaSeleccion | undefined, tiendas: Tienda[]): TiendaResuelta {
+  if (!sel || sel.tipo === "principal") return { ok: true, id: null };
+  return tiendas.some((t) => t.id === sel.id)
+    ? { ok: true, id: sel.id }
+    : { ok: false, error: "La tienda elegida no existe." };
 }

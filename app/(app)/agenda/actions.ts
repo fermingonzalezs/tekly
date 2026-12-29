@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { requireEscritura, requireRoleEscritura } from "@/lib/auth";
 import { resolveCliente } from "@/lib/db/clientes";
-import { getNegocio } from "@/lib/db/configuracion";
 import { resolveTiendaId } from "@/lib/db/tiendas";
 import { createTurno, updateTurno, setTurnoEstado, deleteTurno } from "@/lib/db/turnos";
 import { createPedido, deletePedido, setPedidoEstado, updatePedido } from "@/lib/db/pedidos";
@@ -47,7 +46,7 @@ async function datosDe(data: TurnoInput) {
       : await resolveCliente(data.cliente);
   // Mismo circuito que Nueva venta: una tienda «nueva» se crea recién acá
   // (o se reusa si ya existe con ese nombre); el id se valida contra la org.
-  const tiendaId = await resolveTiendaId(data.tienda, (await getNegocio()).nombre);
+  const tiendaId = await resolveTiendaId(data.tienda);
   return {
     fecha: data.fecha,
     hora: data.hora,

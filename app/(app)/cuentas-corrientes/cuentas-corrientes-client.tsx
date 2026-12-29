@@ -25,7 +25,7 @@ import {
 } from "@/lib/cuentas-corrientes";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import type { ClienteOpcion, ClienteSeleccion, MovimientoCC } from "@/lib/types";
 import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
@@ -280,10 +280,10 @@ export function CuentasCorrientesClient({
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Cliente</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Teléfono</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Movimientos</th>
-              <th className={cn("px-5 py-3 text-center", thDivider)}>Último movimiento</th>
+              <th className="px-5 py-3 text-center">Cliente</th>
+              <th className="px-5 py-3 text-center">Teléfono</th>
+              <th className="px-5 py-3 text-center">Movimientos</th>
+              <th className="px-5 py-3 text-center">Último movimiento</th>
               <th className="px-5 py-3 text-center">Saldo</th>
             </tr>
           </thead>

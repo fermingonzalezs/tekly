@@ -49,7 +49,7 @@ export function DemoVentas() {
         otros={state.otros}
         servicios={state.servicios}
         repuestos={state.repuestos}
-        vendedores={[{ id: USUARIO_DEMO.id, nombre: USUARIO_DEMO.nombre }]}
+        vendedores={[{ id: USUARIO_DEMO.id, nombre: USUARIO_DEMO.nombre, profileId: USUARIO_DEMO.id, activo: true }]}
         cajas={state.cajas}
         negocio={state.negocio}
         user={USUARIO_DEMO}

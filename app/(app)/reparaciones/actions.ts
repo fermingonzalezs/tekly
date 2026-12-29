@@ -31,7 +31,6 @@ import type {
   TiendaSeleccion,
 } from "@/lib/types";
 import { resolveTiendaId } from "@/lib/db/tiendas";
-import { getNegocio } from "@/lib/db/configuracion";
 
 export async function createTicketAction(data: {
   cliente: Exclude<ClienteSeleccion, { tipo: "libre" }>;
@@ -54,7 +53,7 @@ export async function createTicketAction(data: {
   // Si viene de un turno, la seña es la del turno (se traspasa): no se carga otra.
   const sena = data.turnoId ? null : await resolverSenaCaja(data.sena ?? null);
   const cliente = await resolveCliente(data.cliente);
-  const tiendaId = await resolveTiendaId(data.tienda, (await getNegocio()).nombre);
+  const tiendaId = await resolveTiendaId(data.tienda);
   const ticket = await createTicket({
     clienteId: cliente.id,
     marca: data.marca,

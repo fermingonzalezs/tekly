@@ -255,7 +255,7 @@ describe("resumenInventario", () => {
 describe("resumenClientes", () => {
   it("calcula kpis/intel/ranking desde clientes+ventas+tickets", () => {
     const clientes: Cliente[] = [
-      { id: "c1", nombre: "Caro", telefono: "", email: "", desde: "", compras: 0, reparaciones: 0, gastadoUsd: 0 },
+      { id: "c1", nombre: "Caro", tipo: "minorista", telefono: "", email: "", desde: "", compras: 0, reparaciones: 0, gastadoUsd: 0 },
     ];
     const ventas = [venta("2026-09-01", 500, { pagos: [] })];
     const r = resumenClientes(clientes, ventas, [], ctx("2026-10-01", "2026-10-04"));

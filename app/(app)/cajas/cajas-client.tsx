@@ -51,7 +51,7 @@ import {
 } from "@/lib/cajas";
 import { useRealtime } from "@/components/notifications/realtime-provider";
 import { cn } from "@/lib/utils";
-import { filterPill, thDivider } from "@/lib/ui-styles";
+import { filterPill } from "@/lib/ui-styles";
 import type {
   EtiquetaMovimiento,
   Caja,
@@ -476,12 +476,12 @@ export function CajasClient({
             <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                  <th className={cn("px-4 py-3", thDivider)}>Fecha</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Concepto</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Caja</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Moneda</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Medio</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Usuario</th>
+                  <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3">Concepto</th>
+                  <th className="px-4 py-3">Caja</th>
+                  <th className="px-4 py-3">Moneda</th>
+                  <th className="px-4 py-3">Medio</th>
+                  <th className="px-4 py-3">Usuario</th>
                   <th className="px-4 py-3">Monto</th>
                 </tr>
               </thead>
@@ -756,13 +756,13 @@ export function CajasClient({
           <table className="hidden w-full text-sm md:table">
             <thead>
               <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                <th className={cn("px-4 py-3", thDivider)}>Creada</th>
-                <th className={cn("px-4 py-3", thDivider)}>Caja</th>
-                <th className={cn("px-4 py-3", thDivider)}>Descripción</th>
-                <th className={cn("px-4 py-3", thDivider)}>Moneda</th>
-                <th className={cn("px-4 py-3", thDivider)}>Medio</th>
-                <th className={cn("px-4 py-3", thDivider)}>Recargo</th>
-                <th className={cn("px-4 py-3", thDivider)}>Estado</th>
+                <th className="px-4 py-3">Creada</th>
+                <th className="px-4 py-3">Caja</th>
+                <th className="px-4 py-3">Descripción</th>
+                <th className="px-4 py-3">Moneda</th>
+                <th className="px-4 py-3">Medio</th>
+                <th className="px-4 py-3">Recargo</th>
+                <th className="px-4 py-3">Estado</th>
                 <th className="px-3 py-2 lg:px-5 text-center">Acciones</th>
               </tr>
             </thead>
@@ -1521,10 +1521,10 @@ function ConciliarDialog({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                  <th className={cn("px-4 py-3", thDivider)}>Caja</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Sistema</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Contado</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Diferencia</th>
+                  <th className="px-4 py-3">Caja</th>
+                  <th className="px-4 py-3">Sistema</th>
+                  <th className="px-4 py-3">Contado</th>
+                  <th className="px-4 py-3">Diferencia</th>
                   <th className="px-3 py-2 lg:px-5 text-center">Comentario</th>
                 </tr>
               </thead>
@@ -1679,10 +1679,10 @@ function ConciliacionesTab({
             <table className="hidden w-full text-sm md:table">
               <thead>
                 <tr className="text-xs">
-                  <th className={cn("px-3 py-2 lg:px-5", thDivider)}>Caja</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Sistema</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Contado</th>
-                  <th className={cn("px-4 py-3", thDivider)}>Diferencia</th>
+                  <th className="px-3 py-2 lg:px-5">Caja</th>
+                  <th className="px-4 py-3">Sistema</th>
+                  <th className="px-4 py-3">Contado</th>
+                  <th className="px-4 py-3">Diferencia</th>
                   <th className="px-3 py-2 lg:px-5">Comentario</th>
                 </tr>
               </thead>

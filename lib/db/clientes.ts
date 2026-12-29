@@ -1,6 +1,6 @@
 import "server-only";
 import { createServerClient } from "@/lib/auth/supabase";
-import type { Cliente, ClienteOpcion, ClienteSeleccion } from "@/lib/types";
+import type { Cliente, ClienteOpcion, ClienteSeleccion, ModalidadVenta } from "@/lib/types";
 import { fmtMonthYear } from "@/lib/format";
 import { normalizarInstagram } from "@/lib/instagram";
 import {
@@ -18,7 +18,14 @@ type ClienteRow = {
   instagram: string | null;
   desde: string;
   fecha_nacimiento: string | null;
+  tipo?: string | null;
 };
+
+// `*` a propósito: si `clientes.tipo` todavía no existe (migración sin
+// aplicar), la columna no viene y el cliente queda minorista.
+const CLIENTE_COLS = "*";
+
+const tipoDe = (tipo: unknown): ModalidadVenta => (tipo === "mayorista" ? "mayorista" : "minorista");
 
 /** Normaliza el Instagram o tira con el mensaje para el usuario. */
 function instagramDe(valor: string | undefined): string | null {
@@ -40,6 +47,7 @@ function toCliente(
     telefono: row.telefono ?? "—",
     email: row.email ?? "—",
     instagram: row.instagram ?? undefined,
+    tipo: tipoDe(row.tipo),
     desde: fmtMonthYear(row.desde),
     fechaNacimiento: row.fecha_nacimiento ?? undefined,
     compras: stats.compras,
@@ -50,31 +58,31 @@ function toCliente(
 
 export async function listClientes(): Promise<Cliente[]> {
   const supabase = createServerClient();
-  const { data: rows, error } = await supabase
-    .from("clientes")
-    .select("id, nombre, telefono, email, instagram, desde, fecha_nacimiento")
-    .eq("activo", true)
-    .order("desde", { ascending: false });
+  // Las tres a la vez: la RLS ya acota ventas y tickets a la organización.
+  const [{ data: rows, error }, { data: ventasPorCliente }, { data: ticketsPorCliente }] =
+    await Promise.all([
+      supabase
+        .from("clientes")
+        .select(CLIENTE_COLS)
+        .eq("activo", true)
+        .order("desde", { ascending: false }),
+      supabase.from("ventas").select("cliente_id, total_usd").not("cliente_id", "is", null),
+      supabase.from("tickets").select("cliente_id").not("cliente_id", "is", null),
+    ]);
   if (error) throw error;
-  if (!rows.length) return [];
 
   const ids = rows.map((r) => r.id);
-  const [{ data: ventasPorCliente }, { data: ticketsPorCliente }] = await Promise.all([
-    supabase.from("ventas").select("cliente_id, total_usd").in("cliente_id", ids),
-    supabase.from("tickets").select("cliente_id").in("cliente_id", ids),
-  ]);
-
   const statsPorId = new Map<string, { compras: number; reparaciones: number; gastadoUsd: number }>();
   for (const id of ids) statsPorId.set(id, { compras: 0, reparaciones: 0, gastadoUsd: 0 });
   for (const v of ventasPorCliente ?? []) {
-    if (!v.cliente_id) continue;
-    const s = statsPorId.get(v.cliente_id)!;
+    const s = statsPorId.get(v.cliente_id);
+    if (!s) continue; // cliente dado de baja
     s.compras += 1;
     s.gastadoUsd += v.total_usd;
   }
   for (const t of ticketsPorCliente ?? []) {
-    if (!t.cliente_id) continue;
-    statsPorId.get(t.cliente_id)!.reparaciones += 1;
+    const s = statsPorId.get(t.cliente_id);
+    if (s) s.reparaciones += 1;
   }
 
   return rows.map((r) => toCliente(r, statsPorId.get(r.id)!));
@@ -88,7 +96,7 @@ export async function listClientesOpciones(): Promise<ClienteOpcion[]> {
   const supabase = createServerClient();
   const { data, error } = await supabase
     .from("clientes")
-    .select("id, nombre, telefono, email")
+    .select(CLIENTE_COLS)
     .eq("activo", true)
     .order("nombre");
   if (error) throw error;
@@ -97,6 +105,7 @@ export async function listClientesOpciones(): Promise<ClienteOpcion[]> {
     nombre: c.nombre,
     telefono: c.telefono ?? "—",
     email: c.email ?? "—",
+    tipo: tipoDe(c.tipo),
   }));
 }
 
@@ -106,6 +115,8 @@ export async function createCliente(data: {
   email?: string;
   instagram?: string;
   fechaNacimiento?: string;
+  /** Omitido = minorista (default de la columna). */
+  tipo?: ModalidadVenta;
 }): Promise<Cliente> {
   // Teléfono obligatorio en todo cliente nuevo (Clientes, «Crear cliente
   // nuevo» del picker vía `resolveCliente`). La importación masiva va por
@@ -122,8 +133,9 @@ export async function createCliente(data: {
       email: data.email || null,
       instagram,
       fecha_nacimiento: data.fechaNacimiento || null,
+      ...(data.tipo === "mayorista" ? { tipo: "mayorista" } : {}),
     })
-    .select("id, nombre, telefono, email, instagram, desde, fecha_nacimiento")
+    .select(CLIENTE_COLS)
     .single();
   if (error) throw error;
   return toCliente(row, { compras: 0, reparaciones: 0, gastadoUsd: 0 });
@@ -137,6 +149,8 @@ export async function updateCliente(
     email?: string;
     instagram?: string;
     fechaNacimiento?: string;
+    /** Omitido = no se cambia. */
+    tipo?: ModalidadVenta;
   },
 ): Promise<Cliente> {
   const instagram = instagramDe(data.instagram);
@@ -149,9 +163,10 @@ export async function updateCliente(
       email: data.email || null,
       instagram,
       fecha_nacimiento: data.fechaNacimiento || null,
+      ...(data.tipo ? { tipo: tipoDe(data.tipo) } : {}),
     })
     .eq("id", id)
-    .select("id, nombre, telefono, email, instagram, desde, fecha_nacimiento")
+    .select(CLIENTE_COLS)
     .single();
   if (error) throw error;
 
@@ -192,6 +207,7 @@ export async function resolveCliente(
     email: sel.email,
     instagram: sel.instagram,
     fechaNacimiento: sel.fechaNacimiento,
+    tipo: sel.modalidad,
   });
   return { id: nuevo.id, nombre: nuevo.nombre };
 }
@@ -224,7 +240,7 @@ export async function createClientesBulk(
         fecha_nacimiento: r.fechaNacimiento || null,
       })),
     )
-    .select("id, nombre, telefono, email, instagram, desde, fecha_nacimiento");
+    .select(CLIENTE_COLS);
   if (error) throw error;
   return {
     inserted: data.length,

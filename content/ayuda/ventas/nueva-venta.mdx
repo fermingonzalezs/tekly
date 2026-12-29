@@ -4,7 +4,7 @@ resumen: "Paso a paso del modal «Nueva venta»: cliente, vendedor, ítems del s
 seccion: ventas
 roles: []
 orden: 2
-actualizado: 2026-12-21
+actualizado: 2026-12-29
 ---
 
 El modal **«Nueva venta»** tiene cuatro bloques marcados con eyebrows: **Cliente**, **Datos de la venta**, **Ítems** y **Pago**. El número de venta (`V-…`) se asigna recién al confirmar.
@@ -14,10 +14,10 @@ Elegí uno existente o tocá «Crear cliente nuevo»: se abre un modal **encima 
 </Paso>
 
 <Paso n={2} titulo="Datos de la venta">
-- **Vendedor**: elegí un **usuario del sistema** de la lista (arranca en vos) o **«Otro (escribir a mano)»**, y en ese caso el nombre se escribe **en la misma casilla** (por ejemplo, alguien por comisión). Una venta escrita a mano no aparece en el filtro de vendedor ni en las métricas «propias» de nadie. Si sos **admin**, el **lápiz** dentro de la casilla («Editar nombre de usuario») corrige el nombre del usuario elegido: cambia en todo el sistema, también en las ventas ya cargadas.
-- **Tienda / página** (opcional): si manejás más de una página desde la misma cuenta (por ejemplo Hellstore y Heavenstore), elegí de cuál salió la venta. Por defecto es la del negocio. **«+ Nueva tienda…»** abre un modal para escribir el nombre, y al guardar queda seleccionada en la misma casilla (se crea al confirmar la venta). La tienda se ve en el detalle de la venta y debajo del número en la lista.
+- **Vendedor**: elegí uno de la lista (arranca en vos). La lista la arma el admin en [Configuración → Usuarios y roles](/ayuda/configuracion/usuarios-y-roles).
+- **Tienda / página**: si manejás más de una desde la misma cuenta, elegí de cuál salió la venta. Por defecto es la del negocio. También las carga el admin en Configuración. Se ve en el detalle y debajo del número en la lista.
 - **Procedencia**: de dónde vino el cliente (Local, WhatsApp, Instagram, MercadoLibre, Referido, Otro).
-- **Modalidad**: Minorista o Mayorista.
+- **Modalidad**: Minorista o Mayorista. Arranca según el **tipo** del cliente elegido.
 </Paso>
 
 <Paso n={3} titulo="Ítems">
@@ -69,7 +69,7 @@ Al confirmar, Tekly:
 - Marca los celulares y notebooks vendidos como **«Vendido»**.
 - Descuenta los repuestos usados del stock (y deja el movimiento en el historial).
 - Genera un **ingreso en la caja** elegida por cada pago (con el recargo y la cotización guardados), o un **cargo en cuenta corriente** si el medio es «Cuenta corriente».
-- Si hay un pago de canje, crea una **Compra** vinculada **y un celular en Inventario** («En revisión», con el costo del canje) — ver [Canje](/ayuda/ventas/canje).
+- Si hay un pago de canje, crea una **Compra** vinculada; el equipo entra al inventario cuando lo pasás al stock desde esa compra — ver [Canje](/ayuda/ventas/canje).
 - Avisa al resto del equipo con una notificación («Venta confirmada»).
 
 ## Qué no se puede

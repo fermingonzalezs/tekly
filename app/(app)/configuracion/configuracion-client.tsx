@@ -14,7 +14,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { fmtNum } from "@/lib/format";
 import { Field, GrillaCampos, Input, Select, Textarea } from "@/components/ui/field";
 import { dotClass, rolTone, medioPago as medioPagoCfg } from "@/lib/status";
-import { thDivider } from "@/lib/ui-styles";
 import { cn } from "@/lib/utils";
 import {
   cambiarContrasenaAction,
@@ -45,7 +44,9 @@ import type { SessionUser, Rol } from "@/lib/auth/types";
 import { ROL_ETIQUETA, mismosRoles, normalizarRoles, tieneRol } from "@/lib/roles";
 import type { Miembro, Negocio } from "@/lib/db/configuracion";
 import { accionesMiembro, estadoMiembro, type EstadoMiembro } from "@/lib/miembros";
-import type { Tienda } from "@/lib/types";
+import type { Tienda, Vendedor } from "@/lib/types";
+import { ConectarClaude } from "@/components/configuracion/conectar-claude";
+import { VendedoresYTiendas } from "@/components/configuracion/vendedores-tiendas";
 import { TextoTurnoConfig } from "@/components/configuracion/texto-turno";
 
 type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "agenda";
@@ -69,12 +70,14 @@ export function ConfiguracionClient({
   miembros,
   negocio,
   tiendas = [],
+  vendedores = [],
 }: {
   user: SessionUser;
   miembros: Miembro[];
   negocio: Negocio | null;
-  /** Tiendas extra activas (Configuración → Agenda, texto del turno por tienda). */
+  /** Tiendas extra, desactivadas incluidas. */
   tiendas?: Tienda[];
+  vendedores?: Vendedor[];
 }) {
   const esAdmin = tieneRol(user, "admin");
   const searchParams = useSearchParams();
@@ -89,7 +92,10 @@ export function ConfiguracionClient({
   if (!esAdmin) {
     return (
       <Section title="Mi cuenta">
-        <MiCuenta user={user} conTitulo={false} />
+        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+          <MiCuenta user={user} conTitulo={false} />
+          <ConectarClaude />
+        </div>
       </Section>
     );
   }
@@ -153,10 +159,10 @@ export function ConfiguracionClient({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-neutral-100 text-xs text-neutral-500">
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>Nombre</th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>Email</th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>Instagram</th>
-                    <th className={cn("px-5 py-3 text-center", thDivider)}>Rol</th>
+                    <th className="px-5 py-3 text-center">Nombre</th>
+                    <th className="px-5 py-3 text-center">Email</th>
+                    <th className="px-5 py-3 text-center">Instagram</th>
+                    <th className="px-5 py-3 text-center">Rol</th>
                     <th className="px-5 py-3 text-center">Estado</th>
                   </tr>
                 </thead>
@@ -190,12 +196,22 @@ export function ConfiguracionClient({
                 </tbody>
               </table>
             </Card>
+
+            <VendedoresYTiendas
+              vendedores={vendedores}
+              tiendas={tiendas}
+              nombrePrincipal={negocio?.nombre ?? ""}
+              onEditarNegocio={() => setTab("cuenta-negocio")}
+            />
           </div>
         )}
 
         {tab === "cuenta-negocio" && (
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-            <MiCuenta user={user} />
+            <div className="space-y-6">
+              <MiCuenta user={user} />
+              <ConectarClaude />
+            </div>
             {negocio && <NegocioForm negocio={negocio} />}
           </div>
         )}
@@ -204,7 +220,9 @@ export function ConfiguracionClient({
 
         {tab === "recibos" && negocio && <RecibosForm negocio={negocio} />}
 
-        {tab === "agenda" && negocio && <TextoTurnoConfig negocio={negocio} tiendas={tiendas} />}
+        {tab === "agenda" && negocio && (
+          <TextoTurnoConfig negocio={negocio} tiendas={tiendas.filter((t) => t.activa !== false)} />
+        )}
       </div>
 
       <InvitarUsuarioDialog open={invitando} onClose={() => setInvitando(false)} />

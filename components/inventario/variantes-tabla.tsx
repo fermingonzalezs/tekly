@@ -279,7 +279,7 @@ export function VariantesTabla({
                   : "Disponibles"
               }
             />
-            <span className="flex flex-wrap items-center justify-start gap-1">
+            <span className="flex items-center justify-start gap-1">
             {resumenV.reservadas > 0 && (
               <span className={CHIP_STOCK} title="Reservadas">
                 <span className={cn("h-1.5 w-1.5 rounded-full", dotClass.blue)} />
