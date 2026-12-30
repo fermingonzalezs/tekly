@@ -7,6 +7,8 @@ export const PANTALLAS = [
   app("dashboard-vendedor", "?rol=vendedor"),
   app("dashboard-tecnico", "?rol=tecnico"),
   app("bienvenida"),
+  app("novedades"),
+  app("dashboard-cartel", "?cartel=1"),
   app("ventas"),
   app("ventas-items", "?vista=items"),
   app("ventas-vacio", "?vacio=1"),

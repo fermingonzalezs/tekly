@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
 import { Section } from "@/components/section";
+import { CartelNovedades } from "@/components/novedades/cartel-novedades";
+import { ListaNovedades } from "@/components/novedades/lista-novedades";
+import { novedadesDelCartel, novedadesPara } from "@/lib/novedades";
 import { TopNav } from "@/components/topnav";
 import { FabDock } from "@/components/fab-dock";
 import { PlanBanner } from "@/components/plan-banner";
@@ -73,15 +76,17 @@ export default async function QaSeccion(props: {
       ? { plan: "trial", estado: "trial", trialTerminaAt: "2026-01-01T00:00:00Z", periodoTerminaAt: null }
       : USUARIO_DEMO.suscripcion,
   };
+  const novedades = novedadesPara(user, { vistas: 0, cartelAt: null, usuarioDesde: "2026-01-01T00:00:00Z" });
   const pantalla = armar(seccion, sp, d, user, hoy);
   if (!pantalla) notFound();
 
   return (
     <CategoriasProvider categorias={CATEGORIAS_DEFAULT}>
-      <TopNav user={user} logoUrl={null} nombre="Tekly Demo" adminPlataforma={false} resoluciones={[]} />
+      <TopNav user={user} logoUrl={null} nombre="Tekly Demo" adminPlataforma={false} resoluciones={[]} novedades={novedades} />
       <PlanBanner suscripcion={user.suscripcion} esAdmin={rol === "admin"} />
       {pantalla}
       <FabDock roles={user.roles} />
+      {sp.cartel && <CartelNovedades novedades={novedadesDelCartel(novedades, null)} />}
     </CategoriasProvider>
   );
 }
@@ -97,6 +102,12 @@ function armar(
   const admin = user.rol === "admin";
   const rubros = rubroLabels(CATEGORIAS_DEFAULT);
   switch (seccion) {
+    case "novedades":
+      return (
+        <Section title="Novedades">
+          <ListaNovedades novedades={novedadesPara(user, undefined)} />
+        </Section>
+      );
     case "dashboard": {
       const mes = dash.mesDashboard(typeof sp.mes === "string" ? sp.mes : undefined, hoy);
       const agenda = dash.agendaDelLocal(d.tickets, d.turnos, hoy);

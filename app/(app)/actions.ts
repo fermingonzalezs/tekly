@@ -11,6 +11,7 @@ import {
   type AuthResult,
 } from "@/lib/auth";
 import { crearReporteBug, marcarResolucionesVistas } from "@/lib/db/reportes";
+import { marcarNovedadesLeidas } from "@/lib/db/novedades";
 import {
   buscarGlobal,
   type ResultadoBusqueda,
@@ -78,4 +79,10 @@ export async function reportarBugAction(descripcion: string, accion: string) {
 export async function marcarResolucionesVistasAction(ids: string[]): Promise<void> {
   await requireUser();
   await marcarResolucionesVistas(ids.slice(0, 50));
+}
+
+/** Leyó las novedades hasta ese número (campanita o cartel de entrada). Sin
+ * `revalidatePath`: la pantalla ya refleja el cambio. */
+export async function marcarNovedadesLeidasAction(hasta: number, cartel = false): Promise<void> {
+  await marcarNovedadesLeidas(hasta, cartel);
 }

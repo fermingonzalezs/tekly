@@ -1,3 +1,4 @@
+import type { LecturaNovedades } from "@/lib/novedades";
 import type { Suscripcion } from "@/lib/planes";
 
 export type Rol = "admin" | "vendedor" | "tecnico";
@@ -29,6 +30,8 @@ export type SessionUser = {
    * (`user_metadata.debe_crear_contrasena`): el layout `(app)` lo manda a
    * `/bienvenida` hasta que la cree. */
   debeCrearContrasena: boolean;
+  /** Hasta dónde leyó las novedades (`lib/novedades.ts`). Ausente en la demo. */
+  novedades?: LecturaNovedades;
 };
 
 export type AuthResult = { error: string | null };

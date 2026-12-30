@@ -4,6 +4,8 @@ import { esAdminPlataforma, requireUser } from "@/lib/auth";
 import { requiereAceptarTerminos } from "@/lib/legal";
 import { getNegocio } from "@/lib/db/configuracion";
 import { listResolucionesPropias } from "@/lib/db/reportes";
+import { novedadesDeCampanita, novedadesDelCartel, novedadesPara } from "@/lib/novedades";
+import { CartelNovedades } from "@/components/novedades/cartel-novedades";
 import { TopNav } from "@/components/topnav";
 import { Toaster } from "@/components/notifications/toaster";
 import { RealtimeProvider } from "@/components/notifications/realtime-provider";
@@ -36,6 +38,8 @@ export default async function AppLayout({
   // Privacidad al primer ingreso (solo cuando los textos ya no son borrador).
   if (requiereAceptarTerminos(user.terminosVersion)) redirect("/aceptar-terminos");
 
+  const novedades = novedadesPara(user, user.novedades);
+
   return (
     <RealtimeProvider organizationId={user.organizationId}>
       <CategoriasProvider categorias={categorias}>
@@ -45,6 +49,7 @@ export default async function AppLayout({
         nombre={negocio.nombre}
         adminPlataforma={esAdminPlataforma(user.email)}
         resoluciones={resoluciones}
+        novedades={novedadesDeCampanita(novedades)}
       />
       <PlanBanner suscripcion={user.suscripcion} esAdmin={tieneRol(user, "admin")} />
       <Suspense>
@@ -52,6 +57,7 @@ export default async function AppLayout({
       </Suspense>
       {children}
       <Toaster esAdmin={tieneRol(user, "admin")} />
+      <CartelNovedades novedades={novedadesDelCartel(novedades, user.novedades?.cartelAt ?? null)} />
       <FabDock roles={user.roles} />
       </CategoriasProvider>
     </RealtimeProvider>

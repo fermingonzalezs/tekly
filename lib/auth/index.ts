@@ -104,6 +104,9 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
       alias: string | null;
       instagram: string | null;
       terminos_version: string | null;
+      novedades_vistas: number | null;
+      novedades_cartel_at: string | null;
+      created_at: string;
       organizations: {
         nombre: string;
         plan: string;
@@ -133,6 +136,11 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
       periodoTerminaAt: org?.periodo_termina_at ?? null,
     },
     debeCrearContrasena: user.user_metadata?.debe_crear_contrasena === true,
+    novedades: {
+      vistas: profile.novedades_vistas ?? 0,
+      cartelAt: profile.novedades_cartel_at ?? null,
+      usuarioDesde: profile.created_at,
+    },
   };
 });
 

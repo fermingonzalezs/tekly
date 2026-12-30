@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { BookOpen, Rocket, Users } from "lucide-react";
+import { BookOpen, Rocket, Sparkles, Users } from "lucide-react";
 import { SECTION_WRAP } from "@/components/marketing/ui/section-heading";
+import { appUrl } from "@/lib/marketing/app-url";
 import { BuscadorAyuda } from "@/components/ayuda/buscador";
 import {
   SECCION_LABEL,
@@ -46,6 +47,12 @@ export default function AyudaHome() {
           ¿En qué te damos una mano?
         </h1>
         <BuscadorAyuda indice={indice} />
+        <a
+          href={appUrl("/novedades")}
+          className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
+        >
+          <Sparkles className="h-4 w-4" /> Ver las novedades de Tekly
+        </a>
       </div>
 
       {/* Accesos rápidos por rol */}

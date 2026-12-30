@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bell, CheckCircle2, X } from "lucide-react";
+import Link from "next/link";
+import { Bell, CheckCircle2, Sparkles, X } from "lucide-react";
 import { describe, type AppEvent, type ToastView } from "@/lib/realtime";
 import { useRealtime } from "@/components/notifications/realtime-provider";
-import { marcarResolucionesVistasAction } from "@/app/(app)/actions";
+import { marcarNovedadesLeidasAction, marcarResolucionesVistasAction } from "@/app/(app)/actions";
 import { fmtDateSlash } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import type { NovedadVista } from "@/lib/novedades";
 import type { ResolucionReporte } from "@/lib/types";
 
 type Notif = ToastView & { id: number; ts: number; read: boolean };
@@ -24,12 +26,15 @@ function ago(ts: number, now: number) {
 export function NotificationsBell({
   esAdmin,
   resoluciones = [],
+  novedades = [],
 }: {
   esAdmin: boolean;
   /** Respuestas a «Reportar un problema» del usuario (persistidas, vienen del
    * server en cada carga). Las no vistas cuentan como no leídas hasta que se
    * abre la campanita. */
   resoluciones?: ResolucionReporte[];
+  /** Novedades de Tekly; las nuevas cuentan como no leídas hasta abrirla. */
+  novedades?: NovedadVista[];
 }) {
   const { subscribe } = useRealtime();
   const [list, setList] = useState<Notif[]>([]);
@@ -41,6 +46,9 @@ export function NotificationsBell({
   // Respuesta abierta en el modal (click en la notificación).
   const [detalle, setDetalle] = useState<ResolucionReporte | null>(null);
   const noVistas = resoluciones.filter((r) => !r.visto && !vistasAhora.has(r.id));
+  // Las que ya se vieron en esta sesión, por número.
+  const [novedadLeida, setNovedadLeida] = useState(0);
+  const nuevas = novedades.filter((n) => n.nueva && n.numero > novedadLeida);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const ref = useRef<HTMLDivElement>(null);
@@ -75,7 +83,7 @@ export function NotificationsBell({
     };
   }, [open]);
 
-  const unread = list.filter((n) => !n.read).length + noVistas.length;
+  const unread = list.filter((n) => !n.read).length + noVistas.length + nuevas.length;
 
   function abrirCerrar() {
     if (!open && noVistas.length > 0) {
@@ -84,6 +92,11 @@ export function NotificationsBell({
       setVistasAhora((prev) => new Set([...prev, ...ids]));
       // Best-effort: si falla, vuelven a aparecer como nuevas en la próxima carga.
       void marcarResolucionesVistasAction(ids).catch(() => {});
+    }
+    if (!open && nuevas.length > 0) {
+      setResaltadas((prev) => new Set([...prev, ...nuevas.map((n) => `novedad-${n.numero}`)]));
+      setNovedadLeida(nuevas[0].numero);
+      void marcarNovedadesLeidasAction(nuevas[0].numero).catch(() => {});
     }
     if (open) setResaltadas(new Set());
     setOpen((v) => !v);
@@ -131,6 +144,29 @@ export function NotificationsBell({
             )}
           </div>
           <div className="max-h-[22rem] overflow-y-auto">
+            {novedades.map((n) => (
+              <Link
+                key={n.numero}
+                href="/novedades"
+                onClick={() => {
+                  setOpen(false);
+                  setResaltadas(new Set());
+                }}
+                className={cn(
+                  "flex items-start gap-2.5 border-b border-neutral-50 px-4 py-2.5 transition-colors hover:bg-neutral-50",
+                  resaltadas.has(`novedad-${n.numero}`) && "bg-accent-soft/60",
+                )}
+              >
+                <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                <div className="min-w-0 flex-1 text-start">
+                  <p className="text-[13px] font-semibold leading-snug text-neutral-900">{n.titulo}</p>
+                  <p className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-neutral-500">
+                    {fmtDateSlash(n.fecha)}
+                    <span className="font-semibold text-accent">Ver novedades</span>
+                  </p>
+                </div>
+              </Link>
+            ))}
             {resoluciones.map((r) => (
               <button
                 key={r.id}
@@ -158,7 +194,7 @@ export function NotificationsBell({
                 </div>
               </button>
             ))}
-            {list.length === 0 && resoluciones.length === 0 && (
+            {list.length === 0 && resoluciones.length === 0 && novedades.length === 0 && (
               <p className="px-4 py-10 text-center text-sm text-neutral-500">
                 Sin notificaciones todavía.
               </p>

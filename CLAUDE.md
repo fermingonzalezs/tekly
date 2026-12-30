@@ -198,6 +198,27 @@ vendedor/técnico (`articuloDeSeccion` filtra por rol). Videos ≤ 90 s con
 `<video preload="metadata">`; si se agrega un reproductor de terceros, hay
 que actualizar `/cookies` (plan 012).
 
+### Novedades (29/12)
+
+Boletín de cambios para los usuarios. **El texto vive en `NOVEDADES`
+(`lib/novedades.ts`, puro, con test)**, versionado con el código: un cambio que
+el usuario nota → sumar una entrada (número correlativo, la más nueva primero,
+en lenguaje de usuario, 3 a 5 puntos) y **mostrarle el texto al dueño antes de
+subirlo**. `roles` por punto: a un vendedor nunca ganancia, margen ni costo (lo
+controla un test). `cartel: true` solo en lo importante; el resto va solo a la
+campanita y al historial.
+
+- **Cartel «Qué hay de nuevo»** (`CartelNovedades`, layout `(app)`): una vez por
+  usuario, junta lo no leído y no sale más de uno por semana
+  (`novedadesDelCartel`). **Campanita**: nuevas + último mes, se marcan leídas
+  al abrirla. **`/novedades`**: historial (menú del usuario y Ayuda).
+- `profiles.novedades_vistas` (hasta qué número leyó) y `novedades_cartel_at`,
+  escritas por service role (`lib/db/novedades.ts`); llegan en
+  `SessionUser.novedades`. Lo publicado hasta el día del alta del usuario no
+  cuenta como nuevo.
+- El filtro por rol se hace en el server: no importar `NOVEDADES` desde un
+  client component. QA: `/qa/app/dashboard?cartel=1&rol=vendedor`.
+
 ### Demo sin cuenta (plan 014)
 
 `/demo` (redirige a `/demo/dashboard`) y `/demo/ventas` son públicas, sin

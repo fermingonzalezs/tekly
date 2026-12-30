@@ -16,6 +16,7 @@ import { UserMenu } from "@/components/auth/user-menu";
 import { MobileNavDrawer } from "@/components/mobile-nav-drawer";
 import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
+import type { NovedadVista } from "@/lib/novedades";
 
 export function TopNav({
   user,
@@ -23,10 +24,13 @@ export function TopNav({
   nombre,
   adminPlataforma = false,
   resoluciones = [],
+  novedades = [],
 }: {
   user: SessionUser;
   /** Respuestas a reportes propios (campanita). */
   resoluciones?: ResolucionReporte[];
+  /** Novedades de Tekly para su rol (campanita). */
+  novedades?: NovedadVista[];
   /** Email en `PLATFORM_ADMIN_EMAILS`: el menú ofrece el panel `/admin`. */
   adminPlataforma?: boolean;
   /** Logo de la organización (Configuración → Datos del negocio) -- null
@@ -153,7 +157,7 @@ export function TopNav({
 
         <div className="ml-auto flex shrink-0 items-center gap-2.5">
           <DolarNavbar />
-          <NotificationsBell esAdmin={tieneRol(user, "admin")} resoluciones={resoluciones} />
+          <NotificationsBell esAdmin={tieneRol(user, "admin")} resoluciones={resoluciones} novedades={novedades} />
           <UserMenu user={user} adminPlataforma={adminPlataforma} />
         </div>
       </header>
