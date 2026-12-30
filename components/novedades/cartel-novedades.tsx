@@ -2,13 +2,15 @@
 
 import { useState } from "react";
 import { marcarNovedadesLeidasAction } from "@/app/(app)/actions";
+import { CarruselNovedades } from "@/components/novedades/carrusel-novedades";
 import { PuntosNovedad } from "@/components/novedades/puntos-novedad";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import type { NovedadVista } from "@/lib/novedades";
 
 /** «Qué hay de nuevo»: se abre al entrar, una vez por usuario, con todas las
- * novedades importantes que no leyó. Cerrarlo de cualquier forma las marca. */
+ * novedades importantes que no leyó (si son varias, en carrusel). Cerrarlo de
+ * cualquier forma las marca todas. */
 export function CartelNovedades({ novedades }: { novedades: NovedadVista[] }) {
   const [cerrado, setCerrado] = useState(false);
   if (novedades.length === 0) return null;
@@ -38,18 +40,11 @@ export function CartelNovedades({ novedades }: { novedades: NovedadVista[] }) {
         </>
       }
     >
-      <div className="space-y-6">
-        {novedades.map((n) => (
-          <section key={n.numero}>
-            {novedades.length > 1 && (
-              <p className="mb-3 border-b border-neutral-200 pb-1.5 text-sm font-semibold text-neutral-900">
-                {n.titulo}
-              </p>
-            )}
-            <PuntosNovedad puntos={n.puntos} />
-          </section>
-        ))}
-      </div>
+      {novedades.length > 1 ? (
+        <CarruselNovedades novedades={novedades} />
+      ) : (
+        <PuntosNovedad puntos={novedades[0].puntos} />
+      )}
     </Dialog>
   );
 }

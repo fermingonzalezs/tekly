@@ -209,15 +209,16 @@ controla un test). `cartel: true` solo en lo importante; el resto va solo a la
 campanita y al historial.
 
 - **Cartel «Qué hay de nuevo»** (`CartelNovedades`, layout `(app)`): una vez por
-  usuario, junta lo no leído y no sale más de uno por semana
+  usuario, junta lo no leído (**más de una pendiente → `CarruselNovedades`**,
+  una sola → lista normal) y no sale más de uno por semana
   (`novedadesDelCartel`). **Campanita**: nuevas + último mes, se marcan leídas
-  al abrirla. **`/novedades`**: historial (menú del usuario y Ayuda).
+  al abrirla. **`/novedades`**: historial de a 10 (menú del usuario y Ayuda).
 - `profiles.novedades_vistas` (hasta qué número leyó) y `novedades_cartel_at`,
   escritas por service role (`lib/db/novedades.ts`); llegan en
   `SessionUser.novedades`. Lo publicado hasta el día del alta del usuario no
   cuenta como nuevo.
 - El filtro por rol se hace en el server: no importar `NOVEDADES` desde un
-  client component. QA: `/qa/app/dashboard?cartel=1&rol=vendedor`.
+  client component. QA: `/qa/app/dashboard?cartel=1|varias&rol=vendedor`.
 
 ### Demo sin cuenta (plan 014)
 

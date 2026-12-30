@@ -76,6 +76,7 @@ export default async function QaSeccion(props: {
       ? { plan: "trial", estado: "trial", trialTerminaAt: "2026-01-01T00:00:00Z", periodoTerminaAt: null }
       : USUARIO_DEMO.suscripcion,
   };
+  // `?cartel=1` = una pendiente · `?cartel=varias` = carrusel · `?muchas=1` = historial paginado.
   const novedades = novedadesPara(user, { vistas: 0, cartelAt: null, usuarioDesde: "2026-01-01T00:00:00Z" });
   const pantalla = armar(seccion, sp, d, user, hoy);
   if (!pantalla) notFound();
@@ -86,7 +87,7 @@ export default async function QaSeccion(props: {
       <PlanBanner suscripcion={user.suscripcion} esAdmin={rol === "admin"} />
       {pantalla}
       <FabDock roles={user.roles} />
-      {sp.cartel && <CartelNovedades novedades={novedadesDelCartel(novedades, null)} />}
+      {sp.cartel && <CartelNovedades novedades={novedadesDelCartel(sp.cartel === "varias" ? novedades.map((n) => ({ ...n, cartel: true })) : novedades, null)} />}
     </CategoriasProvider>
   );
 }
@@ -105,7 +106,15 @@ function armar(
     case "novedades":
       return (
         <Section title="Novedades">
-          <ListaNovedades novedades={novedadesPara(user, undefined)} />
+          <ListaNovedades
+            novedades={
+              sp.muchas
+                ? Array.from({ length: 12 }, (_, i) =>
+                    novedadesPara(user, undefined).map((n) => ({ ...n, numero: 24 - i * 2 - (n.numero === 1 ? 1 : 0) })),
+                  ).flat()
+                : novedadesPara(user, undefined)
+            }
+          />
         </Section>
       );
     case "dashboard": {
