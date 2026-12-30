@@ -1,5 +1,6 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -51,11 +52,9 @@ export function ResumenesClient({
         aunque después se borre o edite algo.
       </p>
 
-      <div className="flex justify-end">
-        <Button icon={Plus} variant="tonal" onClick={() => setGenerando(true)}>
-          Generar resumen de un mes
-        </Button>
-      </div>
+      <AccionesSeccion className="md:justify-end">
+        <AccionIcono icon={Plus} nombre="Generar resumen de un mes" principal onClick={() => setGenerando(true)} />
+      </AccionesSeccion>
 
       <Card className="overflow-x-auto">
         <div className="px-5 pt-5">

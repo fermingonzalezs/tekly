@@ -1,5 +1,7 @@
 "use client";
 
+import { AccionIcono } from "@/components/ui/accion-icono";
+import { ConNombre } from "@/components/ui/con-nombre";
 import { Button, IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -219,15 +221,15 @@ export function CuentasCorrientesClient({
             </div>
           }
           accion={
-            <Button icon={Plus}
+            <AccionIcono
+              icon={Plus}
+              nombre="Nuevo movimiento"
+              principal
               onClick={() => {
                 setNuevoDefault(null);
                 setNuevoOpen(true);
               }}
-              variant="tonal" fullOnMobile
-            >
-              Nuevo movimiento
-            </Button>
+            />
           }
         />
       }
@@ -403,7 +405,15 @@ export function CuentasCorrientesClient({
                       {fmtUsd(m.montoUsd)}
                     </span>
                     {esAdmin && (
-                      <IconButton aria-label="Eliminar movimiento" icon={Trash2} variant="danger-ghost" size="sm" onClick={() => setConfirmDeleteId(m.id)} title="Eliminar movimiento" />
+                      <ConNombre nombre="Eliminar movimiento">
+                        <IconButton
+                          aria-label="Eliminar movimiento"
+                          icon={Trash2}
+                          variant="danger-ghost"
+                          size="sm"
+                          onClick={() => setConfirmDeleteId(m.id)}
+                        />
+                      </ConNombre>
                     )}
                   </div>
                 ))
@@ -457,7 +467,15 @@ export function CuentasCorrientesClient({
                       </td>
                       {esAdmin && (
                         <td className="px-2 py-1">
-                          <IconButton aria-label="Eliminar movimiento" icon={Trash2} variant="danger-ghost" size="sm" onClick={() => setConfirmDeleteId(m.id)} title="Eliminar movimiento" />
+                          <ConNombre nombre="Eliminar movimiento">
+                            <IconButton
+                              aria-label="Eliminar movimiento"
+                              icon={Trash2}
+                              variant="danger-ghost"
+                              size="sm"
+                              onClick={() => setConfirmDeleteId(m.id)}
+                            />
+                          </ConNombre>
                         </td>
                       )}
                     </tr>

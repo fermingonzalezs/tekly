@@ -768,9 +768,9 @@ export type Pago = {
    * para lo cobrado pero **no** genera otro movimiento. Lo arma el server. */
   senaTurnoId?: string;
   /** Pago cargado **en un ítem** de «Nueva venta» (21/12): índice del ítem
-   * en `Venta.items` (mismo orden). Solo informativo: lo cobrado se concilia
-   * contra el total de la venta, no por ítem. Ausente = pago general (seña,
-   * canje, ventas viejas). */
+   * en `Venta.items` (mismo orden). Un ítem puede tener varios: juntos dan su
+   * valor de venta (30/12). Ausente = pago general (seña o canje sin producto,
+   * venta cobrada toda junta, ventas viejas). */
   item?: number;
 };
 
@@ -786,6 +786,9 @@ export type VueltoVenta = {
   cotizacion?: number;
   /** Pesos entregados = `monto` del egreso de caja. Solo caja ARS. */
   montoArs?: number;
+  /** Ítem al que se le descuenta (índice, como `Pago.item`). Ausente = se
+   * reparte entre todos. */
+  item?: number;
 };
 
 /** Datos del equipo recibido en canje, cargados en el modal de "Nueva

@@ -1,5 +1,6 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { Button, IconButton } from "@/components/ui/button";
 import { useEffect, useState, useTransition } from "react";
 import { useVolverAlOnboarding } from "@/components/onboarding/volver-al-onboarding";
@@ -11,6 +12,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Wallet,
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
@@ -295,20 +297,15 @@ export function CajasClient({
   // «Nuevo movimiento» y «Nueva caja» quedan siempre a mano, en las tres
   // pestañas; cada pestaña puede sumar su propia acción (Conciliar cajas).
   const accionesCajas = (extra?: React.ReactNode) => (
-    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
+    <AccionesSeccion>
       {extra}
-      <Button icon={Plus} onClick={() => setNuevoOpen(true)} variant="tonal" fullOnMobile>
-        Nuevo movimiento
-      </Button>
-      <Button
-        icon={Plus}
+      <AccionIcono
+        icon={Wallet}
+        nombre="Nueva caja"
         onClick={() => setEditingCaja({ id: null, data: blankCaja })}
-        variant="tonal"
-        fullOnMobile
-      >
-        Nueva caja
-      </Button>
-    </div>
+      />
+      <AccionIcono icon={Plus} nombre="Nuevo movimiento" principal onClick={() => setNuevoOpen(true)} />
+    </AccionesSeccion>
   );
 
   const tabsEntidad = (
@@ -633,12 +630,7 @@ export function CajasClient({
             <BarraFiltros
               tabs={tabsEntidad}
               accion={accionesCajas(
-                <Button icon={ClipboardCheck}
-                  onClick={() => setConciliarOpen(true)}
-                  variant="tonal" fullOnMobile
-                >
-                  Conciliar cajas
-                </Button>,
+                <AccionIcono icon={ClipboardCheck} nombre="Conciliar cajas" onClick={() => setConciliarOpen(true)} />,
               )}
             />
           }

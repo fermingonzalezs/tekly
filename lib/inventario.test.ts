@@ -15,6 +15,7 @@ import {
   valorPorProveedor,
   diasEnStock,
   porPrecioDesc,
+  vendidosAlFinal,
   resumenStockUnidades,
   resumenStockOtros,
 } from "@/lib/inventario";
@@ -362,6 +363,16 @@ describe("porPrecioDesc", () => {
     const xs = [{ precioUsd: 300 }, { precioUsd: 900 }, { precioUsd: 500 }];
     expect(porPrecioDesc(xs).map((x) => x.precioUsd)).toEqual([900, 500, 300]);
     expect(xs[0].precioUsd).toBe(300);
+  });
+});
+
+describe("vendidosAlFinal", () => {
+  const xs = [celular("1", "vendido"), celular("2", "disponible"), celular("3", "en_revision")];
+  it("por defecto no muestra los vendidos", () => {
+    expect(vendidosAlFinal(xs, false).map((x) => x.id)).toEqual(["2", "3"]);
+  });
+  it("si se piden, van al final", () => {
+    expect(vendidosAlFinal(xs, true).map((x) => x.id)).toEqual(["2", "3", "1"]);
   });
 });
 

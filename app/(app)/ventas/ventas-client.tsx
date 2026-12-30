@@ -1,5 +1,7 @@
 "use client";
 
+import { AccionIcono } from "@/components/ui/accion-icono";
+import { ConNombre } from "@/components/ui/con-nombre";
 import { IconoCategoria } from "@/components/ui/icono-categoria";
 import { TiendaTag } from "@/components/ui/tienda-tag";
 
@@ -72,13 +74,8 @@ import { CanjeDetalleDialog } from "@/components/compras/canje-detalle-dialog";
 import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, fmtPorc } from "@/lib/format";
 import { coincideSerie, otroCostoPromedio } from "@/lib/otros";
 import {
-  descuentoEnUsd,
-  type DescuentoTipo,
   esVentaRegalo,
-  aplicarAjusteVenta,
   calcularMargenPct,
-  calcularRestante,
-  errorAjuste,
   cobradoNeto,
   montoConRecargo,
   recargoDePagos,
@@ -94,7 +91,12 @@ import {
   conRecargoEnItems,
   ingresoItem,
   descuentoSinDiferencia,
-  preciosConDiferencia,
+  preciosPorCobro,
+  partesSegunLista,
+  redondearSuma,
+  errorCobro,
+  TOLERANCIA_LISTA_USD,
+  type ModoCobro,
   costoUnitarioItem,
   detalleItemVenta,
   bateriaUsado,
@@ -168,13 +170,9 @@ import {
   contabilizadoEfectivo,
 } from "@/components/ui/check-contable";
 import {
-  diferenciaDeVenta,
-  montoDeTexto,
   precioMayoristaDe,
   precioOtroUsd,
   precioSegunModalidad,
-  textoDiferencia,
-  textoDeMonto,
 } from "@/lib/precios";
 import { filtrarDisponibles, vendible } from "@/lib/carrito-venta";
 import { useCategorias } from "@/components/categorias-provider";
@@ -366,7 +364,10 @@ export type CrearVentaInput = {
   modalidad: ModalidadVenta;
   /** Ítems con precio de lista; la diferencia va aparte. */
   items: VentaItem[];
-  /** Descuento sobre el total (U$, ≥ 0). El server lo prorratea. */
+  /** El valor de venta de cada producto sale de lo cobrado: los pagos de cada
+   * uno, o todos juntos repartidos según la lista. */
+  cobro: ModoCobro;
+  /** Lista − cobrado (solo UI: el server lo recalcula). */
   ajusteUsd: number;
   /** La venta entera es un regalo (total 0, sin pagos). Nueva venta ya no lo
    * ofrece (los regalos son por ítem); queda por compatibilidad. */
@@ -375,13 +376,11 @@ export type CrearVentaInput = {
   totalUsd: number;
   pagos: (Pago & { canje?: CanjeEquipo })[];
   /** Vuelto entregado (caja + U$); el server lee medio/moneda de la caja. */
-  vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago };
+  vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago; item?: number };
   /** «Pasar a venta» desde un turno: el server toma su seña y su reserva. */
   turnoId?: string;
   /** Aclaraciones libres (uso interno). */
   observaciones?: string;
-  /** Lo que sobró, aceptado en el cartel «¿Seguro…?» (U$, < 0; 0 = completo). */
-  diferenciaAceptadaUsd?: number;
   margenPct: number;
   tipo: "venta" | "reparacion";
   dolarVenta: number;
@@ -581,8 +580,15 @@ export function VentasClient({
       const { entran, afuera } = filtrarDisponibles(leerCarrito(), {
         celulares: new Set(celulares.filter((c) => vendible(c.estado)).map((c) => c.id)),
         notebooks: new Set(notebooks.filter((n) => vendible(n.estado)).map((n) => n.id)),
+        otros,
       });
-      setPrecarga({ items: entran.map((i) => ({ tipo: i.tipo, id: i.id })) });
+      setPrecarga({
+        items: entran.map((i) =>
+          i.tipo === "otro"
+            ? { tipo: "otro", id: i.id, serial: i.serial, cantidad: 1 }
+            : { tipo: i.tipo, id: i.id },
+        ),
+      });
       setPrecargaDeCarrito(true);
       avisarAfuera(afuera.map((i) => i.nombre));
     } else if (searchParams.get("turno")) {
@@ -1048,9 +1054,7 @@ export function VentasClient({
               </>
             }
             accion={
-              <Button icon={Plus} onClick={() => setCreating(true)} variant="tonal" fullOnMobile>
-                Nueva venta
-              </Button>
+              <AccionIcono icon={Plus} nombre="Nueva venta" principal onClick={() => setCreating(true)} />
             }
             chips={
               hayFiltrosActivos(filtros) ? (
@@ -1708,10 +1712,18 @@ function ItemsVendidosTabla({
               <p className="text-xs text-neutral-500">
                 {v.id} · {v.fecha} · {v.cliente}
               </p>
-              <IconButton aria-label="Imprimir garantía" icon={ShieldCheck} variant="ghost" size="sm" onClick={(e) => {
-                  e.stopPropagation();
-                  onGarantia(v, i);
-                }} title="Imprimir garantía" />
+              <ConNombre nombre="Imprimir garantía">
+                <IconButton
+                  aria-label="Imprimir garantía"
+                  icon={ShieldCheck}
+                  variant="ghost"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onGarantia(v, i);
+                  }}
+                />
+              </ConNombre>
             </div>
             <div className="mt-1 flex items-start justify-between gap-2">
               <p className="min-w-0 truncate text-sm font-medium text-neutral-900">
@@ -1799,17 +1811,18 @@ function ItemsVendidosTabla({
                   </td>
                 )}
                 <td className="w-px whitespace-nowrap px-5 py-2 text-center">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onGarantia(v, i);
-                    }}
-                    title="Imprimir garantía"
-                    aria-label={`Imprimir garantía de ${v.id}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-accent-soft hover:text-accent"
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                  </button>
+                  <ConNombre nombre="Imprimir garantía">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onGarantia(v, i);
+                      }}
+                      aria-label={`Imprimir garantía de ${v.id}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-accent-soft hover:text-accent"
+                    >
+                      <ShieldCheck className="h-4 w-4" />
+                    </button>
+                  </ConNombre>
                 </td>
               </tr>
             ))}
@@ -2128,33 +2141,26 @@ function cajaLabel(p: Pago, cajas: Caja[]): string {
   return p.caja === "ars" ? "Caja en pesos" : "Caja en dólares";
 }
 
-/** Medio(s) con que se cobró un ítem, con su recargo si tuvo. */
-function MediosDeItem({ pagos }: { pagos: Pago[] }) {
+/** Cómo se pagó un ítem: un renglón por pago, medio y monto (recargo
+ * incluido) lado a lado, para que con varios se lea cuál es cuál. */
+function PagosDeItem({ pagos }: { pagos: Pago[] }) {
   if (pagos.length === 0) return <span className="text-neutral-500">—</span>;
   return (
-    <span className="inline-flex flex-col items-center gap-1">
+    <span className="inline-grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1.5">
       {pagos.map((p, k) => (
-        <span key={k} className="inline-flex flex-col items-center gap-0.5">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-            <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[p.medio].tone])} />
-            {medioPagoCfg[p.medio].label}
+        <span key={k} className="contents">
+          <span className="flex flex-col items-start gap-0.5">
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+              <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[p.medio].tone])} />
+              {p.sena ? "Seña · " : ""}
+              {medioPagoCfg[p.medio].label}
+            </span>
+            {!!p.recargoPct && (
+              <span className="text-[11px] font-normal text-neutral-500">+{p.recargoPct}% recargo</span>
+            )}
           </span>
-          {!!p.recargoPct && (
-            <span className="text-[11px] font-normal text-neutral-500">+{p.recargoPct}% recargo</span>
-          )}
+          <MontoDoble monto={montoDoblePago(p)} align="end" />
         </span>
-      ))}
-    </span>
-  );
-}
-
-/** Lo que pagó el cliente por un ítem, recargo incluido. */
-function CobradoDeItem({ pagos, align }: { pagos: Pago[]; align: "center" | "end" }) {
-  if (pagos.length === 0) return <span className="font-normal text-neutral-500">—</span>;
-  return (
-    <span className={cn("inline-flex flex-col gap-1", align === "center" ? "items-center" : "items-end")}>
-      {pagos.map((p, k) => (
-        <MontoDoble key={k} monto={montoDoblePago(p)} align={align} />
       ))}
     </span>
   );
@@ -2245,7 +2251,8 @@ function VentaDetalle({
         </p>
         <Card className="divide-y divide-neutral-100 overflow-hidden md:hidden">
           {venta.items.map((i, idx) => (
-            <div key={idx} className="flex items-center justify-between gap-2 px-3 py-2">
+            <div key={idx} className="px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="min-w-0 truncate text-sm text-neutral-900">
@@ -2261,9 +2268,13 @@ function VentaDetalle({
                 ×{i.cantidad}
               </span>
               {porItem ? (
-                <span className="flex shrink-0 flex-col items-end gap-1 text-sm font-semibold">
-                  <CobradoDeItem pagos={porItem[idx]} align="end" />
-                  <MediosDeItem pagos={porItem[idx]} />
+                <span className="flex shrink-0 flex-col items-end text-sm font-semibold tabular-nums">
+                  {i.regalo ? "—" : fmtUsd(i.cantidad * i.precioUsd)}
+                  {i.precioListaUsd !== undefined && (
+                    <span className="text-[11px] font-normal text-neutral-500">
+                      lista {fmtUsd(i.cantidad * i.precioListaUsd)}
+                    </span>
+                  )}
                 </span>
               ) : (
               <span className="flex shrink-0 flex-col items-end text-sm font-semibold tabular-nums">
@@ -2281,13 +2292,18 @@ function VentaDetalle({
               </span>
               )}
             </div>
+            {porItem && porItem[idx].length > 0 && (
+              <div className="mt-1.5 text-[13px]">
+                <PagosDeItem pagos={porItem[idx]} />
+              </div>
+            )}
+            </div>
           ))}
           {generales.map((p, k) => (
             <div key={`g-${k}`} className="flex items-center justify-between gap-2 px-3 py-2.5">
               <span className="text-sm text-neutral-800">{nombrePagoGeneral(p)}</span>
-              <span className="flex shrink-0 flex-col items-end gap-1 text-sm font-semibold">
-                <CobradoDeItem pagos={[p]} align="end" />
-                <MediosDeItem pagos={[p]} />
+              <span className="shrink-0 text-[13px]">
+                <PagosDeItem pagos={[p]} />
               </span>
             </div>
           ))}
@@ -2302,7 +2318,7 @@ function VentaDetalle({
           {(!!venta.ajusteUsd || !!venta.diferenciaUsd || recargo > 0) && (
             <>
               <div className="flex items-center justify-between gap-2 px-3 py-1.5 text-[13px] text-neutral-600">
-                <span>{porItem ? "Precio de los productos" : "Subtotal"}</span>
+                <span>Precio de lista</span>
                 <span className="tabular-nums">
                   {fmtUsd(venta.totalUsd + (venta.ajusteUsd ?? 0))}
                 </span>
@@ -2360,14 +2376,14 @@ function VentaDetalle({
                 {puedeVerCosto && (
                   <th className="px-4 py-2 text-center">Costo</th>
                 )}
-                <th className="px-4 py-2 text-center">Precio</th>
+                <th className="px-4 py-2 text-center">{porItem ? "Lista" : "Precio"}</th>
                 {porItem ? (
                   <>
-                    <th className="px-4 py-2 text-center">Medio</th>
-                    <th className="px-4 py-2 text-center">Cobrado</th>
+                    <th className="px-4 py-2 text-center">Cómo se pagó</th>
+                    <th className="px-4 py-2 text-center">Valor de venta</th>
                   </>
                 ) : (
-                  <th className="px-4 py-2 text-center">Subtotal</th>
+                  <th className="px-4 py-2 text-center">Valor de venta</th>
                 )}
               </tr>
             </thead>
@@ -2413,10 +2429,10 @@ function VentaDetalle({
                   {porItem ? (
                     <>
                       <td className="whitespace-nowrap px-4 py-2.5">
-                        <MediosDeItem pagos={porItem[idx]} />
+                        <PagosDeItem pagos={porItem[idx]} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 font-semibold">
-                        <CobradoDeItem pagos={porItem[idx]} align="center" />
+                      <td className="whitespace-nowrap px-4 py-2.5 font-semibold tabular-nums">
+                        {i.regalo ? "—" : fmtUsd(i.cantidad * i.precioUsd)}
                       </td>
                     </>
                   ) : (
@@ -2437,11 +2453,9 @@ function VentaDetalle({
                     {nombrePagoGeneral(p)}
                   </td>
                   <td className="px-4 py-2.5">
-                    <MediosDeItem pagos={[p]} />
+                    <PagosDeItem pagos={[p]} />
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-semibold">
-                    <CobradoDeItem pagos={[p]} align="center" />
-                  </td>
+                  <td className="px-4 py-2.5 text-xs text-neutral-500">Repartido</td>
                 </tr>
               ))}
               {vueltoFila && (
@@ -2450,13 +2464,18 @@ function VentaDetalle({
                     Vuelto
                   </td>
                   <td className="px-4 py-2.5">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
-                      <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[vueltoFila.medio].tone])} />
-                      {medioPagoCfg[vueltoFila.medio].label}
+                    <span className="inline-flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
+                        <span className={cn("h-1.5 w-1.5 rounded-full", dotClass[medioPagoCfg[vueltoFila.medio].tone])} />
+                        {medioPagoCfg[vueltoFila.medio].label}
+                      </span>
+                      <MontoDoble monto={montoDobleVuelto(vueltoFila)} align="end" negativo />
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 font-semibold">
-                    <MontoDoble monto={montoDobleVuelto(vueltoFila)} align="center" negativo />
+                  <td className="px-4 py-2.5 text-xs text-neutral-500">
+                    {vueltoFila.item !== undefined && venta.items[vueltoFila.item]
+                      ? detalleItemVenta(venta.items[vueltoFila.item])
+                      : "Repartido"}
                   </td>
                 </tr>
               )}
@@ -2467,7 +2486,7 @@ function VentaDetalle({
                       className="px-4 py-2 text-[13px]"
                       colSpan={columnas}
                     >
-                      {porItem ? "Precio de los productos" : "Subtotal"}
+                      Precio de lista
                     </td>
                     <td className="px-4 py-2 text-center text-[13px] tabular-nums">
                       {fmtUsd(venta.totalUsd + (venta.ajusteUsd ?? 0))}
@@ -2786,6 +2805,11 @@ type DraftItem = VentaItem & {
   precioStockArs?: number;
 };
 
+const MODOS_COBRO: { value: ModoCobro; label: string }[] = [
+  { value: "separado", label: "Por producto" },
+  { value: "junto", label: "Todo junto" },
+];
+
 /** Costo / ganancia / margen de la venta que se está cargando (solo
  * admin/técnico). Los ítems sin costo no entran en el cálculo y se avisan. */
 function RentabilidadEnVivo({
@@ -2841,123 +2865,48 @@ function RentabilidadEnVivo({
     </div>
   );
 }
-/** `itemK`: el pago se cargó en ese ítem (`DraftItem._k`); sin `itemK` es
- * un pago general (seña o canje). */
-type DraftPago = Pago & { _k: string; canje?: CanjeEquipo; itemK?: string };
-type DraftVuelto = { medio: MedioPago; cajaId: string; caja: "usd" | "ars"; montoUsd: number };
+/** `itemK`: el pago se cargó en ese ítem (`DraftItem._k`). `junto`: es de la
+ * venta cobrada toda junta. Sin ninguno es una seña o un canje; `paraK` dice a
+ * qué producto va (ausente = se reparte entre todos). */
+type DraftPago = Pago & {
+  _k: string;
+  canje?: CanjeEquipo;
+  itemK?: string;
+  junto?: boolean;
+  paraK?: string;
+};
+type DraftVuelto = {
+  medio: MedioPago;
+  cajaId: string;
+  caja: "usd" | "ars";
+  montoUsd: number;
+  paraK?: string;
+};
 
 /** Selects de la tabla de cobro: centrados, letra 13px y poco relleno para que
  * «💳 Tarjeta de crédito» o el nombre de la caja entren. */
 const SELECT_COBRO =
   "w-full min-w-0 !text-center ![text-align-last:center] !pl-3 !pr-7 !text-[13px]";
 /** Fila de la tabla de cobro: desde `lg` es una fila de tabla; en pantallas más
- * chicas, una grilla de 2 columnas (no hay scroll horizontal). */
+ * chicas, una grilla (medio y tachito arriba, caja y monto abajo) sin scroll
+ * horizontal. Las celdas se ordenan con `order-*` solo ahí. */
 const FILA_COBRO =
-  "relative grid grid-cols-2 gap-x-2.5 gap-y-2 px-3.5 pb-2 pt-3 lg:table-row lg:p-0";
-const TD_COBRO = "block min-w-0 align-top lg:table-cell lg:px-1.5 lg:pb-1.5 lg:pt-2.5";
-const TD_ITEM = TD_COBRO + " col-span-2 pr-9 lg:!pl-3.5 lg:pr-1.5 lg:pt-3";
+  "grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_2.25rem] items-start gap-x-2 gap-y-2 px-3.5 pb-1 pt-2.5 lg:table-row lg:p-0";
+const TD_COBRO = "block min-w-0 align-top lg:table-cell lg:px-1.5 lg:pb-0.5 lg:pt-2.5";
+const TD_ITEM = TD_COBRO + " order-1 lg:!pl-3.5 lg:pt-3.5";
+/** Fondo alternado por **producto** (no por fila: cada uno ocupa varias). */
+const fondoCobro = (impar: boolean): React.CSSProperties => ({
+  backgroundImage: "none",
+  backgroundColor: impar ? "color-mix(in srgb, var(--accent-soft) 55%, transparent)" : "transparent",
+});
 /** Renglón chico bajo una casilla; alto fijo para que la fila no salte. */
 const SUB_COBRO = "mt-0.5 block min-h-[1rem] text-[11px] leading-4 tabular-nums text-neutral-500";
 
-/** Nombre de la columna arriba de la casilla, solo cuando no se ve el thead. */
-function LabelCobro({ children }: { children: string }) {
-  return (
-    <span
-      aria-hidden
-      className="mb-1 block text-center text-[11px] font-semibold uppercase tracking-wider text-neutral-500 lg:hidden"
-    >
-      {children}
-    </span>
-  );
-}
-
-/** Casilla con la moneda (o %) elegible adentro: botones + monto. */
-function CasillaMoneda<T extends string>({
-  valor,
-  opciones,
-  onCambiar,
-  etiqueta,
-  className,
-  children,
-}: {
-  valor: T;
-  opciones: { valor: T; texto: string; nombre: string }[];
-  onCambiar: (v: T) => void;
-  etiqueta: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex h-[42px] items-center rounded-[14px] border border-neutral-300 bg-white/70 pl-1 transition-colors focus-within:border-accent",
-        className,
-      )}
-    >
-      <div role="group" aria-label={etiqueta} className="flex shrink-0 gap-0.5">
-        {opciones.map((o) => (
-          <button
-            key={o.valor}
-            type="button"
-            aria-label={o.nombre}
-            aria-pressed={o.valor === valor}
-            onClick={() => onCambiar(o.valor)}
-            className={cn(
-              "h-8 w-9 rounded-[10px] text-[13px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40",
-              o.valor === valor
-                ? "bg-accent-soft text-accent"
-                : "text-neutral-500 hover:text-neutral-800",
-            )}
-          >
-            {o.texto}
-          </button>
-        ))}
-      </div>
-      {children}
-    </div>
-  );
-}
-const MONEDAS_PRECIO: { valor: "usd" | "ars"; texto: string; nombre: string }[] = [
-  { valor: "usd", texto: "U$", nombre: "Dólares" },
-  { valor: "ars", texto: "$", nombre: "Pesos" },
-];
-const TIPOS_DESCUENTO: { valor: DescuentoTipo; texto: string; nombre: string }[] = [
-  ...MONEDAS_PRECIO,
-  { valor: "pct", texto: "%", nombre: "Porcentaje" },
-];
-const INPUT_CASILLA =
-  "!h-full w-full min-w-0 flex-1 !rounded-[14px] !border-0 !bg-transparent text-sm tabular-nums text-neutral-900 outline-none";
-
-/** Monto en dólares con miles al salir de la casilla; mientras se escribe
- * muestra lo tipeado (acepta coma decimal). */
-function InputUsd({
-  valor,
-  onCambiar,
-  className,
-  ...props
-}: {
-  valor: number;
-  onCambiar: (n: number) => void;
-  className?: string;
-  "aria-label": string;
-}) {
-  const [texto, setTexto] = useState<string | null>(null);
-  return (
-    <input
-      type="text"
-      inputMode="decimal"
-      placeholder="0"
-      value={texto ?? textoDeMonto(valor)}
-      onChange={(e) => {
-        const limpio = e.target.value.replace(/[^\d.,]/g, "");
-        setTexto(limpio);
-        onCambiar(montoDeTexto(limpio));
-      }}
-      onBlur={() => setTexto(null)}
-      className={className}
-      {...props}
-    />
-  );
+/** «U$ 50 menos que la lista» / «Igual a la lista». */
+function textoVsLista(valorUsd: number, listaUsd: number): string {
+  const d = valorUsd - listaUsd;
+  if (Math.abs(d) < TOLERANCIA_LISTA_USD) return "Igual a la lista";
+  return `${fmtUsd(Math.abs(d))} ${d < 0 ? "menos" : "más"} que la lista`;
 }
 
 type CatItem = {
@@ -3482,16 +3431,20 @@ function NuevaVentaDialog({
       return [p.tipo === "otro" ? { ...draft, cantidad: p.cantidad } : draft];
     }),
   );
-  // Pago por ítem (21/12): cada ítem arranca con una fila de pago vacía (la
-  // primera caja); se completa a mano, no hay «Saldar». Las vacías no se
-  // mandan.
-  const pagoVacio = (itemK: string): DraftPago =>
+  // Cada ítem arranca con una fila de pago vacía (la primera caja) y puede
+  // sumar más; se completan a mano, no hay «Saldar». Las vacías no se mandan.
+  const pagoVacio = (itemK?: string): DraftPago =>
     ({
       _k: rid(),
       ...destinoPago(cajasActivas.find((c) => c.medioPago !== "canje")?.id ?? "cuenta_corriente"),
       montoUsd: 0,
       itemK,
     }) as DraftPago;
+  // Cómo se cobra (30/12): los pagos de cada producto, o todos juntos.
+  const [modo, setModo] = useState<ModoCobro>("separado");
+  /** Firma de los pagos que armó el último cambio de modo: si nadie los tocó,
+   * volver al otro modo deja lo que se había cargado ahí. */
+  const [firmaModo, setFirmaModo] = useState<string | null>(null);
   const [pagos, setPagos] = useState<DraftPago[]>(() =>
     items.filter((i) => !i.regalo).map((i) => pagoVacio(i._k)),
   );
@@ -3533,54 +3486,17 @@ function NuevaVentaDialog({
     );
     setCotizacion(nueva);
   }
-  // Descuento sobre el total: monto fijo en U$, en $ (se convierte con la
-  // cotización de la venta) o porcentaje. Solo descuenta.
-  const [descuentoTipo, setDescuentoTipo] = useState<DescuentoTipo>("usd");
-  const [descuentoValor, setDescuentoValor] = useState("");
   const [observaciones, setObservaciones] = useState("");
   const [canjeModalKey, setCanjeModalKey] = useState<string | null>(null);
   const [confirmMonto, setConfirmMonto] = useState(false);
   const [errorCrear, setErrorCrear] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  // ── Diferencia (descuento/recargo) y regalo de la venta (plan 026) ──
   const puedeVerCosto = tieneRol(user, "admin", "tecnico");
   const costoRepuesto = (id: string) => repuestos.find((r) => r.id === id)?.costoUsd;
-  const subtotalPrecio = items.reduce((a, i) => a + i.cantidad * i.precioUsd, 0);
-  // Los regalos (ítems de regalo, del stock) no suman al subtotal ni
-  // reciben descuento; conservan su costo, que baja la ganancia.
-  const ajustePedido = descuentoEnUsd(
-    descuentoTipo,
-    montoDeTexto(descuentoValor),
-    subtotalPrecio,
-    dolarVenta,
-  );
-  /** U$ ↔ $ convierte lo cargado; entrar o salir de % lo vacía (un «50» en
-   * dólares no puede terminar siendo 50 %). */
-  function cambiarTipoDescuento(tipo: DescuentoTipo) {
-    if (tipo === descuentoTipo) return;
-    const monto = montoDeTexto(descuentoValor);
-    setDescuentoValor(
-      tipo === "pct" || descuentoTipo === "pct" || !monto
-        ? ""
-        : tipo === "ars"
-          ? fmtNum(Math.round(monto * dolarVenta))
-          : textoDeMonto(ajustePedido),
-    );
-    setDescuentoTipo(tipo);
-  }
-  const errorAjusteMsg = errorAjuste(subtotalPrecio, ajustePedido);
-  const resultadoAjuste = aplicarAjusteVenta(
-    items.map((i) => ({ cantidad: i.cantidad, precioUsd: i.precioUsd, regalo: i.regalo })),
-    errorAjusteMsg ? 0 : ajustePedido,
-  );
-  const totalPrecio = resultadoAjuste.totalUsd;
-  const ajusteAplicado = resultadoAjuste.ajusteUsd;
-  const itemsConCosto = items.map((i, k) => ({
-    ...i,
-    precioUsd: resultadoAjuste.items[k].precioUsd,
-    costoUsd: costoUnitarioItem(i, costoRepuesto),
-  }));
+  // Los regalos no se cobran y conservan su costo, que baja la ganancia.
+  const itemsConCosto = items.map((i) => ({ ...i, costoUsd: costoUnitarioItem(i, costoRepuesto) }));
+  const cobrables = items.filter((i) => !i.regalo);
   // Venta de regalo: todos los ítems son regalo → total 0, no se cobra.
   const ventaRegalo = esVentaRegalo(items);
   // Seña del turno de origen («Pasar a venta»): ya está en caja, cuenta como
@@ -3589,16 +3505,20 @@ function NuevaVentaDialog({
   // Las filas de pago vacías de los ítems no cuentan (ni se mandan).
   const pagosEfectivos = ventaRegalo
     ? []
-    : pagos.filter((p) => p.montoUsd > 0 || p.medio === "canje" || p.sena);
+    : pagos.filter(
+        (p) =>
+          (modo === "junto" ? !p.itemK : !p.junto) &&
+          (p.montoUsd > 0 || p.medio === "canje" || p.sena),
+      );
   /** Índice del ítem en el que se cargó un pago (`Pago.item`). */
   const indiceDePago = (itemK?: string) => {
     const idx = itemK ? items.findIndex((i) => i._k === itemK) : -1;
     return idx >= 0 ? idx : undefined;
   };
-  // El recargo de los medios suma a la ganancia.
-  const pagosDeItems = pagosEfectivos.map((p) => ({ ...p, item: indiceDePago(p.itemK) }));
-  const rentabilidad = margenVenta(conRecargoEnItems(itemsConCosto, pagosDeItems));
-  const margenPct = rentabilidad.margenPct ?? 0;
+  const pagosDeItems = pagosEfectivos.map((p) => ({
+    ...p,
+    item: modo === "junto" ? undefined : indiceDePago(p.itemK ?? p.paraK),
+  }));
   const pagosConSenaTurno =
     senaTurnoUsd > 0
       ? [...pagosEfectivos, { montoUsd: senaTurnoUsd, medio: "pesos" as const }]
@@ -3615,14 +3535,29 @@ function NuevaVentaDialog({
     )
     .filter(Boolean);
   const vueltoEfectivo = ventaRegalo ? null : vuelto;
-  const restante = calcularRestante(totalPrecio, pagosConSenaTurno, vueltoEfectivo?.montoUsd ?? 0);
-  // Resumen del cobro: subtotales según la moneda del precio final y lo
-  // cobrado (menos el vuelto) por moneda, como entró a cada caja.
-  const cobrables = items.filter((i) => !i.regalo);
-  const itemsEnPesos = cobrables.filter((i) => i.precioArs !== undefined);
-  const itemsEnDolares = cobrables.filter((i) => i.precioArs === undefined);
-  const subtotalArs = itemsEnPesos.reduce((a, i) => a + i.cantidad * (i.precioArs ?? 0), 0);
-  const subtotalUsd = itemsEnDolares.reduce((a, i) => a + i.cantidad * i.precioUsd, 0);
+  const itemVuelto = modo === "junto" ? undefined : indiceDePago(vueltoEfectivo?.paraK);
+  // Valor de venta de cada producto: la suma de lo que se cobró por él (misma
+  // cuenta que `createVenta`).
+  const cobro = preciosPorCobro(
+    itemsConCosto,
+    [
+      ...pagosDeItems,
+      ...(senaTurnoUsd > 0 ? [{ montoUsd: senaTurnoUsd }] : []),
+      ...(vueltoEfectivo ? [{ montoUsd: -vueltoEfectivo.montoUsd, item: itemVuelto }] : []),
+    ],
+    modo,
+  );
+  const listaDe = (i: DraftItem) => (i.regalo ? 0 : i.cantidad * i.precioUsd);
+  const partesLista = partesSegunLista(items);
+  const totalLista = items.reduce((a, i) => a + listaDe(i), 0);
+  const totalPrecio = cobro.totalUsd;
+  // Barra del cobro: cuánto va contra el precio de lista. Es solo una guía, no
+  // frena la venta (el total es lo que se cobró).
+  const faltaLista = totalLista - totalPrecio;
+  const enLista = Math.abs(faltaLista) < TOLERANCIA_LISTA_USD;
+  const avanceCobro =
+    totalLista > 0 ? Math.min(100, Math.max(0, (totalPrecio / totalLista) * 100)) : enLista ? 100 : 0;
+  // Lo cobrado (menos el vuelto) por moneda, como entró a cada caja.
   const movimientosCobro = [
     ...pagosEfectivos.map((p) => ({ ars: p.caja === "ars", usd: p.montoUsd })),
     { ars: false, usd: senaTurnoUsd },
@@ -3639,20 +3574,20 @@ function NuevaVentaDialog({
       .filter(Boolean)
       .join(" + ") || fmtUsd(0);
   const hayCobro = senaTurnoUsd > 0 || pagosEfectivos.some((p) => p.montoUsd > 0);
-  const pagoCompleto = hayCobro && Math.abs(restante) < 0.005;
-  const avanceCobro =
-    totalPrecio > 0
-      ? Math.max(0, Math.min(100, ((totalPrecio - restante) / totalPrecio) * 100))
-      : 0;
-  const hayExtras =
-    !ventaRegalo &&
-    (senaTurnoUsd > 0 || !!vueltoEfectivo || pagos.some((p) => p.sena || p.medio === "canje"));
+  const recargoCobro = recargoDePagos(pagosEfectivos);
+  // El recargo de los medios suma a la ganancia. Sin nada cobrado todavía, es
+  // la que quedaría vendiendo a precio de lista.
+  const rentabilidad = margenVenta(
+    hayCobro || ventaRegalo ? conRecargoEnItems(cobro.items, pagosDeItems) : itemsConCosto,
+  );
+  const margenPct = rentabilidad.margenPct ?? 0;
   const clienteNombre = cliente?.nombre ?? "";
 
   const motivo = errorClienteNuevo(cliente) ?? motivoNoConfirmable({
     clienteNombre,
     vendedorNombre: vendedores.find((v) => v.id === vendedorSel)?.nombre ?? "",
-    items: items.map((i) => ({ detalle: i.detalle, precioUsd: i.precioUsd, regalo: i.regalo })),
+    // El precio sale de lo cobrado: acá no hay un precio que validar.
+    items: items.map((i) => ({ detalle: i.detalle, precioUsd: 1, regalo: i.regalo })),
     pagos: [
       ...pagosEfectivos.map((p) => ({
         montoUsd: p.montoUsd,
@@ -3663,16 +3598,13 @@ function NuevaVentaDialog({
       ...(senaTurnoUsd > 0 ? [{ montoUsd: senaTurnoUsd, medio: "pesos" as const }] : []),
     ],
     vuelto: vueltoEfectivo ?? undefined,
-    subtotalUsd: subtotalPrecio,
-    ajusteUsd: ajustePedido,
-    totalPrecio,
-    // Lo que falta bloquea (se cobra o se pasa a descuento); lo que sobra se
-    // confirma con el cartel y queda como `Venta.diferenciaUsd`.
+    // El total es lo que se cobró: nunca falta ni sobra.
+    totalPrecio: cobradoNeto(pagosConSenaTurno, vueltoEfectivo?.montoUsd ?? 0),
     permitirSobrante: !ventaRegalo,
-  });
+  }) ?? (ventaRegalo ? null : errorCobro(items, cobro.valores, modo));
   const valid = motivo === null;
   // Dos pasos (21/12): «Datos de la venta» (cliente, datos, ítems) y «Cobro»
-  // (una fila por ítem: precio final, medio, caja y cobrado). Lo que falta en
+  // (los pagos, que dan el valor de venta de cada producto). Lo que falta en
   // el paso 1 se valida con la misma regla, como si fuera un regalo (corta
   // antes de precios y pagos).
   const [paso, setPaso] = useState<"datos" | "cobro">("datos");
@@ -3686,46 +3618,92 @@ function NuevaVentaDialog({
       totalPrecio: 0,
       regalo: true,
     });
-  /** Pasa al cobro dejando **un** pago por ítem cobrable (crea el que falte y
-   * saca los de ítems que ya no están o pasaron a regalo). */
+  /** Pasa al cobro con al menos una fila de pago por ítem cobrable (y saca las
+   * de ítems que ya no están o pasaron a regalo). */
   function irACobro() {
-    setPagos((ps) => {
-      const cobrables = items.filter((i) => !i.regalo);
-      const vistos = new Set<string>();
-      const quedan = ps.filter((x) => {
-        if (!x.itemK) return true;
-        if (!cobrables.some((i) => i._k === x.itemK) || vistos.has(x.itemK)) return false;
-        vistos.add(x.itemK);
-        return true;
-      });
-      return [...quedan, ...cobrables.filter((i) => !vistos.has(i._k)).map((i) => pagoVacio(i._k))];
-    });
+    // Con un solo producto las dos formas son la misma.
+    const separado = modo === "junto" && cobrables.length < 2;
+    const base = separado ? pagosParaModo("separado") : pagos;
+    const quedan = base.filter((x) => !x.itemK || cobrables.some((i) => i._k === x.itemK));
+    setPagos([
+      ...quedan,
+      ...cobrables.filter((i) => !quedan.some((x) => x.itemK === i._k)).map((i) => pagoVacio(i._k)),
+    ]);
+    if (separado) setModo("separado");
     setPaso("cobro");
   }
-  // Solo lo que sobra: con un faltante la venta no se confirma.
-  const diferenciaPendiente = ventaRegalo
-    ? 0
-    : Math.min(0, diferenciaDeVenta(totalPrecio, totalPrecio - restante));
-  /** Lo que falta cobrar pasa a ser descuento (en U$, sumado al que haya). */
-  function pasarADescuento() {
-    setDescuentoTipo("usd");
-    setDescuentoValor(textoDeMonto(ajustePedido + restante));
+
+  const firmaPagos = (ps: DraftPago[], m: ModoCobro) =>
+    JSON.stringify(
+      ps
+        .filter((p) => (m === "junto" ? p.junto : p.itemK))
+        .map((p) => [p.itemK, p.medio, p.cajaId, p.montoUsd]),
+    );
+  /** Pagos al pasar a `destino`: lo ya cargado se conserva. A «junto», los de
+   * la misma caja se suman; a «separado», cada uno se parte según la lista. */
+  function pagosParaModo(destino: ModoCobro): DraftPago[] {
+    if (firmaModo === firmaPagos(pagos, modo)) return pagos;
+    const resto = pagos.filter((p) => !p.itemK && !p.junto);
+    if (destino === "junto") {
+      const juntos: DraftPago[] = [];
+      for (const p of pagos) {
+        if (!p.itemK || p.montoUsd <= 0) continue;
+        const igual = juntos.find((x) => x.medio === p.medio && x.cajaId === p.cajaId);
+        if (igual) igual.montoUsd += p.montoUsd;
+        else juntos.push({ ...p, _k: rid(), itemK: undefined, junto: true });
+      }
+      if (juntos.length === 0) juntos.push({ ...pagoVacio(), junto: true });
+      return [...resto, ...pagos.filter((p) => p.itemK), ...juntos];
+    }
+    const partes = partesSegunLista(cobrables);
+    const separados = pagos
+      .filter((p) => p.junto && p.montoUsd > 0)
+      .flatMap((p) => {
+        // En la moneda de la caja, para no perder un peso ni un centavo.
+        const escala = p.caja === "ars" ? dolarVenta : 100;
+        const montos = redondearSuma(partes.map((x) => x * p.montoUsd * escala));
+        return cobrables.map((i, k) => ({
+          ...p,
+          _k: rid(),
+          junto: undefined,
+          itemK: i._k,
+          montoUsd: montos[k] / escala,
+        }));
+      });
+    return [
+      ...resto,
+      ...cobrables.flatMap((i) => {
+        const suyos = separados.filter((p) => p.itemK === i._k);
+        return suyos.length > 0 ? suyos : [pagoVacio(i._k)];
+      }),
+      ...pagos.filter((p) => p.junto),
+    ];
   }
-  // Rentabilidad en vivo con lo cobrado de más ya sumado (mismo reparto que
-  // hará `createVenta`).
-  const rentabilidadFinal =
-    diferenciaPendiente !== 0 && !errorAjusteMsg
-      ? margenVenta(
-          conRecargoEnItems(
-            preciosConDiferencia(
-              items.map((i) => ({ ...i, costoUsd: costoUnitarioItem(i, costoRepuesto) })),
-              ajustePedido,
-              totalPrecio - restante,
-            ).items,
-            pagosDeItems,
-          ),
-        )
-      : rentabilidad;
+  function cambiarModo(destino: ModoCobro) {
+    if (destino === modo) return;
+    const nuevos = pagosParaModo(destino);
+    setPagos(nuevos);
+    setFirmaModo(firmaPagos(nuevos, destino));
+    setModo(destino);
+  }
+  /** Otra fila de pago, en una caja que todavía no se usó ahí. */
+  function agregarPago(itemK?: string) {
+    setPagos((ps) => {
+      const usadas = ps.filter((p) => (itemK ? p.itemK === itemK : p.junto)).map((p) => p.cajaId);
+      const libre = cajasActivas.find((c) => c.medioPago !== "canje" && !usadas.includes(c.id));
+      return [
+        ...ps,
+        { ...pagoVacio(itemK), ...(libre ? destinoPago(libre.id) : {}), junto: itemK ? undefined : true },
+      ];
+    });
+  }
+  /** Productos que quedan con un valor distinto a la lista: se avisa antes de
+   * confirmar. */
+  const distintosALista = items.flatMap((i, k) =>
+    !i.regalo && Math.abs(cobro.valores[k] - listaDe(i)) >= TOLERANCIA_LISTA_USD
+      ? [{ _k: i._k, detalle: i.detalle, valor: cobro.valores[k], lista: listaDe(i) }]
+      : [],
+  );
 
   /** Mayorista efectivo de un equipo del stock (el propio o el de su
    * variante); `null` en el resto o si no hay uno cargado. */
@@ -3807,20 +3785,13 @@ function NuevaVentaDialog({
       },
     ]);
   }
-  const updItem = (k: string, patch: Partial<DraftItem>) =>
-    setItems((p) => p.map((i) => (i._k === k ? { ...i, ...patch } : i)));
   const rmItem = (k: string) => {
     setItems((p) => p.filter((i) => i._k !== k));
-    setPagos((p) => p.filter((x) => x.itemK !== k));
+    setPagos((p) =>
+      p.filter((x) => x.itemK !== k).map((x) => (x.paraK === k ? { ...x, paraK: undefined } : x)),
+    );
+    setVuelto((v) => (v?.paraK === k ? { ...v, paraK: undefined } : v));
   };
-  /** Moneda del precio final de un ítem: a pesos convierte el U$ actual con
-   * la cotización de la venta; a dólares deja el U$ que tenía. */
-  const cambiarMonedaPrecio = (it: DraftItem, moneda: "usd" | "ars") =>
-    updItem(it._k, {
-      precioArs: moneda === "ars" ? Math.round(it.precioUsd * dolarVenta) || undefined : undefined,
-      precioManual: true,
-    });
-
   const updPago = (k: string, patch: Partial<DraftPago>) =>
     setPagos((p) => p.map((x) => (x._k === k ? { ...x, ...patch } : x)));
   const rmPago = (k: string) => setPagos((p) => p.filter((x) => x._k !== k));
@@ -3843,7 +3814,7 @@ function NuevaVentaDialog({
     cajasSenaVuelto.find((c) => c.medioPago === medio) ??
     cajasSenaVuelto[0];
   const pagoSena = pagos.find((p) => p.sena);
-  const pagosCanje = pagos.filter((p) => !p.itemK && !p.sena);
+  const pagosCanje = pagos.filter((p) => p.medio === "canje");
   // Fila «Seña» (siempre visible): «Sin seña» la saca; elegir un medio la
   // agrega o le cambia el medio.
   const elegirMedioSena = (medio: MedioPago | "") =>
@@ -3874,7 +3845,14 @@ function NuevaVentaDialog({
   const elegirMedioVuelto = (medio: MedioPago | "") =>
     setVuelto((v) =>
       medio
-        ? vueltoDeMedio(medio, v?.montoUsd ?? (restante < 0 ? Math.abs(restante) : 0), v?.cajaId)
+        ? {
+            ...vueltoDeMedio(
+              medio,
+              v?.montoUsd ?? (totalPrecio - totalLista >= TOLERANCIA_LISTA_USD ? totalPrecio - totalLista : 0),
+              v?.cajaId,
+            )!,
+            paraK: v?.paraK,
+          }
         : null,
     );
 
@@ -3893,28 +3871,24 @@ function NuevaVentaDialog({
           modalidad,
           items: items.map(({ _k, origen, precioListaCat, precioMayoristaCat, precioManual, reservado, estadoEquipo, precioStockArs, precioArs, ...i }) => ({
             ...i,
-            // Precio final en pesos: el server lo vuelve a convertir con la
-            // cotización de la venta.
-            precioArs: i.regalo ? undefined : precioArs,
-            // El server prorratea la diferencia: se manda el precio final.
+            // `precioUsd` va con el precio de lista: el valor de venta lo
+            // calcula el server con lo cobrado.
             costoUsd: costoUnitarioItem(i, costoRepuesto),
             categoria: origen,
           })),
-          ajusteUsd: ajusteAplicado,
+          cobro: modo,
+          ajusteUsd: cobro.ajusteUsd,
           totalUsd: totalPrecio,
           // Cada pago de un ítem lleva su índice (`Pago.item`).
-          pagos: pagosEfectivos.map(({ _k, itemK, ...p }) => {
-            const idx = indiceDePago(itemK);
-            return idx !== undefined ? { ...p, item: idx } : p;
-          }),
+          pagos: pagosDeItems.map(({ _k, itemK, junto, paraK, ...p }) => p),
           vuelto: vueltoEfectivo
             ? {
                 cajaId: vueltoEfectivo.cajaId,
                 montoUsd: vueltoEfectivo.montoUsd,
                 medio: vueltoEfectivo.medio,
+                item: itemVuelto,
               }
             : undefined,
-          diferenciaAceptadaUsd: diferenciaPendiente,
           observaciones: observaciones.trim() || undefined,
           turnoId: precarga.turno?.id,
           margenPct: Math.round(margenPct * 10) / 10,
@@ -4056,7 +4030,116 @@ function NuevaVentaDialog({
   const otraMoneda = (usd: number, ars: boolean) =>
     usd > 0 ? `≈ ${ars ? fmtUsd(usd) : fmtArs(Math.round(usd * dolarVenta))}` : "";
 
-  /** Fila de la venta entera (seña, vuelto o canje) en la tabla de cobro. */
+  /** Celdas medio · caja · cobrado · quitar de una fila de cobro. */
+  function celdasPago(x: {
+    medio: React.ReactNode;
+    caja: React.ReactNode;
+    monto: React.ReactNode;
+    /** Nombre accesible del tachito; sin él, la fila no se puede quitar. */
+    quitarLabel?: string;
+    quitar?: () => void;
+  }) {
+    const conQuitar = !!x.quitar && !!x.quitarLabel;
+    return (
+      <>
+        <td className={cn(TD_COBRO, "order-3", conQuitar ? "col-span-2" : "col-span-3")}>{x.medio}</td>
+        <td className={TD_COBRO + " order-5"}>{x.caja}</td>
+        <td className={TD_COBRO + " order-5 col-span-2"}>{x.monto}</td>
+        <td className={cn(TD_COBRO, "order-4 lg:!px-0", !conQuitar && "hidden")}>
+          {conQuitar && (
+            <IconButton
+              aria-label={x.quitarLabel!}
+              icon={Trash2}
+              variant="danger-ghost"
+              size="md"
+              onClick={x.quitar}
+            />
+          )}
+        </td>
+      </>
+    );
+  }
+
+  /** Bloque de filas de pago (de un producto o de toda la venta) con su
+   * «Agregar pago». `cabecera` y `valor` ocupan todas las filas. */
+  function filasPago(x: {
+    key: string;
+    pagos: DraftPago[];
+    etiqueta: string;
+    impar: boolean;
+    cabecera: React.ReactNode;
+    valor?: React.ReactNode;
+    agregar: () => void;
+  }) {
+    const filas = x.pagos.length + 1;
+    const fondo = fondoCobro(x.impar);
+    return [
+      ...x.pagos.map((p, n) => {
+        const etiqueta = x.pagos.length > 1 ? `${x.etiqueta} · pago ${n + 1}` : x.etiqueta;
+        const { quitar, ...partes } = partesPago(p, etiqueta);
+        return (
+          <tr key={p._k} className={cn(FILA_COBRO, n === 0 && "border-t border-neutral-200 first:border-t-0")} style={fondo}>
+            {n === 0 && (
+              <td
+                rowSpan={filas}
+                className={cn(TD_ITEM, x.valor === undefined && "col-span-3")}
+                style={AL_PRINCIPIO}
+              >
+                {x.cabecera}
+              </td>
+            )}
+            {celdasPago({
+              ...partes,
+              quitar,
+              quitarLabel: x.pagos.length > 1 ? `Quitar · ${etiqueta}` : undefined,
+            })}
+            {n === 0 && x.valor !== undefined && (
+              <td rowSpan={filas} className={TD_COBRO + " order-2 col-span-2 !text-end lg:!text-center lg:pt-3"}>
+                {x.valor}
+              </td>
+            )}
+          </tr>
+        );
+      }),
+      <tr key={`${x.key}-agregar`} className="block px-3.5 pb-2 lg:table-row lg:p-0" style={fondo}>
+        <td colSpan={4} className="block lg:table-cell lg:px-1.5 lg:pb-2" style={AL_PRINCIPIO}>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            icon={Plus}
+            onClick={x.agregar}
+            aria-label={`Agregar pago · ${x.etiqueta}`}
+          >
+            Agregar pago
+          </Button>
+        </td>
+      </tr>,
+    ];
+  }
+
+  /** A qué producto va una seña, un vuelto o un canje (solo cobrando por
+   * separado y con más de un producto). */
+  function selectPara(titulo: string, valor: string | undefined, onCambiar: (k?: string) => void) {
+    if (modo === "junto" || cobrables.length < 2) return null;
+    return (
+      <Select
+        value={valor ?? ""}
+        onChange={(e) => onCambiar(e.target.value || undefined)}
+        className={SELECT_COBRO + " mt-1.5"}
+        aria-label={`A qué producto va · ${titulo}`}
+      >
+        <option value="">Repartir entre todos</option>
+        {cobrables.map((i) => (
+          <option key={i._k} value={i._k}>
+            {i.detalle}
+          </option>
+        ))}
+      </Select>
+    );
+  }
+
+  /** Fila de una seña, un vuelto o un canje en la tabla de cobro. */
   function filaExtra(x: {
     key: string;
     icono: typeof DollarSign;
@@ -4065,43 +4148,68 @@ function NuevaVentaDialog({
     medio: React.ReactNode;
     caja: React.ReactNode;
     monto: React.ReactNode;
-    labelMonto: string;
+    para?: React.ReactNode;
     quitar?: () => void;
   }) {
     const Icono = x.icono;
     return (
-      <tr key={x.key} className={FILA_COBRO}>
-        <td colSpan={2} className={TD_ITEM} style={AL_PRINCIPIO}>
+      <tr key={x.key} className={FILA_COBRO + " border-t border-neutral-200"} style={fondoCobro(false)}>
+        <td className={TD_ITEM + " col-span-3 lg:!pb-2.5"} style={AL_PRINCIPIO}>
           <span className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-900">
             <Icono aria-hidden className="h-4 w-4 shrink-0 text-accent" />
             {x.titulo}
           </span>
           <span className={SUB_COBRO}>{x.detalle}</span>
+          {x.para}
         </td>
-        <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
-          <LabelCobro>Medio</LabelCobro>
-          {x.medio}
-        </td>
-        <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
-          <LabelCobro>Caja</LabelCobro>
-          {x.caja}
-        </td>
-        <td className={TD_COBRO + " col-span-2"}>
-          <LabelCobro>{x.labelMonto}</LabelCobro>
-          {x.monto}
-        </td>
-        <td className="absolute right-2 top-2 block lg:static lg:table-cell lg:pr-2 lg:pt-3 lg:align-top">
-          {x.quitar && (
-            <IconButton
-              aria-label={`Quitar · ${x.titulo}`}
-              icon={Trash2}
-              variant="danger-ghost"
-              size="md"
-              onClick={x.quitar}
-            />
-          )}
-        </td>
+        {celdasPago({ ...x, quitarLabel: `Quitar · ${x.titulo}` })}
+        {modo === "separado" && <td className="hidden lg:table-cell" />}
       </tr>
+    );
+  }
+
+  /** «seña y canje»: los cobros que no son de un pago del producto. */
+  const nombresGenerales = [
+    (pagoSena || senaTurnoUsd > 0) && "seña",
+    pagosCanje.length > 0 && "canje",
+    vueltoEfectivo && "vuelto",
+  ]
+    .filter(Boolean)
+    .join(" y ");
+  /** Valor de venta de un producto: lo que se cobró por él, contra la lista. */
+  function valorDeItem(it: DraftItem, k: number) {
+    const valor = cobro.valores[k];
+    const propios = pagosEfectivos.filter((p) => p.itemK === it._k);
+    const usd = propios.filter((p) => p.caja !== "ars").reduce((a, p) => a + p.montoUsd, 0);
+    const ars = Math.round(
+      propios.filter((p) => p.caja === "ars").reduce((a, p) => a + p.montoUsd, 0) * dolarVenta,
+    );
+    const otros = valor - propios.reduce((a, p) => a + p.montoUsd, 0);
+    return (
+      <span className="block tabular-nums">
+        <span className="block font-grotesk text-xl font-semibold leading-tight text-neutral-900">
+          {fmtUsd(valor)}
+        </span>
+        {valor > 0 ? (
+          <>
+            {(usd > 0 || ars > 0) && (
+              <span className="block text-[11px] leading-4 text-neutral-500">
+                {[usd ? fmtUsd(usd) : "", ars ? fmtArs(ars) : ""].filter(Boolean).join(" + ")}
+              </span>
+            )}
+            {Math.abs(otros) >= TOLERANCIA_LISTA_USD && (
+              <span className="block text-[11px] leading-4 text-neutral-500">
+                {otros > 0 ? "+" : "−"} {fmtUsd(Math.abs(otros))} de {nombresGenerales}
+              </span>
+            )}
+            <span className="block text-xs font-semibold text-accent">
+              {textoVsLista(valor, listaDe(it))}
+            </span>
+          </>
+        ) : (
+          <span className="block text-[11px] leading-4 text-neutral-500">Sin cobrar</span>
+        )}
+      </span>
     );
   }
 
@@ -4118,9 +4226,8 @@ function NuevaVentaDialog({
   }
 
   function confirmarClick() {
-    // Sobra plata: primero el cartel «¿Seguro…?»; si se acepta, la
-    // venta se guarda con esa diferencia.
-    if (diferenciaPendiente !== 0) setConfirmMonto(true);
+    // Algún producto quedó con un valor distinto a la lista: primero se avisa.
+    if (!ventaRegalo && distintosALista.length > 0) setConfirmMonto(true);
     else submit();
   }
 
@@ -4157,10 +4264,6 @@ function NuevaVentaDialog({
           ) : !valid ? (
             <p aria-live="polite" className="mr-auto text-sm text-neutral-500">
               {motivo}
-            </p>
-          ) : diferenciaPendiente !== 0 ? (
-            <p aria-live="polite" className="mr-auto text-sm text-accent">
-              {textoDiferencia(diferenciaPendiente)}: se va a guardar como diferencia
             </p>
           ) : null}
           <Button onClick={() => setPaso("datos")} variant="outline" fullOnMobile disabled={pending}>
@@ -4378,109 +4481,113 @@ function NuevaVentaDialog({
         </>
         )}
 
-        {/* Paso 2 · Cobro: una fila por ítem (precio final, medio, caja y
-            cobrado), el total, lo general (seña, vuelto, canje, cotización) y
-            el aviso de si falta o sobra plata. */}
+        {/* Paso 2 · Cobro: los pagos (varios por producto, o de toda la venta
+            junta) y el valor de venta que le queda a cada uno. */}
         {paso === "cobro" && (
         <div className="space-y-3 lg:col-span-2">
+          {!ventaRegalo && cobrables.length > 1 && (
+            <div className="flex items-center justify-center gap-2 sm:justify-end">
+              <span className="text-xs text-neutral-500">Cobrar</span>
+              <div
+                role="group"
+                aria-label="Cómo se cobra"
+                className="inline-flex rounded-full bg-neutral-900/[0.06] p-0.5"
+              >
+                {MODOS_COBRO.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    aria-pressed={modo === m.value}
+                    onClick={() => cambiarModo(m.value)}
+                    className={cn(
+                      "h-7 rounded-full px-3 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/40",
+                      modo === m.value
+                        ? "bg-white font-semibold text-neutral-900 shadow-sm"
+                        : "font-medium text-neutral-600 hover:text-neutral-900",
+                    )}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white/70">
             <table className="block w-full text-sm lg:table lg:table-fixed">
               <colgroup className="hidden lg:table-column-group">
                 <col />
                 <col className="w-[11.5rem] xl:w-[13rem]" />
-                <col className="w-[11.5rem] xl:w-[13rem]" />
-                <col className="w-[9.5rem] xl:w-[10.5rem]" />
+                <col className="w-[9.5rem] xl:w-[11rem]" />
                 <col className="w-[8.5rem] xl:w-[10rem]" />
-                {hayExtras && <col className="w-12" />}
+                <col className="w-11" />
+                {modo === "separado" && <col className="w-[10.5rem] xl:w-[12rem]" />}
               </colgroup>
               <thead className="hidden lg:table-header-group">
                 <tr className="text-xs">
-                  <th className="px-3 py-2.5">Ítem</th>
-                  <th className="px-2 py-2.5">Precio final</th>
+                  <th className="px-3 py-2.5">{modo === "junto" ? "Pagos de la venta" : "Ítem"}</th>
                   <th className="px-2 py-2.5">Medio</th>
                   <th className="px-2 py-2.5">Caja</th>
                   <th className="px-2 py-2.5">Cobrado</th>
-                  {hayExtras && <th />}
+                  <th />
+                  {modo === "separado" && <th className="px-2 py-2.5">Valor de venta</th>}
                 </tr>
               </thead>
               <tbody className="block lg:table-row-group">
-                {items.map((it) => {
-                  const pago = pagos.find((x) => x.itemK === it._k);
-                  const partes = pago && !it.regalo ? partesPago(pago, it.detalle) : null;
-                  const enPesos = it.precioArs !== undefined;
-                  return (
-                    <tr key={it._k} className={FILA_COBRO}>
-                      <td className={TD_ITEM} style={AL_PRINCIPIO}>
-                        <span className="block text-[13px] font-medium uppercase leading-snug text-neutral-900 [overflow-wrap:anywhere]" title={it.detalle}>
+                {modo === "junto" && !ventaRegalo
+                  ? filasPago({
+                      key: "junto",
+                      pagos: pagos.filter((p) => p.junto),
+                      etiqueta: "Toda la venta",
+                      impar: false,
+                      cabecera: (
+                        <>
+                          <span className="block text-[13px] font-medium text-neutral-900">
+                            Lo que pagó el cliente
+                          </span>
+                          <span className={SUB_COBRO}>Por los {cobrables.length} productos juntos</span>
+                        </>
+                      ),
+                      agregar: () => agregarPago(),
+                    })
+                  : items.map((it, k) => {
+                      const nombre = (
+                        <span
+                          className="block text-[13px] font-medium uppercase leading-snug text-neutral-900 [overflow-wrap:anywhere]"
+                          title={it.detalle}
+                        >
                           {it.cantidad > 1 ? `${it.cantidad}x ` : ""}
                           {it.detalle}
                         </span>
-                        {!it.regalo && (
-                          <span className={SUB_COBRO}>Stock {precioStockTexto(it)}</span>
-                        )}
-                      </td>
-                      {it.regalo ? (
-                        <td colSpan={hayExtras ? 5 : 4} className={TD_COBRO + " col-span-2"}>
-                          <ChipRegalo /> <span className="text-[12px] text-neutral-500">no se cobra</span>
-                        </td>
-                      ) : (
-                        <>
-                          <td className={TD_COBRO + " col-span-2"}>
-                            <LabelCobro>Precio final</LabelCobro>
-                            <CasillaMoneda
-                              valor={enPesos ? "ars" : "usd"}
-                              opciones={MONEDAS_PRECIO}
-                              onCambiar={(m) => {
-                                if ((m === "ars") !== enPesos) cambiarMonedaPrecio(it, m);
-                              }}
-                              etiqueta={`Moneda del precio final de ${it.detalle}`}
-                            >
-                              {enPesos ? (
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  value={it.precioArs ? fmtNum(it.precioArs) : ""}
-                                  placeholder="0"
-                                  onChange={(e) => {
-                                    const ars = Number(e.target.value.replace(/\D/g, "")) || 0;
-                                    updItem(it._k, {
-                                      precioArs: ars,
-                                      precioUsd: dolarVenta > 0 ? Math.round((ars / dolarVenta) * 100) / 100 : 0,
-                                      precioManual: true,
-                                    });
-                                  }}
-                                  aria-label={`Precio final en pesos de ${it.detalle}`}
-                                  className={INPUT_CASILLA + " px-2 font-semibold !text-center"}
-                                />
-                              ) : (
-                                <InputUsd
-                                  valor={it.precioUsd}
-                                  onCambiar={(n) => updItem(it._k, { precioUsd: n, precioManual: true })}
-                                  aria-label={`Precio final en dólares de ${it.detalle}`}
-                                  className={INPUT_CASILLA + " px-2 font-semibold !text-center"}
-                                />
-                              )}
-                            </CasillaMoneda>
-                            <span className={SUB_COBRO}>{otraMoneda(it.precioUsd, enPesos)}</span>
-                          </td>
-                          <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
-                            <LabelCobro>Medio</LabelCobro>
-                            {partes?.medio}
-                          </td>
-                          <td className={TD_COBRO + " col-span-2 sm:col-span-1"}>
-                            <LabelCobro>Caja</LabelCobro>
-                            {partes?.caja}
-                          </td>
-                          <td className={TD_COBRO + " col-span-2"}>
-                            <LabelCobro>Cobrado</LabelCobro>
-                            {partes?.monto}
-                          </td>
-                          {hayExtras && <td className="hidden lg:table-cell" />}
-                        </>
-                      )}
-                    </tr>
-                  );
-                })}
+                      );
+                      if (it.regalo) {
+                        return (
+                          <tr
+                            key={it._k}
+                            className={FILA_COBRO + " border-t border-neutral-200 first:border-t-0"}
+                            style={fondoCobro(k % 2 === 1)}
+                          >
+                            <td className={TD_ITEM + " col-span-3"} style={AL_PRINCIPIO}>{nombre}</td>
+                            <td colSpan={5} className={TD_COBRO + " order-2 col-span-3 pb-2 lg:!pb-3 lg:!pt-3"}>
+                              <ChipRegalo /> <span className="text-xs text-neutral-500">no se cobra</span>
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filasPago({
+                        key: it._k,
+                        pagos: pagos.filter((p) => p.itemK === it._k),
+                        etiqueta: it.detalle,
+                        impar: k % 2 === 1,
+                        cabecera: (
+                          <>
+                            {nombre}
+                            <span className={SUB_COBRO}>Lista {precioStockTexto(it)}</span>
+                          </>
+                        ),
+                        valor: valorDeItem(it, k),
+                        agregar: () => agregarPago(it._k),
+                      });
+                    })}
                 {senaTurnoUsd > 0 &&
                   filaExtra({
                     key: "sena-turno",
@@ -4489,7 +4596,6 @@ function NuevaVentaDialog({
                     detalle: "Ya está en caja",
                     medio: <span className="flex h-[42px] items-center justify-center text-neutral-500">—</span>,
                     caja: <span className="flex h-[42px] items-center justify-center text-neutral-500">—</span>,
-                    labelMonto: "Seña",
                     monto: (
                       <span className="flex h-[42px] items-center justify-center font-semibold tabular-nums">
                         {fmtUsd(senaTurnoUsd)}
@@ -4503,7 +4609,7 @@ function NuevaVentaDialog({
                     icono: DollarSign,
                     titulo: "Seña",
                     detalle: "Lo que dejó el cliente",
-                    labelMonto: "Seña",
+                    para: selectPara("Seña", pagoSena.paraK, (paraK) => updPago(pagoSena._k, { paraK })),
                     ...partesPago(pagoSena, "Seña"),
                   })}
                 {vueltoEfectivo &&
@@ -4512,7 +4618,9 @@ function NuevaVentaDialog({
                     icono: Undo2,
                     titulo: "Vuelto",
                     detalle: "Lo que le devolvés",
-                    labelMonto: "Devuelto",
+                    para: selectPara("Vuelto", vueltoEfectivo.paraK, (paraK) =>
+                      setVuelto({ ...vueltoEfectivo, paraK }),
+                    ),
                     quitar: () => elegirMedioVuelto(""),
                     medio: (
                       <Select
@@ -4575,7 +4683,7 @@ function NuevaVentaDialog({
                       icono: Smartphone,
                       titulo,
                       detalle: p.canje ? resumenCanje(p.canje) : "Falta completar el equipo",
-                      labelMonto: "Valor del equipo",
+                      para: selectPara(titulo, p.paraK, (paraK) => updPago(p._k, { paraK })),
                       ...partesPago(p, titulo),
                     });
                   })}
@@ -4615,166 +4723,108 @@ function NuevaVentaDialog({
             )}
           </div>
 
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
-            <div className="rounded-2xl border border-neutral-200 bg-white/70 px-4 py-3 text-[13px] text-neutral-700">
-              {(itemsEnDolares.length > 0 || itemsEnPesos.length === 0) && (
-                <div className="flex min-h-[30px] items-center justify-between gap-3">
-                  <span>Subtotal en dólares</span>
-                  <span className="font-medium tabular-nums text-neutral-900">{fmtUsd(subtotalUsd)}</span>
-                </div>
-              )}
-              {itemsEnPesos.length > 0 && (
-                <div className="flex min-h-[30px] items-center justify-between gap-3">
-                  <span>Subtotal en pesos</span>
-                  <span className="font-medium tabular-nums text-neutral-900">{fmtArs(subtotalArs)}</span>
-                </div>
-              )}
-              {!ventaRegalo && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-start">
-                    Descuento
-                    {ajusteAplicado > 0 && (
-                      <span className="block text-[11px] leading-4 tabular-nums text-neutral-500">
-                        −{fmtUsd(ajusteAplicado)}
-                        {descuentoTipo !== "ars" && (
-                          <span className="hidden sm:inline">
-                            {" "}· −{fmtArs(Math.round(ajusteAplicado * dolarVenta))}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </span>
-                  <CasillaMoneda
-                    valor={descuentoTipo}
-                    opciones={TIPOS_DESCUENTO}
-                    onCambiar={cambiarTipoDescuento}
-                    etiqueta="Tipo de descuento"
-                    className="w-[13rem] shrink-0 sm:w-64"
-                  >
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={descuentoValor}
-                      onChange={(e) =>
-                        setDescuentoValor(
-                          descuentoTipo === "ars"
-                            ? textoDeMonto(Number(e.target.value.replace(/\D/g, "")) || 0)
-                            : e.target.value.replace(/[^\d.,]/g, ""),
-                        )
-                      }
-                      placeholder="0"
-                      className={INPUT_CASILLA + " pl-2 pr-3.5 !text-end"}
-                      aria-label={
-                        descuentoTipo === "pct"
-                          ? "Descuento en porcentaje"
-                          : descuentoTipo === "ars"
-                            ? "Descuento en pesos"
-                            : "Descuento en dólares"
-                      }
-                    />
-                  </CasillaMoneda>
-                </div>
-              )}
-              {!ventaRegalo && errorAjusteMsg && (
-                <p className="mt-1 text-end text-[11px] text-red-600">{errorAjusteMsg}</p>
-              )}
-              <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-neutral-200 pt-2.5">
-                <span className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
-                  Total
-                  {ventaRegalo && <ChipRegalo />}
-                </span>
-                <span className="text-end tabular-nums">
-                  <span className="block font-grotesk text-2xl font-semibold leading-tight text-neutral-900">
-                    {fmtUsd(totalPrecio)}
-                  </span>
-                  {totalPrecio > 0 && (
-                    <span className="text-xs text-neutral-500">{otraMoneda(totalPrecio, false)}</span>
-                  )}
-                </span>
-              </div>
+          {modo === "junto" && !ventaRegalo && (
+            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white/70">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="text-xs">
+                    <th className="px-3 py-2.5">Cómo se reparte</th>
+                    <th className="px-2 py-2.5">Lista</th>
+                    <th className="hidden px-2 py-2.5 sm:table-cell">Parte del total</th>
+                    <th className="px-2 py-2.5">Valor de venta</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((it, k) => (
+                    <tr key={it._k} className="border-t border-neutral-100">
+                      <td className="px-3.5 py-2.5 font-medium uppercase [overflow-wrap:anywhere]" style={AL_PRINCIPIO}>
+                        {it.cantidad > 1 ? `${it.cantidad}x ` : ""}
+                        {it.detalle}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5 tabular-nums">
+                        {it.regalo ? "—" : fmtUsd(listaDe(it))}
+                      </td>
+                      <td className="hidden px-2 py-2.5 tabular-nums sm:table-cell">
+                        {it.regalo ? "—" : fmtPorc(partesLista[k] * 100)}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-2.5 font-semibold tabular-nums">
+                        {it.regalo ? <ChipRegalo /> : fmtUsd(cobro.valores[k])}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          )}
 
-            <div className="flex flex-col gap-3">
-              {ventaRegalo ? (
-                <p className="flex flex-1 items-center justify-center rounded-2xl bg-accent-soft px-4 py-3 text-[13px] text-neutral-700">
-                  Venta de regalo: todos los ítems son regalo, no se cobra y no lleva pagos.
-                </p>
-              ) : (
-                /* Si falta plata no se puede confirmar: se cobra o se pasa a
-                   descuento. Si sobra, se confirma con aviso. */
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="flex-1 rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-start"
-                >
-                  {pagoCompleto ? (
-                    <p className="flex items-center gap-2 text-sm font-semibold text-accent">
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-white">
-                        <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={3} />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-2">
+            {ventaRegalo ? (
+              <p className="flex items-center justify-center rounded-2xl bg-accent-soft px-4 py-3 text-[13px] text-neutral-700">
+                Venta de regalo: todos los ítems son regalo, no se cobra y no lleva pagos.
+              </p>
+            ) : (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-accent/30 bg-accent-soft px-4 py-3 text-start tabular-nums"
+              >
+                <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                  <div>
+                    <span className="block text-[13px] font-semibold text-accent">Total de la venta</span>
+                    <span className="block font-grotesk text-2xl font-semibold leading-tight text-neutral-900">
+                      {fmtUsd(totalPrecio)}
+                    </span>
+                  </div>
+                  {enLista ? (
+                    <span className="flex items-center gap-1.5 pb-0.5 text-[13px] font-semibold text-accent">
+                      <span className="grid h-5 w-5 place-items-center rounded-full bg-accent text-white">
+                        <Check aria-hidden className="h-3 w-3" strokeWidth={3} />
                       </span>
                       Pago completo
-                    </p>
+                    </span>
                   ) : (
-                    <div className="flex flex-wrap items-end justify-between gap-x-3 tabular-nums text-accent">
-                      <span>
-                        <span className="block text-[13px] font-semibold">
-                          {restante >= 0 ? "Falta cobrar" : "Sobra"}
-                        </span>
-                        <span className="block font-grotesk text-2xl font-semibold leading-tight">
-                          U$ {textoDeMonto(Math.abs(restante)) || "0"}
-                        </span>
+                    <div className="text-end text-accent">
+                      <span className="block text-[13px] font-semibold">
+                        {faltaLista > 0 ? "Falta cobrar" : "Por encima de la lista"}
                       </span>
-                      <span className="font-grotesk text-base font-semibold">
-                        {otraMoneda(Math.abs(restante), false)}
+                      <span className="block font-grotesk text-lg font-semibold leading-tight">
+                        {fmtUsd(Math.abs(faltaLista))}
+                      </span>
+                      <span className="block text-xs text-neutral-600">
+                        {otraMoneda(Math.abs(totalLista - cobradoUsd - cobradoEn(true)), false)}
                       </span>
                     </div>
                   )}
-                  <div aria-hidden className="mb-1.5 mt-2.5 h-2 overflow-hidden rounded-full bg-white">
-                    <div
-                      className="h-full rounded-full bg-accent transition-all duration-150"
-                      style={{ width: `${avanceCobro}%` }}
-                    />
-                  </div>
-                  <p className="text-xs tabular-nums text-neutral-600">Cobrado {cobradoTexto}</p>
-                  {hayCobro && !pagoCompleto && (
-                    <p className="mt-1 text-xs text-neutral-700">
-                      {restante > 0
-                        ? "Para confirmar la venta, cobralo o pasalo a descuento."
-                        : "Podés confirmar igual: lo que sobra suma a la ganancia."}
-                      {restante > 0 && (
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="ml-1.5"
-                          onClick={pasarADescuento}
-                        >
-                          Pasar a descuento
-                        </Button>
-                      )}
-                      {restante < 0 && !vuelto && !modoDemo && mediosCaja.length > 0 && (
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="sm"
-                          className="ml-1.5"
-                          onClick={() => elegirMedioVuelto(mediosCaja[0])}
-                        >
-                          Agregar vuelto
-                        </Button>
-                      )}
-                    </p>
-                  )}
                 </div>
-              )}
-              {puedeVerCosto && (
-                <RentabilidadEnVivo
-                  {...rentabilidadFinal}
-                  estimada={!ventaRegalo && (!hayCobro || restante > 0)}
-                  sinCosto={itemsConCosto.filter((i) => i.costoUsd === undefined).length}
-                />
-              )}
-            </div>
+                <div aria-hidden className="mb-1.5 mt-2.5 h-2 overflow-hidden rounded-full bg-white">
+                  <div
+                    className="h-full rounded-full bg-accent transition-all duration-150"
+                    style={{ width: `${avanceCobro}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-3 text-xs text-neutral-700">
+                  <span>
+                    Cobrado {cobradoTexto}
+                    {recargoCobro > 0 && (
+                      <span className="whitespace-nowrap"> · recargo {fmtUsd(recargoCobro)}</span>
+                    )}
+                  </span>
+                  <span>Lista {fmtUsd(totalLista)}</span>
+                </div>
+                {hayCobro && !enLista && faltaLista > 0 && (
+                  <p className="mt-1 text-xs text-neutral-700">
+                    Si lo vendiste a menos, podés confirmar igual.
+                  </p>
+                )}
+              </div>
+            )}
+            {puedeVerCosto && (
+              <RentabilidadEnVivo
+                {...rentabilidad}
+                estimada={!ventaRegalo && !hayCobro}
+                sinCosto={itemsConCosto.filter((i) => i.costoUsd === undefined).length}
+              />
+            )}
           </div>
 
           <Field label="Observaciones">
@@ -4819,7 +4869,7 @@ function NuevaVentaDialog({
       <Dialog
         open={confirmMonto}
         onClose={() => setConfirmMonto(false)}
-        title="Se cobró de más"
+        title="Revisá los precios"
         footer={
           <>
             <Button
@@ -4836,22 +4886,27 @@ function NuevaVentaDialog({
               }}
               variant="primary" fullOnMobile
             >
-              Sí, pasar con diferencia
+              Confirmar venta
             </Button>
           </>
         }
       >
         <p className="text-sm text-neutral-700">
-          ¿Seguro que querés pasar la venta con{" "}
-          <span className="font-semibold text-accent">
-            U$ {textoDeMonto(-diferenciaPendiente)} más
-          </span>{" "}
-          que el precio de venta?
+          {distintosALista.length === 1
+            ? "Este producto queda con un valor distinto a la lista:"
+            : "Estos productos quedan con un valor distinto a la lista:"}
         </p>
-        <p className="mt-2 text-xs text-neutral-500">
-          Total {fmtUsd(totalPrecio)} · cobrado {fmtUsd(totalPrecio - restante)}. La
-          diferencia queda registrada en el detalle de la venta.
-        </p>
+        <ul className="mt-2 divide-y divide-neutral-200 text-sm">
+          {distintosALista.map((d) => (
+            <li key={d._k} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0 uppercase [overflow-wrap:anywhere]">{d.detalle}</span>
+              <span className="shrink-0 text-end tabular-nums">
+                <span className="block font-semibold">{fmtUsd(d.valor)}</span>
+                <span className="block text-xs text-accent">{textoVsLista(d.valor, d.lista)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
       </Dialog>
     </Dialog>
   );

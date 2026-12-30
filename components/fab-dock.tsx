@@ -1,5 +1,6 @@
 "use client";
 
+import { ConNombre } from "@/components/ui/con-nombre";
 import { useState } from "react";
 import { Bug, Search, ShoppingCart } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
@@ -67,29 +68,30 @@ export function FabDock({ roles }: { roles: Rol[] }) {
             apartado && "opacity-70",
           )}
         >
-          <IconButton
-            aria-label="Reportar un problema"
-            title="Reportar un problema"
-            icon={Bug}
-            variant="ghost"
-            size="lg"
-            className="hidden md:grid"
-            onClick={() => setBugAbierto(true)}
-          />
-          {/* Carrito «Vender desde el stock» (se llena con 🛒 en Inventario). */}
-          <span className="relative">
+          <ConNombre nombre="Reportar un problema" className="hidden md:inline-flex">
             <IconButton
-              aria-label={`Venta en armado${carrito.length ? ` (${carrito.length})` : ""}`}
-              title="Venta en armado"
-              icon={ShoppingCart}
+              aria-label="Reportar un problema"
+              icon={Bug}
               variant="ghost"
               size="lg"
-              aria-expanded={carritoAbierto}
-              // El panel se cierra con un mousedown afuera: sin frenarlo acá,
-              // tocar el botón con el panel abierto lo cerraba y reabría.
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={() => setCarritoAbierto((v) => !v)}
+              onClick={() => setBugAbierto(true)}
             />
+          </ConNombre>
+          {/* Carrito «Vender desde el stock» (se llena con 🛒 en Inventario). */}
+          <span className="relative">
+            <ConNombre nombre="Venta en armado">
+              <IconButton
+                aria-label={`Venta en armado${carrito.length ? ` (${carrito.length})` : ""}`}
+                icon={ShoppingCart}
+                variant="ghost"
+                size="lg"
+                aria-expanded={carritoAbierto}
+                // El panel se cierra con un mousedown afuera: sin frenarlo acá,
+                // tocar el botón con el panel abierto lo cerraba y reabría.
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => setCarritoAbierto((v) => !v)}
+              />
+            </ConNombre>
             {carrito.length > 0 && (
               <span
                 aria-hidden="true"
@@ -99,14 +101,15 @@ export function FabDock({ roles }: { roles: Rol[] }) {
               </span>
             )}
           </span>
-          <IconButton
-            aria-label="Buscar o crear"
-            title="Buscar o crear (Ctrl K)"
-            icon={Search}
-            variant="primary"
-            size="xl"
-            onClick={() => setPaletaAbierta(true)}
-          />
+          <ConNombre nombre="Buscar o crear (Ctrl K)">
+            <IconButton
+              aria-label="Buscar o crear"
+              icon={Search}
+              variant="primary"
+              size="xl"
+              onClick={() => setPaletaAbierta(true)}
+            />
+          </ConNombre>
         </div>
       </div>
 

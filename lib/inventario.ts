@@ -390,6 +390,13 @@ export function porPrecioDesc<T extends { precioUsd: number }>(unidades: T[]): T
   return [...unidades].sort((a, b) => b.precioUsd - a.precioUsd);
 }
 
+/** Lista de Inventario con los vendidos fuera de la vista (`ver = false`) o,
+ * si se piden, siempre al final. Conserva el orden de cada parte. */
+export function vendidosAlFinal<T extends { estado: string }>(unidades: T[], ver: boolean): T[] {
+  const enStock = unidades.filter((u) => u.estado !== "vendido");
+  return ver ? [...enStock, ...unidades.filter((u) => u.estado === "vendido")] : enStock;
+}
+
 // ─────────────────────── Tarjetas de Inventario ───────────────────────
 
 /** Las 4 tarjetas de cada pestaña de Inventario: Unidades · Costo · Venta ·

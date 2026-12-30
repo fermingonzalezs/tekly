@@ -1,8 +1,9 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { buscarVariante } from "@/lib/variantes";
 import { useTipoItemLabel } from "@/components/categorias-provider";
-import { Button, ButtonLink, IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -368,19 +369,12 @@ export function ComprasClient({
             )
           }
           accion={
-            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            <AccionesSeccion>
               {puedeImportar && (
-                <ButtonLink href="/compras/importar" icon={Upload} variant="outline" fullOnMobile>
-                  Importar datos
-                </ButtonLink>
+                <AccionIcono icon={Upload} nombre="Importar datos" href="/compras/importar" />
               )}
-              <Button icon={Plus}
-                onClick={() => setCreating(true)}
-                variant="tonal" fullOnMobile
-              >
-                Nueva compra
-              </Button>
-            </div>
+              <AccionIcono icon={Plus} nombre="Nueva compra" principal onClick={() => setCreating(true)} />
+            </AccionesSeccion>
           }
         />
       }

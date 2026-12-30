@@ -8,12 +8,21 @@
 import type {
   CanjeEquipo,
   ClienteSeleccion,
+  MedioPago,
   ModalidadVenta,
   Pago,
   Venta,
   VentaItem,
+  VueltoVenta,
 } from "@/lib/types";
-import { conRecargoEnItems, margenVenta, montoConRecargo, preciosConDiferencia } from "@/lib/ventas";
+import {
+  conRecargoEnItems,
+  margenVenta,
+  montoConRecargo,
+  preciosConDiferencia,
+  preciosPorCobro,
+  type ModoCobro,
+} from "@/lib/ventas";
 import { fechaDisplayDe, fechaISOLocal, type DemoState } from "@/lib/demo/seed";
 
 export type CrearVentaDemoInput = {
@@ -23,6 +32,8 @@ export type CrearVentaDemoInput = {
   procedencia?: string;
   modalidad: ModalidadVenta;
   items: VentaItem[];
+  /** El valor de cada producto sale de lo cobrado (como `createVenta`). */
+  cobro?: ModoCobro;
   /** Diferencia firmada (U$): >0 descuenta, <0 recarga. */
   ajusteUsd?: number;
   /** La venta entera es un regalo (total 0, sin pagos). */
@@ -30,6 +41,7 @@ export type CrearVentaDemoInput = {
   /** Ignorados: se recalculan desde los ítems + diferencia. */
   totalUsd: number;
   pagos: (Pago & { canje?: CanjeEquipo })[];
+  vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago; item?: number };
   /** Aclaraciones libres (uso interno). */
   observaciones?: string;
   /** Lo que sobró, aceptado en el cartel «¿Seguro…?» (U$, < 0). */
@@ -88,7 +100,7 @@ export function crearVentaDemo(
   const pagos: Pago[] = input.pagos.map((pago) => {
     const { canje: _canje, ...resto } = pago;
     void _canje;
-    const base: Pago = { ...resto };
+    const base: Pago = { ...resto, item: input.cobro === "junto" ? undefined : resto.item };
     if (base.caja === "ars" && base.cajaId) {
       return {
         ...base,
@@ -99,6 +111,24 @@ export function crearVentaDemo(
     }
     return base;
   });
+
+  const cajaVuelto = state.cajas.find((c) => c.id === input.vuelto?.cajaId);
+  const vuelto: VueltoVenta | undefined =
+    input.vuelto && cajaVuelto
+      ? {
+          ...input.vuelto,
+          item: input.cobro === "junto" ? undefined : input.vuelto.item,
+          caja: cajaVuelto.moneda,
+          montoArs:
+            cajaVuelto.moneda === "ars"
+              ? Math.round(input.vuelto.montoUsd * input.dolarVenta)
+              : undefined,
+        }
+      : undefined;
+  const cobros = [
+    ...input.pagos,
+    ...(vuelto ? [{ montoUsd: -vuelto.montoUsd, item: vuelto.item }] : []),
+  ];
 
   // ── Celulares vendidos y repuestos consumidos ──
   const celularIds = new Set(
@@ -141,10 +171,12 @@ export function crearVentaDemo(
   // ítems como el descuento (total = cobrado) y queda aparte en diferenciaUsd.
   const conDif = input.regalo
     ? null
-    : preciosConDiferencia(
+    : input.cobro
+      ? preciosPorCobro(input.items, cobros, input.cobro)
+      : preciosConDiferencia(
         input.items,
         input.ajusteUsd ?? 0,
-        input.pagos.reduce((a, p) => a + p.montoUsd, 0),
+        cobros.reduce((a, p) => a + p.montoUsd, 0),
       );
   const itemsFinales = conRecargoEnItems(items ?? conDif!.items, pagos);
   const totalUsd = conDif ? conDif.totalUsd : 0;
@@ -165,6 +197,7 @@ export function crearVentaDemo(
     regalo: input.regalo || undefined,
     observaciones: input.observaciones?.trim() || undefined,
     pagos,
+    vuelto,
     // Una sola cotización por venta, como `createVenta`.
     cotizacion: input.dolarVenta > 0 ? input.dolarVenta : undefined,
     diferenciaUsd: conDif?.diferenciaUsd || undefined,

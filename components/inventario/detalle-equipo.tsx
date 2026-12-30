@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Pencil, ShoppingCart } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
+import { ConNombre } from "@/components/ui/con-nombre";
 import { useCarritoVenta } from "@/components/ventas/carrito-venta";
 import { enCarrito, type TipoCarrito } from "@/lib/carrito-venta";
 import { celularStatus, dotClass } from "@/lib/status";
@@ -422,15 +423,16 @@ export function BandaVariante({
             </span>
           ))}
       </div>
-      <IconButton
-        icon={Pencil}
-        aria-label="Cambiar variante"
-        title="Cambiar variante"
-        variant="ghost"
-        size="sm"
-        className="shrink-0 !text-accent"
-        onClick={onCambiar}
-      />
+      <ConNombre nombre="Cambiar variante">
+        <IconButton
+          icon={Pencil}
+          aria-label="Cambiar variante"
+          variant="ghost"
+          size="sm"
+          className="shrink-0 !text-accent"
+          onClick={onCambiar}
+        />
+      </ConNombre>
     </div>
   );
 }
@@ -487,7 +489,7 @@ export function BotonVenderEquipo({
   precioUsd: number;
 }) {
   const { carrito, alternar } = useCarritoVenta();
-  const dentro = enCarrito(carrito, tipo, id);
+  const dentro = enCarrito(carrito, { tipo, id });
   return (
     <Button
       variant="tonal"

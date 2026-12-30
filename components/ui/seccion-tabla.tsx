@@ -1,6 +1,7 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { ConNombre } from "@/components/ui/con-nombre";
+import { BarChart3, LayoutGrid } from "lucide-react";
 import { AyudaSeccion } from "@/components/ayuda-seccion";
 import { useVisibilidadBloques } from "@/components/ui/use-visibilidad-bloques";
 import { cn } from "@/lib/utils";
@@ -25,25 +26,28 @@ function BotonBloque({
   visible: boolean;
   onToggle: () => void;
 }) {
+  const Icon = bloque === "graficos" ? BarChart3 : LayoutGrid;
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-pressed={!visible}
-      aria-controls={visible ? `${id}-${bloque}` : undefined}
-      className={cn(
-        "flex h-7 items-center gap-1.5 rounded-full border border-neutral-900/10 px-2.5 text-xs font-semibold transition-colors",
-        "text-neutral-600 hover:border-neutral-900/20 hover:text-neutral-900",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1",
-      )}
-    >
-      {visible ? (
-        <EyeOff className="h-3.5 w-3.5" />
-      ) : (
-        <Eye className="h-3.5 w-3.5" />
-      )}
-      {label}
-    </button>
+    <ConNombre nombre={`${visible ? "Ocultar" : "Ver"} ${label.toLowerCase()}`}>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={label}
+        aria-pressed={visible}
+        aria-controls={visible ? `${id}-${bloque}` : undefined}
+        className={cn(
+          "flex h-7 items-center justify-center gap-1.5 rounded-full border border-neutral-900/10 px-2.5 text-xs font-semibold transition-colors md:w-7 md:px-0",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1",
+          visible
+            ? "bg-accent-soft text-accent"
+            : "text-neutral-600 hover:border-neutral-900/20 hover:text-neutral-900",
+        )}
+      >
+        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        {/* En el celular no hay hover: queda el texto. */}
+        <span className="md:hidden">{label}</span>
+      </button>
+    </ConNombre>
   );
 }
 

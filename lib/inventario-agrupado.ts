@@ -369,6 +369,8 @@ export function variantesDeOtro(unidades: OtroUnidad[]): VarianteOtro[] {
 export type FilaUnidadOtro = {
   key: string;
   producto: OtroItem;
+  /** La unidad (solo serializados). */
+  unidad?: OtroUnidad;
   serial?: string;
   color?: string;
   condicion?: string;
@@ -382,12 +384,16 @@ export type FilaUnidadOtro = {
 
 /** Filas de la vista «Unidades» de Otros: una por unidad serializada y una por
  * producto por cantidad. Lo vendido solo aparece si se lo busca (por estado o
- * por su serie), igual que en la vista Agrupada. */
+ * por su serie, o con `verVendidos`) y va al final. */
 export function filasUnidadesOtros(
   otros: OtroItem[],
-  { busqueda = "", estado }: { busqueda?: string; estado?: OtroUnidadEstado } = {},
+  {
+    busqueda = "",
+    estado,
+    verVendidos = false,
+  }: { busqueda?: string; estado?: OtroUnidadEstado; verVendidos?: boolean } = {},
 ): FilaUnidadOtro[] {
-  return otros.flatMap((o): FilaUnidadOtro[] => {
+  const filas = otros.flatMap((o): FilaUnidadOtro[] => {
     if (!o.serializado) {
       return [
         {
@@ -404,12 +410,13 @@ export function filasUnidadesOtros(
     return o.unidades
       .map((u, i) => ({ u, i }))
       .filter(({ u }) =>
-        (estado ? estadoUnidad(u) === estado : buscadas.size > 0 || estadoUnidad(u) !== "vendido") &&
+        (estado ? estadoUnidad(u) === estado : verVendidos || buscadas.size > 0 || estadoUnidad(u) !== "vendido") &&
         (buscadas.size === 0 || buscadas.has(u.serial)),
       )
       .map(({ u, i }) => ({
         key: `${o.id}:${u.serial}:${i}`,
         producto: o,
+        unidad: u,
         serial: u.serial,
         color: u.color,
         condicion: u.condicion,
@@ -420,4 +427,9 @@ export function filasUnidadesOtros(
         stock: unidadEnStock(u) ? 1 : 0,
       }));
   });
+  // Lo vendido, siempre al final.
+  return [
+    ...filas.filter((f) => f.estado !== "vendido"),
+    ...filas.filter((f) => f.estado === "vendido"),
+  ];
 }

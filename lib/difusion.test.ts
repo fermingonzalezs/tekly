@@ -3,6 +3,7 @@ import {
   buildMensaje,
   copyCelular,
   copyNotebook,
+  copyOtro,
   expandirEntrada,
   precioConDescuento,
   totalItems,
@@ -143,6 +144,21 @@ describe("copyCelular", () => {
     expect(copyCelular(celular({ condicion: "NUEVO" }))).toBe(
       "📱 iPhone 13 Pro 256GB Sierra Blue - U$780",
     );
+  });
+});
+
+describe("copyOtro", () => {
+  const base = { id: "o", categoriaId: "x", nombre: "IPAD AIR", precioUsd: 600 };
+  it("unidad usada: color, batería y estética, sin costo, serie ni notas", () => {
+    const unidad = { serial: "SER1", color: "AZUL", costoUsd: 431, condicion: "A+", bateria: 91, notas: "rayón" };
+    expect(copyOtro({ ...base, serializado: true, unidades: [unidad] }, unidad)).toBe(
+      "📦 IPAD AIR AZUL 🔋91% - Estética: A+ - U$600",
+    );
+  });
+  it("por cantidad y en pesos", () => {
+    expect(
+      copyOtro({ ...base, nombre: "FUNDA", precioArs: 5000, condicion: "NUEVO", serializado: false, cantidad: 3, costoUsd: 1 }),
+    ).toMatch(/^📦 FUNDA - \$5\.000$/);
   });
 });
 

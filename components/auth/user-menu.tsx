@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Settings, UserPen, LogOut, CreditCard, ShieldCheck, Sparkles } from "lucide-react";
+import { Settings, UserPen, LogOut, CreditCard, Plug, ShieldCheck, Sparkles } from "lucide-react";
 import { dotClass, rolTone } from "@/lib/status";
 import { etiquetaRoles, tieneRol } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -114,6 +114,14 @@ export function UserMenu({
             >
               <UserPen className="h-4 w-4" />
               Cambiar datos
+            </Link>
+            <Link
+              href="/configuracion?tab=claude"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900"
+            >
+              <Plug className="h-4 w-4" />
+              Conectar con Claude
             </Link>
             <Link
               href="/novedades"

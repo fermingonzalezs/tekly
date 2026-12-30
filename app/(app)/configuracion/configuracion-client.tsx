@@ -1,10 +1,20 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { Button } from "@/components/ui/button";
 import { Fragment, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useVolverAlOnboarding } from "@/components/onboarding/volver-al-onboarding";
-import { KeyRound, Mail, MailCheck, Plus, RotateCcw, Store, Trash2, UserX } from "lucide-react";
+import {
+  KeyRound,
+  Mail,
+  MailCheck,
+  RotateCcw,
+  Store,
+  Trash2,
+  UserX,
+  UserPlus,
+} from "lucide-react";
 import { Section } from "@/components/section";
 import { Card } from "@/components/ui/card";
 import { ChartTitle } from "@/components/ui/chart-title";
@@ -49,14 +59,14 @@ import { ConectarClaude } from "@/components/configuracion/conectar-claude";
 import { VendedoresYTiendas } from "@/components/configuracion/vendedores-tiendas";
 import { TextoTurnoConfig } from "@/components/configuracion/texto-turno";
 
-type Tab = "usuarios" | "cuenta-negocio" | "categorias" | "preferencias" | "recibos" | "agenda";
+type Tab = "usuarios" | "cuenta-negocio" | "claude" | "categorias" | "preferencias" | "recibos" | "agenda";
 
 const ROLES: Rol[] = ["admin", "vendedor", "tecnico"];
 
 /** Tabs válidos para `?tab=`. `negocio` y `cuenta` eran dos pestañas antes de
  * unificarse en `cuenta-negocio`; se siguen aceptando por los links viejos
  * (mails, ayuda, bookmarks). Un valor desconocido cae al default. */
-const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "categorias", "preferencias", "recibos", "agenda"];
+const TABS_VALIDAS: Tab[] = ["usuarios", "cuenta-negocio", "claude", "categorias", "preferencias", "recibos", "agenda"];
 const TABS_VIEJAS: Record<string, Tab> = { negocio: "cuenta-negocio", cuenta: "cuenta-negocio" };
 
 function tabDeParam(valor: string | null): Tab | null {
@@ -82,9 +92,18 @@ export function ConfiguracionClient({
   const esAdmin = tieneRol(user, "admin");
   const searchParams = useSearchParams();
   const tabParam = tabDeParam(searchParams.get("tab"));
-  const [tab, setTab] = useState<Tab>(
-    esAdmin && tabParam ? tabParam : esAdmin ? "usuarios" : "cuenta-negocio",
-  );
+  // La URL manda: así un link a `?tab=` (menú del usuario) cambia de pestaña
+  // aunque ya estés en Configuración. Un no-admin solo tiene su cuenta y Claude.
+  const tab: Tab = esAdmin
+    ? (tabParam ?? "usuarios")
+    : tabParam === "claude"
+      ? "claude"
+      : "cuenta-negocio";
+  const setTab = (t: Tab) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", t);
+    window.history.replaceState(null, "", `?${params}`);
+  };
 
   const [invitando, setInvitando] = useState(false);
   const [editandoMiembro, setEditandoMiembro] = useState<Miembro | null>(null);
@@ -92,9 +111,16 @@ export function ConfiguracionClient({
   if (!esAdmin) {
     return (
       <Section title="Mi cuenta">
-        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-          <MiCuenta user={user} conTitulo={false} />
-          <ConectarClaude />
+        <div className="space-y-5">
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "cuenta-negocio", label: "Mi cuenta" },
+              { value: "claude", label: "Conectar con Claude" },
+            ]}
+          />
+          {tab === "claude" ? <ConectarClaude /> : <MiCuenta user={user} conTitulo={false} />}
         </div>
       </Section>
     );
@@ -109,6 +135,7 @@ export function ConfiguracionClient({
           options={[
             { value: "usuarios", label: "Usuarios y roles" },
             { value: "cuenta-negocio", label: "Cuenta y negocio" },
+            { value: "claude", label: "Conectar con Claude" },
             { value: "categorias", label: "Categorías" },
             { value: "preferencias", label: "Preferencias" },
             { value: "recibos", label: "Recibos" },
@@ -116,18 +143,15 @@ export function ConfiguracionClient({
           ]}
         />
 
+        {tab === "claude" && <ConectarClaude />}
+
         {tab === "categorias" && <CategoriasInventario />}
 
         {tab === "usuarios" && (
           <div className="space-y-3">
-            <div className="flex justify-end">
-              <Button icon={Plus}
-                onClick={() => setInvitando(true)}
-                variant="tonal"
-              >
-                Invitar usuario
-              </Button>
-            </div>
+            <AccionesSeccion className="md:justify-end">
+              <AccionIcono icon={UserPlus} nombre="Invitar usuario" principal onClick={() => setInvitando(true)} />
+            </AccionesSeccion>
             <div className="space-y-2 md:hidden">
               {miembros.map((u) => (
                 <Card
@@ -208,10 +232,7 @@ export function ConfiguracionClient({
 
         {tab === "cuenta-negocio" && (
           <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-            <div className="space-y-6">
-              <MiCuenta user={user} />
-              <ConectarClaude />
-            </div>
+            <MiCuenta user={user} />
             {negocio && <NegocioForm negocio={negocio} />}
           </div>
         )}

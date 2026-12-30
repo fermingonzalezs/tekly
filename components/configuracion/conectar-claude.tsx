@@ -9,18 +9,18 @@ import { ChartTitle } from "@/components/ui/chart-title";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { Conexion } from "@/lib/auth";
 import { fmtFechaHora } from "@/lib/format";
+import { conectorUrl } from "@/lib/marketing/app-url";
 
 /** «Conectar con Claude»: la dirección del conector, los pasos y las
  *  aplicaciones ya conectadas. La ve cualquier rol (cada uno conecta su usuario). */
 export function ConectarClaude() {
-  const [url, setUrl] = useState("");
+  const url = conectorUrl();
   const [conexiones, setConexiones] = useState<Conexion[] | null>(null);
   const [aCortar, setACortar] = useState<Conexion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
-    setUrl(`${window.location.origin}/api/mcp`);
     listConexionesAction()
       .then(setConexiones)
       .catch(() => setConexiones(null));
@@ -51,7 +51,7 @@ export function ConectarClaude() {
           <li>Iniciá sesión en Tekly y tocá «Conectar».</li>
         </ol>
         <div className="flex items-center gap-2 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5">
-          <span className="min-w-0 flex-1 break-all font-mono text-xs text-neutral-900">{url || "…"}</span>
+          <span className="min-w-0 flex-1 break-all font-mono text-xs text-neutral-900">{url}</span>
           <CopiarTexto texto={url} label="Copiar dirección" />
         </div>
         <p className="text-xs text-neutral-500">

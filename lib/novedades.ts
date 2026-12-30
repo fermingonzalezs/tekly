@@ -40,6 +40,56 @@ export type LecturaNovedades = {
 /** Más nueva primero. */
 export const NOVEDADES: Novedad[] = [
   {
+    numero: 4,
+    fecha: "2026-12-30",
+    titulo: "Inventario más claro y conexión con Claude",
+    cartel: false,
+    puntos: [
+      {
+        titulo: "Inventario abre por unidades",
+        texto:
+          "Ves cada equipo en su fila apenas entrás. En Acciones podés copiar el texto para publicar o sumarlo a una venta, ahora también en iPad, AirPods y el resto de los productos.",
+      },
+      {
+        titulo: "Los vendidos ya no se mezclan con el stock",
+        texto: "Quedan ocultos al entrar a Inventario y los ves con un botón, al lado de los filtros.",
+      },
+      {
+        titulo: "Barras más limpias",
+        texto:
+          "En la computadora, las acciones de cada sección ahora son íconos. Pasá el mouse por encima y te dice qué hace cada uno.",
+      },
+      {
+        titulo: "Conectá Tekly con Claude",
+        texto:
+          "Consultá y cargá datos hablando con Claude, con tus mismos permisos. Antes de guardar te muestra qué va a cargar y espera tu OK. Para empezar, tocá tu usuario, arriba a la derecha, y elegí «Conectar con Claude».",
+      },
+    ],
+  },
+  {
+    numero: 3,
+    fecha: "2026-12-30",
+    titulo: "Varios medios de pago en cada producto",
+    cartel: true,
+    puntos: [
+      {
+        titulo: "Sumá todos los pagos que hagan falta",
+        texto:
+          "En el cobro de una venta, cada producto acepta varios pagos: parte en efectivo, parte por transferencia, lo que sea. Tekly los junta y eso es lo que valió el producto.",
+      },
+      {
+        titulo: "Cobrá por separado o todo junto",
+        texto:
+          "Si vendés más de un producto, elegís: cargar los pagos de cada uno, o cargar el total una sola vez y que se reparta según el precio de lista.",
+      },
+      {
+        titulo: "Ya no se carga el precio final ni el descuento",
+        texto:
+          "Escribís lo que cobraste y Tekly te muestra cuánto quedó por encima o por debajo de la lista. Antes de guardar te avisa qué productos quedaron distintos.",
+      },
+    ],
+  },
+  {
     numero: 2,
     fecha: "2026-12-29",
     titulo: "Recibos más claros, clientes mayoristas y todo más rápido",

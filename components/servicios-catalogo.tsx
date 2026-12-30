@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Plus, Pencil, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { AccionIcono, AccionesSeccion } from "@/components/ui/accion-icono";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, GrillaCampos, Input, Textarea } from "@/components/ui/field";
@@ -51,14 +52,14 @@ export function ServiciosCatalogo({
 
   return (
     <div className="space-y-4">
-      <Button
-        variant="tonal"
-        icon={Plus}
-        onClick={() => setEditing(blank)}
-        className="md:ml-auto"
-      >
-        Nuevo servicio
-      </Button>
+      <AccionesSeccion className="md:justify-end">
+        <AccionIcono
+          icon={Plus}
+          nombre="Nuevo servicio"
+          principal
+          onClick={() => setEditing(blank)}
+        />
+      </AccionesSeccion>
 
       <div className="space-y-2 md:hidden">
         {list.map((s) => (

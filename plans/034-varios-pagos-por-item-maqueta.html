@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta: varios pagos por producto</title>
+<meta name="claude:search" content="Maqueta interactiva del paso Cobro de una venta. Se elige entre cobrar cada producto por separado, con varios medios de pago cada uno, o cobrar toda la venta junta y repartir el total según el precio de lista. Muestra el valor de venta y la ganancia de cada producto en vivo. Prototipo de punto de venta en índigo y blanco.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--accent:#4f49bd;--head:#352f86;--soft:#edecf8;--ink:#171717;--mut:#666;--line:#e5e5e5;--field:#d4d4d4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#dcdbe8;color:var(--ink);font:14px/1.45 Sora,system-ui,sans-serif;padding:0 16px 40px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+[hidden]{display:none!important}
+
+/* Controles de la maqueta (no son parte de la app) */
+.lab{max-width:1120px;margin:0 auto;padding:16px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13px;color:#4a4a57}
+.seg{display:inline-flex;flex-wrap:wrap;background:#fff;border-radius:18px;padding:3px}
+.seg button{border:0;background:none;border-radius:16px;min-height:34px;padding:0 13px;font-weight:500;color:#444}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+
+/* Modal */
+.modal{max-width:1120px;margin:0 auto;background:#fbfbfd;border:1px solid var(--accent);border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(30,27,75,.25)}
+.mh{min-height:48px;background:var(--head);color:#fff;display:flex;align-items:center;gap:12px;padding:0 20px}
+.mh h1{margin:0;font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.025em}
+.mh p{margin:0;font-size:12px;color:#d3d1ee}
+.mb{padding:14px 20px 18px;display:grid;gap:12px}
+
+/* Elección de cómo se cobra */
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modo{display:flex;align-items:center;gap:12px;text-align:start;padding:11px 16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.modo[aria-checked=true]{border-color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.modo i{width:18px;height:18px;border-radius:50%;border:2px solid #b5b5bf;flex:none}
+.modo[aria-checked=true] i{border:6px solid var(--accent);background:#fff}
+.modo b{display:block;font-weight:600}
+.modo span span{display:block;font-size:12px;color:var(--mut)}
+
+/* Casillas */
+.f{display:block;width:100%;height:42px;border:1px solid var(--field);border-radius:14px;background:#fff;text-align:center;font-size:13px;padding:0 8px;font-variant-numeric:tabular-nums}
+.f:focus{border-color:var(--accent)}
+select.f{appearance:none;text-align-last:center;padding:0 26px 0 12px;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23666' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 5l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center}
+.sub{display:block;font-size:11px;line-height:16px;color:var(--mut);min-height:16px;margin-top:2px;font-variant-numeric:tabular-nums}
+.fijo{display:flex;align-items:center;justify-content:center;height:42px;font-size:13px;color:var(--mut)}
+.del{border:0;background:none;width:32px;height:42px;border-radius:10px;color:#777;display:grid;place-items:center}
+.del:hover{color:#dc2626;background:#fef2f2}
+
+/* Tabla */
+.tabla{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.fila{display:grid;grid-template-columns:minmax(0,1fr) 560px 168px;gap:14px;padding:12px 14px 8px;align-items:start}
+.junta .fila{grid-template-columns:minmax(0,1fr) 560px}
+.fila+.fila{border-top:1px solid #ecebf5}
+.fila:nth-child(odd):not(.h){background:#f0eff9}
+.pago{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 148px 32px;gap:8px;align-items:start}
+.h{background:var(--head);color:#fff;padding-block:10px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;text-align:center}
+.it b{display:block;font-size:13px;font-weight:500;line-height:1.35;overflow-wrap:anywhere}
+.tag{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
+.tag svg{color:var(--accent)}
+.it select{height:34px;margin-top:5px;font-size:12px;max-width:250px;border-radius:12px}
+.mas{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--accent);font-weight:600;font-size:13px;min-height:32px;padding:0 6px;border-radius:8px}
+.mas:hover{background:#e0def3}
+.val{text-align:center;padding-top:3px}
+.val strong{display:block;font:600 20px/1.2 "Space Grotesk",Sora,sans-serif}
+.val span{display:block;font-size:11px;line-height:16px;color:var(--mut);font-variant-numeric:tabular-nums}
+.val em,.dif{font-style:normal;font-size:12px;font-weight:600;color:var(--accent)}
+.k{display:none}
+.add{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+.add button{height:34px;padding:0 14px;border:0;border-radius:99px;background:var(--soft);color:var(--accent);font-weight:600;font-size:13px}
+.add button:hover{background:#e0def3}
+
+/* Tablas de lectura: reparto y detalle de la venta */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:var(--head);color:#fff;font-size:12px;text-transform:uppercase;letter-spacing:.03em;padding:10px 8px}
+td{padding:10px 8px;text-align:center;font-variant-numeric:tabular-nums}
+td:first-child{text-align:start;padding-left:14px}
+tbody tr:nth-child(even){background:#f0eff9}
+td b{font-weight:600}
+tfoot td{border-top:1px solid var(--line);font-weight:600}
+.barra{display:block;height:6px;border-radius:9px;background:#e9e8f9;margin:5px auto 0;max-width:120px;overflow:hidden}
+.barra i{display:block;height:100%;background:var(--accent)}
+.chip{display:inline-flex;gap:6px;background:#f5f5f5;border-radius:6px;padding:2px 8px;font-size:12px;margin:2px;color:#404040}
+.pos{color:#047857}.neg{color:#dc2626}
+
+/* Resumen */
+.sum{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
+.box{border:1px solid #cfcdea;border-radius:14px;background:var(--soft);padding:12px 16px}
+.box p{margin:2px 0 0;font-size:12px;color:#444}
+.lbl{font-size:13px;font-weight:600;color:var(--accent)}
+.big{display:block;font:600 28px/1.15 "Space Grotesk",Sora,sans-serif;color:var(--head)}
+.ren{background:#fff;border-color:var(--line);display:grid;grid-template-columns:repeat(3,1fr);align-items:center;text-align:center;font-size:11px;font-weight:600;color:var(--mut)}
+.ren b{display:block;font-size:15px;color:var(--ink)}
+.ren b.pos{color:#047857}.ren b.neg{color:#dc2626}
+.mf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line);background:#fff}
+.mf p{flex:1 1 200px;margin:0;font-size:13px;color:var(--mut)}
+.btn{height:38px;padding:0 18px;border-radius:99px;border:1px solid #dcdce2;background:#fff;font-weight:600}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+dialog{border:1px solid var(--accent);border-radius:20px;padding:0;width:min(460px,calc(100vw - 24px));overflow:hidden}
+dialog::backdrop{background:rgba(23,23,23,.25)}
+dialog .mb{font-size:14px}dialog p{margin:0}dialog ul{margin:0;padding-left:18px}
+
+@media(max-width:960px){
+ .fila,.junta .fila{grid-template-columns:minmax(0,1fr) auto;gap:10px 14px}
+ .fila.h{display:none}
+ .pagos{grid-column:1/-1;grid-row:2}
+ .val{text-align:end;padding:0}
+}
+@media(max-width:640px){
+ body{padding-inline:8px}.mb{padding:12px}.mh p{display:none}
+ .modos,.sum{grid-template-columns:minmax(0,1fr)}
+ .f{font-size:16px}select.f{font-size:14px;padding:0 22px 0 8px}.it select.f{font-size:12px;height:42px;max-width:none}.it:has(select){grid-column:1/-1}.fila:has(.it select) .pagos{grid-row:auto}
+ .pago{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 32px;padding-bottom:6px}
+ .pago>:nth-child(1){grid-column:1/3}.pago>:nth-child(4){grid-column:3;grid-row:1}
+ .fila .pago+.pago{border-top:1px dashed #cfcdea;padding-top:10px}
+ .btn{flex:1 1 auto}
+ thead{display:none}
+ table,tbody,tfoot{display:block}
+ tr{display:grid;grid-template-columns:1fr 1fr;padding:10px 12px;gap:6px}
+ td,td:first-child{padding:0;text-align:center}
+ td:first-child{grid-column:1/-1;text-align:start}
+ td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:600;color:var(--mut)}
+ td:empty{display:none}
+}
+</style>
+</head>
+<body>
+<div class="lab" id="lab"></div>
+<main class="modal" id="modal"></main>
+<dialog id="aviso" aria-labelledby="avt"></dialog>
+
+<script type="module">
+{
+const $=i=>document.getElementById(i), DOLAR=1705;
+const n=v=>Math.round(v).toLocaleString('es-AR',{useGrouping:'always'});
+const U=v=>(v<0?'−':'')+'U$ '+n(Math.abs(v)), P=v=>(v<0?'−':'')+'$ '+n(Math.abs(v));
+const ic=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={mas:ic('<path d="M12 5v14M5 12h14"/>'),del:ic('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'),
+ sena:ic('<path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>'),
+ vuelto:ic('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 11h-4"/>'),
+ canje:ic('<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>')};
+const MED={dolares:'💲 Efectivo (dólares)',pesos:'💵 Efectivo (pesos)',transferencia:'🏦 Transferencia',cripto:'🪙 Cripto',tarjeta:'💳 Tarjeta',cc:'📒 Cuenta corriente',canje:'📦 Mercadería'};
+const CAJ=[['usd','Caja USD','usd','dolares'],['ars','Caja ARS','ars','pesos'],['tal','Taller','ars','pesos'],['bco','Banco','ars','transferencia'],['usdt','USDT','usd','cripto'],['pos','Posnet','ars','tarjeta',10]].map(([id,nom,m,med,rec=0])=>({id,nom,m,med,rec}));
+const EXT={sena:['Seña','Lo que ya había dejado'],vuelto:['Vuelto','Lo que le devolvés'],canje:['Canje','iPhone 12 128GB en parte de pago']};
+const PROD={a:{nom:'IPHONE 15 PRO 256GB NATURAL',lista:850,costo:700},b:{nom:'MACBOOK AIR M2 16GB 512GB',lista:1150,costo:980},c:{nom:'AIRPODS PRO 2',lista:200,costo:150},d:{nom:'TEMPLADO IPHONE 15 PRO',lista:0,costo:3,regalo:true}};
+let k=1;
+const pg=(caja,pago=0)=>({id:'p'+k++,med:CAJ.find(c=>c.id===caja).med,caja,pago});
+const ext=(t,caja,pago=0,a='todos')=>({...pg(caja||'usd',pago),t,a,...(t==='canje'?{med:'canje'}:{})});
+const EJ={
+ varios:['Varios productos',()=>({ids:['a','b','c','d'],pagos:{a:[pg('usd',500),pg('bco',596750)],b:[pg('usd',700),pg('ars',500000),pg('pos',255750)],c:[pg('bco',306900)]},ext:[]})],
+ uno:['Un solo equipo',()=>({ids:['a'],pagos:{a:[pg('usd',400),pg('bco',767250)]},ext:[]})],
+ canje:['Con seña y canje',()=>({ids:['a','c'],pagos:{a:[pg('usd',450)],c:[pg('ars',341000)]},ext:[ext('canje',0,300,'a'),ext('sena','ars',170500,'a')]})],
+ vacio:['Sin cobrar',()=>({ids:['a','b','c','d'],pagos:{a:[pg('usd')],b:[pg('usd')],c:[pg('usd')]},ext:[]})]};
+const nuevo=ej=>({ej,modo:'sep',step:2,junta:[],prev:null,...EJ[ej][1]()});
+let s=nuevo('varios');
+
+const cajaDe=x=>CAJ.find(c=>c.id===x.caja), fija=x=>x.med==='cc'||x.med==='canje';
+const curDe=x=>fija(x)?'usd':cajaDe(x).m;
+const usd=x=>(curDe(x)==='ars'?x.pago/DOLAR:x.pago)*(x.t==='vuelto'?-1:1);
+const recDe=x=>fija(x)||x.t?0:usd(x)*cajaDe(x).rec/100;
+const conv=(v,a,b)=>a===b?v:Math.round(b==='ars'?v*DOLAR:v/DOLAR);
+const cobrables=()=>s.ids.filter(i=>!PROD[i].regalo);
+const suma=(l,f)=>l.reduce((a,x)=>a+f(x),0);
+/* Reparte un total en enteros según los pesos; lo que sobra del redondeo va a los restos más grandes. */
+function repartir(total,pesos){
+ const T=Math.round(total),b=suma(pesos,x=>x)||1,q=pesos.map(p=>T*p/b),r=q.map(Math.floor);
+ let f=T-suma(r,x=>x);
+ q.map((x,i)=>[x-r[i],i]).sort((a,b)=>b[0]-a[0]).forEach(([,i])=>{if(f-->0)r[i]++});
+ return r;
+}
+/* Valor de venta de cada producto, en los dos modos. */
+function cuentas(){
+ const ids=cobrables(),pesos=ids.map(i=>PROD[i].lista),val={},rec={};
+ const todos=[...(s.modo==='sep'?ids.flatMap(i=>s.pagos[i]):s.junta),...s.ext];
+ if(s.modo==='junta'){
+  repartir(suma(todos,usd),pesos).forEach((v,i)=>val[ids[i]]=v);
+  const R=suma(todos,recDe),L=suma(pesos,x=>x);ids.forEach((i,j)=>rec[i]=R*pesos[j]/L);
+ }else{
+  const gen=repartir(suma(s.ext.filter(e=>!ids.includes(e.a)),usd),pesos);
+  ids.forEach((i,j)=>{val[i]=Math.round(suma([...s.pagos[i],...s.ext.filter(e=>e.a===i)],usd))+gen[j];rec[i]=suma(s.pagos[i],recDe)});
+ }
+ const total=suma(ids,i=>val[i]),lista=suma(pesos,x=>x),recT=suma(ids,i=>rec[i]);
+ const costo=suma(s.ids,i=>PROD[i].costo),hay=todos.some(x=>x.pago&&x.t!=='vuelto');
+ const mon=c=>suma(todos.filter(x=>curDe(x)===c),x=>(x.t==='vuelto'?-1:1)*x.pago);
+ return{ids,val,rec,total,lista,recT,costo,hay,todos,gan:total+recT-costo,u:mon('usd'),a:mon('ars')};
+}
+const juntos=(u,a)=>[u&&U(u),a&&P(a)].filter(Boolean).join(' + ')||'U$ 0';
+const difTxt=d=>Math.abs(d)<1?'Igual a la lista':`${U(Math.abs(d))} ${d<0?'menos':'más'} que la lista`;
+
+const opt=(l,v)=>l.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('');
+const sim=x=>curDe(x)==='ars'?'$':'U$', show=x=>x.pago?sim(x)+' '+n(x.pago):'';
+function pagoHtml(x,nom,quitar){
+ const mds=Object.entries(MED).filter(([m])=>m!=='canje'&&(!x.t||m!=='cc'));
+ return `<div class="pago"><div>${x.med==='canje'?`<div class="fijo">${MED.canje}</div>`:`<select class="f" id="med-${x.id}" data-med="${x.id}" aria-label="Medio · ${nom}">${opt(mds,x.med)}</select>`}</div>
+ <div>${fija(x)?'<div class="fijo">Sin caja</div>':`<select class="f" id="caja-${x.id}" data-caja="${x.id}" aria-label="Caja · ${nom}">${opt(CAJ.filter(c=>c.med===x.med).map(c=>[c.id,`${c.nom} · ${c.m==='ars'?'$':'U$'}`]),x.caja)}</select>`}</div>
+ <div><input class="f" id="pago-${x.id}" data-pago="${x.id}" inputmode="numeric" placeholder="${sim(x)} 0" value="${show(x)}" aria-label="Cobrado · ${nom}"><span class="sub" style="text-align:center" id="eq-${x.id}"></span></div>
+ <div>${quitar?`<button class="del" data-del="${x.id}" aria-label="Quitar pago · ${nom}">${I.del}</button>`:''}</div></div>`;
+}
+const extHtml=x=>`<div class="fila"><div class="it"><span class="tag">${I[x.t]}${EXT[x.t][0]}</span><span class="sub">${EXT[x.t][1]}</span>${s.modo==='sep'&&cobrables().length>1?`<select class="f" id="a-${x.id}" data-a="${x.id}" aria-label="A qué producto va: ${EXT[x.t][0]}">${opt([['todos','Repartir entre todos'],...cobrables().map(i=>[i,'A '+PROD[i].nom])],x.a)}</select>`:''}</div><div class="pagos">${pagoHtml(x,EXT[x.t][0],true)}</div>${s.modo==='sep'?'<div></div>':''}</div>`;
+const cab=(a,z)=>`<div class="fila h"><span>${a}</span><div class="pago"><span>Medio</span><span>Caja</span><span>Cobrado</span><span></span></div>${z?`<span>${z}</span>`:''}</div>`;
+
+function draw(){
+ $('lab').innerHTML=`<span>Ejemplo</span><div class="seg" role="group" aria-label="Ejemplo">${Object.entries(EJ).map(([i,[t]])=>`<button data-ej="${i}" aria-pressed="${s.ej===i}">${t}</button>`).join('')}</div>`;
+ $('modal').innerHTML=s.step===2?cobro():detalle();
+ if(s.step===2)calc();
+}
+function cobro(){
+ const libres=Object.keys(EXT).filter(t=>t==='canje'||!s.ext.some(e=>e.t===t));
+ const modo=(m,t,d)=>`<button class="modo" role="radio" data-modo="${m}" aria-checked="${s.modo===m}"><i></i><span><b>${t}</b><span>${d}</span></span></button>`;
+ const agregar=`<div class="add"><span>Agregar</span>${libres.map(t=>`<button data-ext="${t}">${EXT[t][0]}</button>`).join('')}</div>`;
+ const tabla=s.modo==='sep'
+ ?`<div class="tabla">${cab('Ítem','Valor de venta')}${s.ids.map(i=>{const p=PROD[i];return p.regalo
+   ?`<div class="fila"><div class="it"><b>${p.nom}</b></div><div class="pagos"><div class="fijo">🎁 Regalo · no se cobra</div></div><div></div></div>`
+   :`<div class="fila"><div class="it"><b>${p.nom}</b><span class="sub">Lista ${U(p.lista)}</span></div>
+     <div class="pagos">${s.pagos[i].map(x=>pagoHtml(x,p.nom,s.pagos[i].length>1)).join('')}<button class="mas" data-mas="${i}" aria-label="Agregar otro pago a ${p.nom}">${I.mas}Agregar pago</button></div>
+     <div class="val" id="val-${i}"></div></div>`}).join('')}${s.ext.map(extHtml).join('')}${agregar}</div>`
+ :`<div class="tabla junta">${cab('Pagos de la venta')}<div class="fila"><div class="it"><b>Lo que pagó el cliente</b><span class="sub">Por los ${s.ids.length} ítems juntos</span></div>
+   <div class="pagos">${s.junta.map((x,j)=>pagoHtml(x,'pago '+(j+1),s.junta.length>1)).join('')}<button class="mas" data-mas="junta">${I.mas}Agregar pago</button></div></div>${s.ext.map(extHtml).join('')}${agregar}</div>
+   <div class="tabla"><table><thead><tr><th>Cómo se reparte</th><th>Precio de lista</th><th>Parte del total</th><th>Valor de venta</th></tr></thead><tbody id="rep"></tbody></table></div>`;
+ return `<header class="mh"><h1>Nueva venta</h1><p>2 · Cobro</p></header><div class="mb">
+ <div class="modos" role="radiogroup" aria-label="Cómo se cobra">${modo('sep','Cada producto por separado','Cargás los pagos de cada uno')}${modo('junta','Toda la venta junta','El total se reparte según el precio de lista')}</div>
+ ${tabla}<div class="sum"><div class="box" id="tot" role="status"></div><div class="box ren" id="ren"></div></div></div>
+ <footer class="mf"><p>Dólar de la venta <span class="num">${P(DOLAR)}</span></p><p id="msg" style="text-align:end" aria-live="polite"></p><button class="btn p" id="ok"></button></footer>`;
+}
+function calc(){
+ const c=cuentas();
+ for(const x of c.todos){const r=recDe(x);$('eq-'+x.id).innerHTML=x.pago?(curDe(x)==='ars'?'≈ '+U(x.pago/DOLAR):'≈ '+P(x.pago*DOLAR))+(r?`<br>+${cajaDe(x).rec}% → ${P(x.pago*(1+cajaDe(x).rec/100))}`:''):''}
+ if(s.modo==='sep')for(const i of c.ids){
+  const ps=s.pagos[i],m=q=>suma(ps.filter(x=>curDe(x)===q),x=>x.pago),e=c.val[i]-Math.round(suma(ps,usd));
+  $('val-'+i).innerHTML=`<strong class="num">${U(c.val[i])}</strong>${c.val[i]?`<span>${juntos(m('usd'),m('ars'))}</span>${e?`<span>${e>0?'+':'−'} ${U(Math.abs(e))} de ${[...new Set(s.ext.filter(x=>x.a===i||!c.ids.includes(x.a)).map(x=>EXT[x.t][0].toLowerCase()))].join(' y ')}</span>`:''}<em>${difTxt(c.val[i]-PROD[i].lista)}</em>`:'<span>Sin cobrar</span>'}`;
+ }else $('rep').innerHTML=s.ids.map(i=>{const p=PROD[i];if(p.regalo)return `<tr><td>${p.nom}</td><td data-l="Precio de lista">—</td><td data-l="Parte del total">🎁 Regalo</td><td data-l="Valor de venta">—</td></tr>`;
+  const q=p.lista/c.lista*100;return `<tr><td>${p.nom}</td><td data-l="Precio de lista">${U(p.lista)}</td><td data-l="Parte del total">${q.toFixed(1).replace('.',',')}%<span class="barra"><i style="width:${q}%"></i></span></td><td data-l="Valor de venta"><b>${U(c.val[i])}</b></td></tr>`}).join('');
+ $('tot').innerHTML=`<span class="lbl">Total de la venta</span><span class="big num">${U(c.total)}</span><p class="num" style="white-space:normal">Cobrado ${juntos(c.u,c.a)}${c.recT?` · <span style="white-space:nowrap">recargo de tarjeta ${U(c.recT)}</span>`:''}</p>${c.hay?`<p>Lista ${U(c.lista)} · <span class="dif">${difTxt(c.total-c.lista)}</span></p>`:''}`;
+ const b=c.total+c.recT;
+ $('ren').innerHTML=c.hay?`<div>Costo<b class="num">${U(c.costo)}</b></div><div>Ganancia<b class="num ${c.gan<0?'neg':'pos'}">${U(c.gan)}</b></div><div>Margen<b class="num">${b>0?(c.gan/b*100).toFixed(1).replace('.',','):0}%</b></div>`:`<div>Costo<b class="num">${U(c.costo)}</b></div><div>Ganancia<b>—</b></div><div>Margen<b>—</b></div>`;
+ const falta=s.modo==='sep'?c.ids.filter(i=>c.val[i]<=0):[];
+ $('msg').textContent=!c.hay?'Cargá al menos un pago':falta.length?'Falta cobrar '+PROD[falta[0]].nom+(falta.length>1?` y ${falta.length-1} más`:''):'';
+ $('ok').disabled=!c.hay||c.total<=0||!!falta.length;$('ok').textContent='Confirmar venta · '+U(c.total);
+}
+const fila=x=>`<span class="chip">${MED[x.med]}${x.t&&x.t!=='canje'?' · '+EXT[x.t][0].toLowerCase():''} <b class="num">${x.t==='vuelto'?'−':''}${sim(x)} ${n(x.pago*(recDe(x)?1+cajaDe(x).rec/100:1))}</b></span>`;
+function detalle(){
+ const c=cuentas(),sep=s.modo==='sep',ps=l=>l.filter(x=>x.pago).map(fila).join(''),gen=sep?s.ext.filter(e=>!c.ids.includes(e.a)):c.todos;
+ return `<header class="mh"><h1>Venta V-1042</h1><p>Así queda guardada</p></header><div class="mb"><div class="tabla"><table><thead><tr><th>Ítem</th><th>Precio de lista</th>${sep?'<th>Cómo lo pagó</th>':''}<th>Valor de venta</th><th>Ganancia</th></tr></thead><tbody>${s.ids.map(i=>{const p=PROD[i],g=p.regalo?-p.costo:c.val[i]+c.rec[i]-p.costo;return `<tr><td>${p.nom}</td><td data-l="Precio de lista">${p.regalo?'—':U(p.lista)}</td>${sep?`<td data-l="Cómo lo pagó">${p.regalo?'🎁 Regalo':ps([...s.pagos[i],...s.ext.filter(e=>e.a===i)])||'Seña o canje'}</td>`:''}<td data-l="Valor de venta"><b>${p.regalo?'—':U(c.val[i])}</b></td><td data-l="Ganancia" class="${g<0?'neg':'pos'}">${U(g)}</td></tr>`}).join('')}</tbody><tfoot><tr><td>Total</td><td data-l="Precio de lista">${U(c.lista)}</td>${sep?'<td></td>':''}<td data-l="Valor de venta">${U(c.total)}</td><td data-l="Ganancia">${U(c.gan)}</td></tr></tfoot></table></div>
+ ${gen.some(x=>x.pago)?`<div class="box"><span class="lbl">${sep?'Repartido entre todos':'Pagos de la venta'}</span><div style="margin-top:6px">${ps(gen)}</div>${sep?'':'<p>Se cobró todo junto: el valor de cada producto sale del reparto según el precio de lista.</p>'}</div>`:''}</div>
+ <footer class="mf"><p></p><button class="btn" id="volver">Volver al cobro</button></footer>`;
+}
+
+const listas=()=>[...Object.values(s.pagos),s.junta,s.ext], hall=id=>listas().flat().find(x=>x.id===id);
+const foco=id=>$(id)?.focus();
+/* Al cambiar de modo no se pierde lo cargado. */
+const firma=o=>JSON.stringify(o,(q,v)=>q==='id'?undefined:v);
+function cambiarModo(m){
+ if(m===s.modo)return;
+ const antes=s.modo==='sep'?s.pagos:s.junta, p=s.prev;let sig;
+ if(p&&p.firma===firma(antes))sig=p.antes;
+ else if(m==='junta'){
+  sig=[];for(const x of cobrables().flatMap(i=>s.pagos[i])){if(!x.pago)continue;const y=sig.find(y=>y.med===x.med&&y.caja===x.caja);y?y.pago+=x.pago:sig.push({...x,id:'p'+k++})}
+  if(!sig.length)sig=[pg('usd')];
+ }else{
+  const ids=cobrables();sig=Object.fromEntries(ids.map(i=>[i,[]]));
+  for(const x of s.junta)if(x.pago)repartir(x.pago,ids.map(i=>PROD[i].lista)).forEach((v,j)=>sig[ids[j]].push({...x,id:'p'+k++,pago:v}));
+  for(const i of ids)if(!sig[i].length)sig[i]=[pg('usd')];
+ }
+ s.prev={antes,firma:firma(sig)};s.modo=m;if(m==='sep')s.pagos=sig;else s.junta=sig;draw();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.ej){s=nuevo(d.ej);draw();document.querySelector(`[data-ej=${d.ej}]`).focus()}
+ else if(d.modo){cambiarModo(d.modo);document.querySelector(`[data-modo=${d.modo}]`).focus()}
+ else if(d.mas){const l=d.mas==='junta'?s.junta:s.pagos[d.mas],usadas=l.map(x=>x.caja),x=pg(['usd','bco','ars','pos','usdt'].find(c=>!usadas.includes(c))||'usd');l.push(x);draw();foco('pago-'+x.id)}
+ else if(d.ext){const x=ext(d.ext,d.ext==='canje'?0:'ars');s.ext.push(x);draw();foco('pago-'+x.id)}
+ else if(d.del){for(const l of listas()){const j=l.findIndex(x=>x.id===d.del);if(j>=0)l.splice(j,1)}draw()}
+ else if(b.id==='ok'){
+  const c=cuentas(),dif=c.ids.filter(i=>Math.abs(c.val[i]-PROD[i].lista)>=1);
+  if(!dif.length){s.step=3;draw();return}
+  $('aviso').innerHTML=`<header class="mh"><h1 id="avt">Revisá los precios</h1></header><div class="mb"><p>Estos productos quedan con un valor distinto a la lista:</p><ul>${dif.map(i=>`<li>${PROD[i].nom}: <b class="num">${U(c.val[i])}</b>, ${difTxt(c.val[i]-PROD[i].lista)}</li>`).join('')}</ul></div><footer class="mf" style="justify-content:flex-end"><button class="btn" id="no">Volver</button><button class="btn p" id="si">Confirmar venta</button></footer>`;
+  $('aviso').showModal();
+ }
+ else if(b.id==='no')$('aviso').close();
+ else if(b.id==='si'){$('aviso').close();s.step=3;draw();foco('volver')}
+ else if(b.id==='volver'){s.step=2;draw()}
+});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(t.tagName!=='SELECT')return;
+ const x=hall(d.med||d.caja||d.a);if(!x)return;const a=curDe(x);
+ if(d.med){x.med=t.value;const c=CAJ.find(c=>c.med===x.med);if(c)x.caja=c.id}else if(d.caja)x.caja=t.value;else x.a=t.value;
+ x.pago=conv(x.pago,a,curDe(x));draw();foco(t.id)});
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset.pago)return;const x=hall(t.dataset.pago);x.pago=+t.value.replace(/\D/g,'')||0;t.value=show(x);calc()});
+const h=window.claude?.hot;h?.snapshot?.(()=>({s,k}));
+const start=d=>{if(d?.s){s=d.s;k=d.k}draw()};
+h?.ready?h.ready(start):start(h?.data);
+}
+</script>
+</body>
+</html>

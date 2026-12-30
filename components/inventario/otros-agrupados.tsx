@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { estadoUnidad, serialesQueCoinciden } from "@/lib/otros";
 import { precioOtroLabel } from "@/lib/precios";
 import { condicionLabel } from "@/lib/variantes";
+import { AccionesOtro } from "./acciones-otro";
 import { ChipsDatos } from "./dato-chip";
 import { ChipEstado } from "./detalle-equipo";
 import { NumeroStock, TablaAgrupada, type FilaAgrupada } from "./tabla-agrupada";
@@ -125,9 +126,12 @@ export function OtrosAgrupados({
           margen === null ? "" : <span className="text-emerald-700">{margen}%</span>,
         dias: "",
         acciones: (
-          <Button variant="tonal" size="sm" onClick={() => onIngreso(o)}>
-            Ingreso
-          </Button>
+          <span className="inline-flex items-center gap-1">
+            {!o.serializado && <AccionesOtro producto={o} />}
+            <Button variant="tonal" size="sm" onClick={() => onIngreso(o)}>
+              Ingreso
+            </Button>
+          </span>
         ),
       },
     ];
@@ -200,6 +204,7 @@ export function OtrosAgrupados({
             <span className="text-emerald-700">{margenUnidad}%</span>
           ),
         dias: "",
+        acciones: <AccionesOtro producto={o} unidad={unidad} />,
       };
   }
 

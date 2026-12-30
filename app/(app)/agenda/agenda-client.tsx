@@ -1,10 +1,11 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { plural } from "@/lib/format";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2, Package, Plus } from "lucide-react";
-import { Button, IconButton } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { Tabs } from "@/components/ui/tabs";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -279,24 +280,15 @@ export function AgendaClient({
             { value: "mes", label: "Mes" },
           ]}
         />
-        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
-          <Button
-            icon={Package}
-            variant="tonal"
-            fullOnMobile
-            onClick={() => nuevoPedido(hoy)}
-          >
-            Nuevo pedido
-          </Button>
-          <Button
+        <AccionesSeccion className="md:ml-auto">
+          <AccionIcono icon={Package} nombre="Nuevo pedido" onClick={() => nuevoPedido(hoy)} />
+          <AccionIcono
             icon={Plus}
-            variant="primary"
-            fullOnMobile
+            nombre="Agendar turno"
+            principal
             onClick={() => setDialogo({ modo: "nuevo", fecha: hoy, hora: "09:00" })}
-          >
-            Agendar turno
-          </Button>
-        </div>
+          />
+        </AccionesSeccion>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-600">

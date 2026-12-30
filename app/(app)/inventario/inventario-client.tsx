@@ -1,5 +1,6 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { useCategorias } from "@/components/categorias-provider";
 import { condicionLabel as condicionVarianteLabel } from "@/lib/variantes";
 import {
@@ -25,7 +26,8 @@ import {
   Pencil,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { Button, ButtonLink, IconButton } from "@/components/ui/button";
+import { Button, IconButton } from "@/components/ui/button";
+import { ConNombre } from "@/components/ui/con-nombre";
 import { CategoriaDialog } from "@/components/configuracion/categorias-inventario";
 import { Tabs } from "@/components/ui/tabs";
 import { Dialog } from "@/components/ui/dialog";
@@ -80,6 +82,7 @@ import {
   opcionesCondicionCelular,
   diasEnStock,
   porPrecioDesc,
+  vendidosAlFinal,
   resumenStockOtros,
   resumenStockUnidades,
   type ResumenStock,
@@ -140,6 +143,7 @@ import {
 } from "@/components/inventario/detalle-equipo";
 import { VarianteDialog } from "@/components/inventario/variante-dialog";
 import { VariantesTabla } from "@/components/inventario/variantes-tabla";
+import { ControlesVista } from "@/components/inventario/controles-vista";
 import { OtrosAgrupados } from "@/components/inventario/otros-agrupados";
 import { OtrosUnidades } from "@/components/inventario/otros-unidades";
 import { RepuestosAgrupados } from "@/components/inventario/repuestos-agrupados";
@@ -357,27 +361,18 @@ export function InventarioClient({
   const [otros, setOtros] = useState<OtroItem[]>(initialOtros);
   const [variantes, setVariantes] = useState<Variante[]>(initialVariantes);
 
-  // Vista de Celulares/Notebooks: agrupada por grupo › variante o la tabla
-  // plana de unidades. Siempre abre agrupada (por variantes); el toggle no
-  // se persiste entre visitas.
-  const [vistaCelulares, setVistaCelulares] = useState<"agrupado" | "unidades">("agrupado");
-  const [vistaNotebooks, setVistaNotebooks] = useState<"agrupado" | "unidades">("agrupado");
-  const [vistaRepuestos, setVistaRepuestos] = useState<"agrupado" | "lista">("agrupado");
-  const [vistaOtros, setVistaOtros] = useState<"agrupado" | "unidades">("agrupado");
+  // Vista de cada pestaña: la tabla plana (una fila por unidad) o agrupada.
+  // Siempre abre en la plana; el toggle no se persiste entre visitas.
+  const [vistaCelulares, setVistaCelulares] = useState<"agrupado" | "unidades">("unidades");
+  const [vistaNotebooks, setVistaNotebooks] = useState<"agrupado" | "unidades">("unidades");
+  const [vistaRepuestos, setVistaRepuestos] = useState<"agrupado" | "lista">("lista");
+  const [vistaOtros, setVistaOtros] = useState<"agrupado" | "unidades">("unidades");
   const [verVariantesDesactivadas, setVerVariantesDesactivadas] = useState(false);
   const [varianteEditando, setVarianteEditando] = useState<Variante | null>(null);
   const [grupoRenombrando, setGrupoRenombrando] = useState<string | null>(null);
   const [varianteUniendo, setVarianteUniendo] = useState<Variante | null>(null);
   const [varianteEliminando, setVarianteEliminando] = useState<Variante | null>(null);
   const [errorEliminarVariante, setErrorEliminarVariante] = useState<string | null>(null);
-
-  function cambiarVistaNotebooks(vista: "agrupado" | "unidades") {
-    setVistaNotebooks(vista);
-  }
-
-  function cambiarVistaCelulares(vista: "agrupado" | "unidades") {
-    setVistaCelulares(vista);
-  }
 
   // Tras editar/unir/borrar una variante se llama `router.refresh()`: los
   // props de la página llegan nuevos pero el `useState` no se reinicia solo.
@@ -407,6 +402,9 @@ export function InventarioClient({
   );
   // Condición del equipo (Celulares y Notebooks): "todas", "usado" (cualquier
   // grado) o una condición puntual -- ver `coincideCondicion`.
+  // Los vendidos no se ven por defecto: solo con «Ver vendidos», filtrando por
+  // ese estado o buscándolos, y siempre al final de la tabla.
+  const [verVendidos, setVerVendidos] = useState(false);
   const [condicionFiltro, setCondicionFiltro] = useState("todas");
   const [repuestoFiltro, setRepuestoFiltro] = useState<
     "todos" | "bajo" | "sin"
@@ -476,6 +474,7 @@ export function InventarioClient({
     setCelularFiltro("todos");
     setNotebookFiltro("todos");
     setCondicionFiltro("todas");
+    setVerVendidos(false);
     setRepuestoFiltro("todos");
     setOtroFiltro("todos");
     setTab(t);
@@ -522,19 +521,25 @@ export function InventarioClient({
 
   const needle = q.trim().toLowerCase();
   // Vista Unidades: el más caro primero (`porPrecioDesc`).
-  const celularesFiltrados = porPrecioDesc(
-    celulares.filter(
-      (e) =>
-        (celularFiltro === "todos" || e.estado === celularFiltro) &&
-        coincideCondicion(e.condicion, condicionFiltro) &&
-        coincideCelular(e, q),
+  const celularesFiltrados = vendidosAlFinal(
+    porPrecioDesc(
+      celulares.filter(
+        (e) =>
+          (celularFiltro === "todos" || e.estado === celularFiltro) &&
+          coincideCondicion(e.condicion, condicionFiltro) &&
+          coincideCelular(e, q),
+      ),
     ),
+    verVendidos || needle !== "" || celularFiltro === "vendido",
   );
-  const notebooksFiltrados = notebooks.filter(
-    (n) =>
-      (notebookFiltro === "todos" || n.estado === notebookFiltro) &&
-      coincideCondicion(n.condicion, condicionFiltro) &&
-      coincideNotebook(n, q),
+  const notebooksFiltrados = vendidosAlFinal(
+    notebooks.filter(
+      (n) =>
+        (notebookFiltro === "todos" || n.estado === notebookFiltro) &&
+        coincideCondicion(n.condicion, condicionFiltro) &&
+        coincideNotebook(n, q),
+    ),
+    verVendidos || needle !== "" || notebookFiltro === "vendido",
   );
   const repuestosFiltrados = repuestos.filter(
     (r) =>
@@ -583,8 +588,8 @@ export function InventarioClient({
   // Otros (el resto; se oculta si no queda ninguna categoría ni producto ahí).
   const enResto = otros.filter((o) => enCatOtros(o, "resto", conPestana)).length;
   const tabOptionsBase: { value: TabVista; label: string; count: number }[] = [
-    { value: "celulares", label: nombreTipo(categorias, "celular"), count: celulares.length },
-    { value: "notebooks", label: nombreTipo(categorias, "notebook"), count: notebooks.length },
+    { value: "celulares", label: nombreTipo(categorias, "celular"), count: vendidosAlFinal(celulares, false).length },
+    { value: "notebooks", label: nombreTipo(categorias, "notebook"), count: vendidosAlFinal(notebooks, false).length },
     ...categoriasConPestana(categorias).map((c) => ({
       value: `cat-${c.id}` as TabVista,
       label: c.nombre,
@@ -706,71 +711,77 @@ export function InventarioClient({
     </div>
   );
 
+  // Plan 025: toda entrada de stock pasa por una compra.
+  const hrefIngreso =
+    // Desde la pestaña de una categoría de Otros, la compra abre el alta
+    // de un producto de esa categoría (plan 030).
+    tab === "otros" && otrosCat !== "resto"
+      ? `/compras?accion=nueva-compra&categoria=${otrosCat}`
+      : tab === "celulares" || tab === "notebooks"
+        ? `/compras?accion=nueva-compra&tipo=${tab === "celulares" ? "celular" : "notebook"}`
+        : "/compras?accion=nueva-compra";
   const accion = (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <AccionesSeccion>
       {tab !== "notebooks" && (
-        <Button
+        <AccionIcono
           icon={ClipboardCheck}
-          variant="outline"
-          size="sm"
-          className="w-full sm:w-auto"
-          onClick={() =>
-            setRecuentoModalTipo(tab as "celulares" | "repuestos" | "otros")
-          }
-        >
-          Recuento
-        </Button>
+          nombre="Recuento"
+          onClick={() => setRecuentoModalTipo(tab as "celulares" | "repuestos" | "otros")}
+        />
       )}
-      {/* Plan 025: toda entrada de stock pasa por una compra. */}
-      <ButtonLink
-        href={
-          // Desde la pestaña de una categoría de Otros, la compra abre el alta
-          // de un producto de esa categoría (plan 030).
-          tab === "otros" && otrosCat !== "resto"
-            ? `/compras?accion=nueva-compra&categoria=${otrosCat}`
-            : tab === "celulares" || tab === "notebooks"
-              ? `/compras?accion=nueva-compra&tipo=${tab === "celulares" ? "celular" : "notebook"}`
-              : "/compras?accion=nueva-compra"
-        }
-        icon={Plus}
-        variant="tonal"
-        fullOnMobile
-      >
-        Ingresar equipo
-      </ButtonLink>
-    </div>
+      <AccionIcono icon={Plus} nombre="Ingresar equipo" principal href={hrefIngreso} />
+    </AccionesSeccion>
   );
 
-  // Va con los filtros (no en una fila suelta) para que la tabla arranque a la
-  // misma altura en todas las categorías.
-  const botonDesactivadas = (
-    <Button
-      variant="outline"
-      onClick={() => setVerVariantesDesactivadas((v) => !v)}
-    >
-      {verVariantesDesactivadas
-        ? "Ver activas"
-        : `Ver desactivadas (${
-            variantes.filter(
-              (v) =>
-                !v.activa &&
-                v.categoria === (tab === "notebooks" ? "notebook" : "celular"),
-            ).length
-          })`}
-    </Button>
+  // Con una búsqueda o un filtro de estado el botón no hace falta: la búsqueda
+  // ya trae los vendidos (al final) y el filtro dice qué estado ver.
+  const cantVendidos =
+    needle !== ""
+      ? 0
+      : tab === "celulares" && celularFiltro === "todos"
+        ? celulares.filter((c) => c.estado === "vendido" && coincideCondicion(c.condicion, condicionFiltro)).length
+        : tab === "notebooks" && notebookFiltro === "todos"
+          ? notebooks.filter((n) => n.estado === "vendido" && coincideCondicion(n.condicion, condicionFiltro)).length
+          : tab === "otros" && vistaOtros === "unidades" && !estadoOtros
+            ? otrosFiltrados.reduce(
+                (a, o) => a + (o.serializado ? o.unidades.filter((u) => u.estado === "vendido").length : 0),
+                0,
+              )
+            : 0;
+  const [vistaActual, setVistaActual] =
+    tab === "celulares"
+      ? [vistaCelulares, setVistaCelulares]
+      : tab === "notebooks"
+        ? [vistaNotebooks, setVistaNotebooks]
+        : [vistaOtros, setVistaOtros];
+  const agrupado = (tab === "repuestos" ? vistaRepuestos : vistaActual) === "agrupado";
+  const controlesVista = (
+    <ControlesVista
+      plana={tab === "repuestos" ? "Lista" : "Unidades"}
+      agrupado={agrupado}
+      onAgrupado={(v) =>
+        tab === "repuestos"
+          ? setVistaRepuestos(v ? "agrupado" : "lista")
+          : setVistaActual(v ? "agrupado" : "unidades")
+      }
+      vendidos={{ cantidad: cantVendidos, ver: verVendidos, onVer: setVerVendidos }}
+      desactivadas={
+        agrupado && (tab === "celulares" || tab === "notebooks")
+          ? {
+              cantidad: variantes.filter(
+                (v) => !v.activa && v.categoria === (tab === "notebooks" ? "notebook" : "celular"),
+              ).length,
+              ver: verVariantesDesactivadas,
+              onVer: setVerVariantesDesactivadas,
+            }
+          : undefined
+      }
+    />
   );
 
   const filtrosTab =
     tab === "celulares" ? (
       <>
-        <Tabs
-          value={vistaCelulares}
-          onChange={(v) => cambiarVistaCelulares(v)}
-          options={[
-            { value: "agrupado" as const, label: "Agrupado" },
-            { value: "unidades" as const, label: "Unidades" },
-          ]}
-        />
         <Select
           value={celularFiltro}
           onChange={(e) =>
@@ -802,18 +813,9 @@ export function InventarioClient({
             </option>
           ))}
         </Select>
-        {vistaCelulares === "agrupado" && botonDesactivadas}
       </>
     ) : tab === "notebooks" ? (
       <>
-        <Tabs
-          value={vistaNotebooks}
-          onChange={(v) => cambiarVistaNotebooks(v)}
-          options={[
-            { value: "agrupado" as const, label: "Agrupado" },
-            { value: "unidades" as const, label: "Unidades" },
-          ]}
-        />
         <Select
           value={notebookFiltro}
           onChange={(e) =>
@@ -839,18 +841,9 @@ export function InventarioClient({
           <option value="nuevo">Nuevas</option>
           <option value="usado">Usadas</option>
         </Select>
-        {vistaNotebooks === "agrupado" && botonDesactivadas}
       </>
     ) : tab === "repuestos" ? (
       <>
-        <Tabs
-          value={vistaRepuestos}
-          onChange={setVistaRepuestos}
-          options={[
-            { value: "agrupado" as const, label: "Agrupado" },
-            { value: "lista" as const, label: "Lista" },
-          ]}
-        />
         <Select
           value={repuestoFiltro}
           onChange={(e) =>
@@ -866,14 +859,6 @@ export function InventarioClient({
       </>
     ) : (
       <>
-        <Tabs
-          value={vistaOtros}
-          onChange={setVistaOtros}
-          options={[
-            { value: "agrupado" as const, label: "Agrupado" },
-            { value: "unidades" as const, label: "Unidades" },
-          ]}
-        />
         {otrosCat === "resto" && catsEnOtros.length > 1 && (
           <Select
             value={catFiltroOtros}
@@ -1077,7 +1062,12 @@ export function InventarioClient({
               />
             }
             busqueda={busqueda}
-            filtros={filtrosTab}
+            filtros={
+              <>
+                {filtrosTab}
+                {controlesVista}
+              </>
+            }
             accion={accion}
           />
         }
@@ -1268,11 +1258,7 @@ export function InventarioClient({
                         >
                           Días
                         </th>
-                        <th className="w-px px-2 py-3 text-center">
-                          <span className="sr-only">
-                            Copiar texto para publicar
-                          </span>
-                        </th>
+                        <th className="w-px whitespace-nowrap px-2 py-3 text-center">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1528,11 +1514,7 @@ export function InventarioClient({
                     <th className="whitespace-nowrap px-2 py-3 text-center">
                       Precio
                     </th>
-                    <th className="w-px px-2 py-3 text-center">
-                      <span className="sr-only">
-                        Copiar texto para publicar
-                      </span>
-                    </th>
+                    <th className="w-px whitespace-nowrap px-2 py-3 text-center">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1562,7 +1544,7 @@ export function InventarioClient({
                       <td className="whitespace-nowrap px-2 py-2 text-center font-mono text-xs text-neutral-500">
                         {n.numeroSerie || "—"}
                       </td>
-                      <td className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500" title={n.cpu || undefined}>
+                      <td className="max-w-[100px] truncate px-2 py-2 text-center text-neutral-500" title={n.cpu || undefined}>
                         {n.cpu || "—"}
                       </td>
                       <td className="whitespace-nowrap px-2 py-2 text-center text-neutral-500">
@@ -1571,11 +1553,11 @@ export function InventarioClient({
                       <td className="max-w-[88px] truncate px-2 py-2 text-center text-neutral-500" title={n.almacenamiento || undefined}>
                         {n.almacenamiento || "—"}
                       </td>
-                      <td className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500" title={n.gpu || undefined}>
+                      <td className="max-w-[100px] truncate px-2 py-2 text-center text-neutral-500" title={n.gpu || undefined}>
                         {n.gpu || "—"}
                       </td>
                       <td
-                        className="max-w-[110px] truncate px-2 py-2 text-center text-neutral-500"
+                        className="max-w-[100px] truncate px-2 py-2 text-center text-neutral-500"
                         title={[n.pantalla, n.resolucion].filter(Boolean).join(" · ") || undefined}
                       >
                         {[n.pantalla, n.resolucion].filter(Boolean).join(" · ") || "—"}
@@ -1985,6 +1967,7 @@ export function InventarioClient({
             conCategoria={otrosCat === "resto"}
             busqueda={q}
             estado={estadoOtros}
+            verVendidos={verVendidos}
             puedeVerCosto={puedeVerCosto}
             onAbrir={setOpenOtroId}
           />
@@ -2823,14 +2806,15 @@ export function CelularFormDialog({
     const varC = variantes.find((v) => v.id === c.varianteId) ?? null;
     const dias = diasEnStock(c, hoy);
     const borrar = onDelete && (
-      <IconButton
-        icon={Trash2}
-        aria-label="Eliminar celular"
-        title="Eliminar celular"
-        variant="danger-ghost"
-        className="sm:mr-auto"
-        onClick={() => setConfirmDelete(true)}
-      />
+      <ConNombre nombre="Eliminar celular">
+        <IconButton
+          icon={Trash2}
+          aria-label="Eliminar celular"
+          variant="danger-ghost"
+          className="sm:mr-auto"
+          onClick={() => setConfirmDelete(true)}
+        />
+      </ConNombre>
     );
     return (
       <Fragment>
@@ -3437,14 +3421,15 @@ export function NotebookFormDialog({
     const dias = diasEnStock(n, hoy);
     const usadaN = n.condicion === "usado";
     const borrar = onDelete && (
-      <IconButton
-        icon={Trash2}
-        aria-label="Eliminar notebook"
-        title="Eliminar notebook"
-        variant="danger-ghost"
-        className="sm:mr-auto"
-        onClick={() => setConfirmDelete(true)}
-      />
+      <ConNombre nombre="Eliminar notebook">
+        <IconButton
+          icon={Trash2}
+          aria-label="Eliminar notebook"
+          variant="danger-ghost"
+          className="sm:mr-auto"
+          onClick={() => setConfirmDelete(true)}
+        />
+      </ConNombre>
     );
     const datos = [
       { label: "N.º de serie", valor: n.numeroSerie, mono: true },

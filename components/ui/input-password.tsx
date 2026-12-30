@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
+import { ConNombre } from "@/components/ui/con-nombre";
 import { Input } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
@@ -24,16 +25,19 @@ export function InputPassword({
         spellCheck={false}
         className={cn("pr-10 [&::-ms-reveal]:hidden", className)}
       />
-      <IconButton
-        type="button"
-        aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-        title={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
-        icon={visible ? EyeOff : Eye}
-        variant="ghost"
-        size="sm"
-        onClick={() => setVisible((v) => !v)}
+      <ConNombre
+        nombre={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
         className="absolute right-0.5 top-1/2 -translate-y-1/2"
-      />
+      >
+        <IconButton
+          type="button"
+          aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+          icon={visible ? EyeOff : Eye}
+          variant="ghost"
+          size="sm"
+          onClick={() => setVisible((v) => !v)}
+        />
+      </ConNombre>
     </div>
   );
 }

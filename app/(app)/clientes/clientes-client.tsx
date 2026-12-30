@@ -1,9 +1,10 @@
 "use client";
 
+import { AccionIcono } from "@/components/ui/accion-icono";
 import { Button } from "@/components/ui/button";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Search, Trash2, UserPlus } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Select } from "@/components/ui/field";
@@ -162,12 +163,7 @@ export function ClientesClient({
             </Select>
           }
           accion={
-            <Button icon={Plus}
-              onClick={() => setCreating(true)}
-              variant="tonal" fullOnMobile
-            >
-              Nuevo cliente
-            </Button>
+            <AccionIcono icon={UserPlus} nombre="Nuevo cliente" principal onClick={() => setCreating(true)} />
           }
         />
       }

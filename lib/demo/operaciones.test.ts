@@ -27,6 +27,24 @@ function inputBase(overrides: Partial<CrearVentaDemoInput> = {}): CrearVentaDemo
 }
 
 describe("crearVentaDemo", () => {
+  it("con `cobro`, el valor sale de los pagos menos el vuelto", () => {
+    const { venta } = crearVentaDemo(
+      crearSeedDemo(HOY),
+      inputBase({
+        cobro: "separado",
+        pagos: [
+          { medio: "pesos", montoUsd: 600, caja: "ars", cajaId: "demo-caja-1", item: 0 },
+          { medio: "pesos", montoUsd: 400, caja: "ars", cajaId: "demo-caja-1", item: 0 },
+        ],
+        vuelto: { cajaId: "demo-caja-1", montoUsd: 50, medio: "pesos" },
+      }),
+      HOY,
+    );
+    expect(venta.totalUsd).toBe(950);
+    expect(venta.items[0]).toMatchObject({ precioUsd: 950, precioListaUsd: 1000 });
+    expect(venta.vuelto).toMatchObject({ montoUsd: 50, caja: "ars", montoArs: 75000 });
+  });
+
   it("numera V-<contador+1> y avanza el contador", () => {
     const state = crearSeedDemo(HOY);
     const { state: next, venta } = crearVentaDemo(state, inputBase(), HOY);

@@ -136,7 +136,7 @@ export function TablaAgrupada({
           {puedeVerCosto && <col className="w-[88px]" />}
           {puedeVerCosto && <col className="w-[76px]" />}
           <col className="w-[72px]" />
-          <col className="w-[116px]" />
+          <col className="w-[176px]" />
         </colgroup>
         <thead>
           <tr className="text-xs">

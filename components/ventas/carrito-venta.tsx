@@ -4,12 +4,14 @@ import { useEffect, useRef, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ShoppingCart, X } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
+import { ConNombre } from "@/components/ui/con-nombre";
 import { fmtUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useOutsideClick } from "@/components/ui/use-outside-click";
 import {
   CARRITO_KEY,
   alternarEnCarrito,
+  claveCarrito,
   enCarrito,
   parseCarrito,
   totalCarrito,
@@ -69,30 +71,34 @@ export function vaciarCarrito() {
 export function BotonCarrito({
   tipo,
   id,
+  serial,
   nombre,
   precioUsd,
 }: {
   tipo: TipoCarrito;
   id: string;
+  /** Unidad de un producto serializado de Otros. */
+  serial?: string;
   nombre: string;
   precioUsd: number;
 }) {
   const { carrito, alternar } = useCarritoVenta();
-  const dentro = enCarrito(carrito, tipo, id);
+  const dentro = enCarrito(carrito, { tipo, id, serial });
   return (
+    <ConNombre nombre={dentro ? "Sacar de la venta" : "Agregar a la venta"} siempre>
     <IconButton
       icon={ShoppingCart}
       aria-label={dentro ? `Sacar ${nombre} de la venta` : `Agregar ${nombre} a la venta`}
-      title={dentro ? "Sacar de la venta" : "Agregar a la venta"}
       aria-pressed={dentro}
       variant={dentro ? "outline" : "ghost"}
       size="sm"
       className={cn(dentro && "!border-accent !bg-accent-soft !text-accent")}
       onClick={(e) => {
         e.stopPropagation();
-        alternar({ tipo, id, nombre, precioUsd });
+        alternar({ tipo, id, serial, nombre, precioUsd });
       }}
     />
+    </ConNombre>
   );
 }
 
@@ -140,14 +146,14 @@ export function PanelCarrito({
 
       {carrito.length === 0 ? (
         <p className="py-6 text-center text-[13px] text-neutral-500">
-          Todavía no agregaste equipos. En Inventario, tocá 🛒 en un celular o una
-          notebook disponible para sumarlo a la venta.
+          Todavía no agregaste nada. En Inventario, tocá 🛒 en un producto
+          disponible para sumarlo a la venta.
         </p>
       ) : (
         <>
           <ul className="max-h-64 divide-y divide-neutral-100 overflow-y-auto">
             {carrito.map((i) => (
-              <li key={i.tipo + i.id} className="flex items-center gap-2 py-2 text-sm">
+              <li key={claveCarrito(i)} className="flex items-center gap-2 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate uppercase text-neutral-900">{i.nombre}</span>
                 <span className="shrink-0 font-semibold tabular-nums">{fmtUsd(i.precioUsd)}</span>
                 <IconButton
@@ -165,7 +171,7 @@ export function PanelCarrito({
             style={{ backgroundColor: "var(--accent-soft)" }}
           >
             <span className="text-sm font-semibold uppercase tracking-wide text-neutral-900">
-              Total · {carrito.length} {carrito.length === 1 ? "equipo" : "equipos"}
+              Total · {carrito.length} {carrito.length === 1 ? "producto" : "productos"}
             </span>
             <span className="text-sm font-semibold tabular-nums">{fmtUsd(totalCarrito(carrito))}</span>
           </div>

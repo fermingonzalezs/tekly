@@ -13,7 +13,7 @@ import {
   type DeleteVentaOpts,
 } from "@/lib/db/ventas";
 import { errorPrecioFinal } from "@/lib/precios";
-import { errorAjuste, resolverVendedor } from "@/lib/ventas";
+import { errorAjuste, resolverVendedor, type ModoCobro } from "@/lib/ventas";
 import { resolveTiendaId } from "@/lib/db/tiendas";
 import { listVendedores } from "@/lib/db/vendedores";
 import {
@@ -44,6 +44,8 @@ export async function createVentaAction(input: {
   modalidad: ModalidadVenta;
   /** Ítems con precio de lista (plan 026 revisado). */
   items: VentaItem[];
+  /** Nueva venta: el valor de cada producto sale de lo cobrado. */
+  cobro?: ModoCobro;
   /** Descuento sobre el total (U$, ≥ 0). Los regalos van por ítem. */
   ajusteUsd: number;
   /** La venta entera es un regalo (compatibilidad; Nueva venta ya no lo usa). */
@@ -52,7 +54,7 @@ export async function createVentaAction(input: {
   totalUsd?: number;
   pagos: (Pago & { canje?: CanjeEquipo })[];
   /** Vuelto entregado: caja + monto en U$ (medio y moneda los pone la caja). */
-  vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago };
+  vuelto?: { cajaId: string; montoUsd: number; medio: MedioPago; item?: number };
   /** Aclaraciones libres (uso interno). */
   observaciones?: string;
   /** Lo que sobró, aceptado en el cartel «¿Seguro…?» (U$, < 0). */
@@ -99,18 +101,15 @@ export async function createVentaAction(input: {
       if (!precios.get(clave)) throw new Error(`«${item.detalle}» ya no está en el stock.`);
     }
   }
-  // Pago por ítem: el índice tiene que ser de un ítem de la venta (es solo
-  // informativo, pero no se guarda uno inválido).
-  const pagosValidos = input.pagos.map((p) =>
-    p.item !== undefined && !(Number.isInteger(p.item) && p.item >= 0 && p.item < items.length)
-      ? { ...p, item: undefined }
-      : p,
-  );
+  // Pago por ítem: el índice tiene que ser de un ítem de la venta que se cobra.
+  const itemValido = (k?: number) =>
+    k !== undefined && Number.isInteger(k) && items[k] && !items[k].regalo ? k : undefined;
+  const pagosValidos = input.pagos.map((p) => ({ ...p, item: itemValido(p.item) }));
 
   // Plan 026 (revisado): la diferencia (descuento o recargo) se valida acá
   // además de en `createVenta`; el regalo es de la venta entera.
   if (items.length === 0) throw new Error("La venta necesita al menos un ítem.");
-  if (!input.regalo) {
+  if (!input.regalo && !input.cobro) {
     const subtotal = items.reduce(
       (a, i) => a + Math.max(0, i.precioUsd) * i.cantidad,
       0,
@@ -142,11 +141,12 @@ export async function createVentaAction(input: {
     procedencia: input.procedencia,
     modalidad: input.modalidad,
     items,
-    ajusteUsd: input.ajusteUsd ?? 0,
+    ajusteUsd: input.cobro ? 0 : (input.ajusteUsd ?? 0),
+    cobro: input.cobro === "junto" || input.cobro === "separado" ? input.cobro : undefined,
     regalo: input.regalo,
     // `senaTurnoId` solo lo pone el server (pagoSenaTurno).
     pagos: pagosValidos.map(({ senaTurnoId: _ignorado, ...p }) => p),
-    vuelto: input.vuelto,
+    vuelto: input.vuelto && { ...input.vuelto, item: itemValido(input.vuelto.item) },
     senaTurno,
     diferenciaAceptadaUsd: input.diferenciaAceptadaUsd ?? 0,
     observaciones: input.observaciones,

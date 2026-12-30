@@ -9,6 +9,7 @@ import { precioOtroLabel } from "@/lib/precios";
 import { condicionLabel } from "@/lib/variantes";
 import { cn } from "@/lib/utils";
 import type { CategoriaInventario, OtroItem, OtroUnidadEstado } from "@/lib/types";
+import { AccionesOtro } from "./acciones-otro";
 import { ChipEstado } from "./detalle-equipo";
 
 /** Inventario → Otros · «Unidades»: la misma tabla plana que Celulares y
@@ -20,6 +21,7 @@ export function OtrosUnidades({
   conCategoria,
   busqueda,
   estado,
+  verVendidos,
   puedeVerCosto,
   onAbrir,
 }: {
@@ -29,12 +31,13 @@ export function OtrosUnidades({
   conCategoria: boolean;
   busqueda: string;
   estado?: OtroUnidadEstado;
+  verVendidos: boolean;
   puedeVerCosto: boolean;
   onAbrir: (id: string) => void;
 }) {
-  const filas = filasUnidadesOtros(otros, { busqueda, estado });
+  const filas = filasUnidadesOtros(otros, { busqueda, estado, verVendidos });
   const conBateria = filas.some((f) => f.bateria !== undefined);
-  const columnas = 7 + (conCategoria ? 1 : 0) + (conBateria ? 1 : 0) + (puedeVerCosto ? 2 : 0);
+  const columnas = 8 + (conCategoria ? 1 : 0) + (conBateria ? 1 : 0) + (puedeVerCosto ? 2 : 0);
   const th = "whitespace-nowrap px-3 py-3";
 
   const categoria = (id: string) => (
@@ -81,6 +84,7 @@ export function OtrosUnidades({
               <div className="flex shrink-0 flex-col items-center justify-center gap-1 border-l border-neutral-100 pl-3">
                 <p className="text-base font-semibold tabular-nums">{precioOtroLabel(f.producto)}</p>
                 <EstadoFila f={f} />
+                <AccionesOtro producto={f.producto} unidad={f.unidad} />
               </div>
             </div>
           </Card>
@@ -108,7 +112,8 @@ export function OtrosUnidades({
               <th className={th}>Venta</th>
               {puedeVerCosto && <th className={th}>Margen</th>}
               <th className={th}>Estado</th>
-              <th className="px-3 py-3">Stock</th>
+              <th className={th}>Stock</th>
+              <th className={th}>Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -143,6 +148,9 @@ export function OtrosUnidades({
                   <EstadoFila f={f} />
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 font-medium tabular-nums">{f.stock}</td>
+                <td className="w-px whitespace-nowrap px-3 py-2">
+                  <AccionesOtro producto={f.producto} unidad={f.unidad} />
+                </td>
               </tr>
             ))}
             {filas.length === 0 && (

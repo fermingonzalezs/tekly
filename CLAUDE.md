@@ -620,8 +620,10 @@ cálculo de margen.
 ### Conector para Claude (29/12)
 
 `/api/mcp` (MCP sobre HTTP, sin estado): cada usuario conecta Claude con su
-cuenta y trabaja con **sus** permisos. Tarjeta «Conectar con Claude» en Mi
-cuenta (`components/configuracion/conectar-claude.tsx`).
+cuenta y trabaja con **sus** permisos. Pestaña «Conectar con Claude» de
+Configuración (`?tab=claude`, cualquier rol) y acceso en el `UserMenu`
+(`components/configuracion/conectar-claude.tsx`). La dirección es siempre la
+de producción (`conectorUrl`): Claude no llega a un localhost.
 
 - **Login**: OAuth 2.1 de Supabase Auth. Sin token la ruta responde 401 y
   apunta a `/.well-known/oauth-protected-resource`; el usuario autoriza en
@@ -1004,9 +1006,9 @@ la regla es para no reintroducirlos en código nuevo:
 - `fmtArs(n)` → pesos con `Intl` (`$ …`). El "dólar blue" va en `$` porque es
   un monto en pesos.
 - **Detalle de la venta = lo cobrado; recibo = precio de lista** (29/12): con
-  pagos por ítem (`pagosPorItem`), la tabla de Ítems muestra Precio (el que se
-  puso) · Medio · Cobrado (recargo incluido, `recargoDePagos`) y cierra en
-  «Total cobrado». Seña, canje y vuelto van en su propia
+  pagos por ítem (`pagosPorItem`), la tabla de Ítems muestra Lista · Cómo se
+  pagó (un renglón por pago, recargo incluido, `PagosDeItem`) · Valor de venta
+  y cierra en «Total cobrado». Seña, canje y vuelto van en su propia
   fila para que «Cobrado» sume el total. `ventas.total_usd` sigue **sin** recargo.
   **El recargo suma a la ganancia y al margen** en toda la app:
   `conRecargoEnItems` lo reparte en `VentaItem.recargoUsd` al leer (no se
@@ -1172,9 +1174,11 @@ Toda sección con tabla (Ventas, Compras, Reparaciones, Inventario, Cajas,
 Clientes, Cuentas corrientes, Recuentos) arma su página con `SeccionTabla`
 (plan 009). Orden fijo, siempre el mismo:
 
-1. **Barra de visibilidad** — dos botones "Gráficos" / "Tarjetas"
-   (Eye/EyeOff, `aria-pressed`, `aria-controls`), alineados a la derecha. La
-   provee `SeccionTabla`; no armar toggles propios.
+1. **Barra de visibilidad** — dos botones "Gráficos" (`BarChart3`) / "Tarjetas"
+   (`LayoutGrid`) con cartelito, activos en violeta claro cuando el bloque está
+   visible (`aria-pressed` = «visible», `aria-controls`), alineados a la
+   derecha; en el celular muestran el texto. La provee `SeccionTabla`; no armar
+   toggles propios.
 2. **Gráficos** — 2 cards lado a lado (`xl:grid-cols-2`), **alto fijo `h-72`**
    desde `sm`. Cada uno va dentro de `GraficoCard` (o de un wrapper de
    `components/seccion/graficos.tsx`); ninguno define su propia altura.
@@ -1188,7 +1192,10 @@ Clientes, Cuentas corrientes, Recuentos) arma su página con `SeccionTabla`
    lenguaje que la `Card` de la tabla, para que no queden «flotando» sobre
    el fondo). **Con tabs** (de *entidad* —Celulares/Notebooks/Repuestos— o
    de *vista* —Ventas/Ítems vendidos—) son **dos filas**: arriba los tabs con
-   la acción primaria a la derecha; línea divisoria (`border-t`) y abajo,
+   la acción primaria a la derecha; las acciones de la sección van con
+   `AccionIcono` dentro de `AccionesSeccion` (íconos redondos con cartelito
+   en escritorio, botón con texto en el celular; una sola `principal` por
+   barra, la última a la derecha); línea divisoria (`border-t`) y abajo,
    sobre `bg-neutral-50/70`, buscador → selects. **Sin tabs**, una sola fila
    (buscador → selects → acción). Los chips de filtros activos van debajo,
    fuera del panel. En mobile solo los selects se colapsan detrás de
@@ -1242,7 +1249,8 @@ falla si aparece uno.
   envoltorio de `buttonClasses()` para el `<a>` de la landing (apunta a otro
   origen). **Su aspecto no debe cambiar.**
 - Variante por caso: `primary` = acción principal de un form/alta; `tonal` =
-  acción de toolbar/acción extra de dialog; `outline` = Cancelar/Cerrar/
+  acción extra de dialog (en toolbars de sección queda solo para el botón con
+  texto del celular, vía `AccionIcono`); `outline` = Cancelar/Cerrar/
   filtros; `ghost` = toggles/texto; `danger`/`danger-outline` = destructivo
   (borrar); `link` = link de texto.
 - **Controles vecinos** (`Tabs`, `filterPill`, los botones de página de
@@ -1272,6 +1280,8 @@ componente compartido. **Sección nueva → sumarla a la galería y a
 | `Button` | `components/ui/button.tsx` | sistema único de botones (plan 010) — ver sección "Botones". Resumen: `variant: primary \| outline \| tonal \| ghost \| danger \| danger-outline \| link \| inverse`; `size: sm \| md \| lg \| xl` (`md` por defecto); `chip` (flecha), `icon`, `loading`, `fullOnMobile`. Renderiza un `<button>` |
 | `IconButton` | `components/ui/button.tsx` | solo ícono: `{ aria-label (obligatorio), icon, variant: ghost \| outline \| danger-ghost, size: sm \| md \| lg, shape: round \| square }` |
 | `ButtonLink` | `components/ui/button.tsx` | misma apariencia que `Button` pero `next/link`. `MarketingButton` es un envoltorio suyo |
+| `AccionIcono` / `AccionesSeccion` | `components/ui/accion-icono.tsx` | acciones de la barra de una sección: `{ icon, nombre, principal?, onClick \| href }`. Desde `md`, ícono redondo + `ConNombre`; debajo, botón con texto a todo el ancho. `AccionesSeccion` es la fila que las contiene (siempre alrededor si hay más de una o si no está dentro de `BarraFiltros`). Una sola `principal` por barra |
+| `ConNombre` | `components/ui/con-nombre.tsx` | cartelito oscuro (portal, `fixed`) con el nombre de un control solo-ícono al pasar el mouse o al enfocarlo con el teclado; `siempre` = no se cierra al hacer click (ej. copiar → «¡Copiado!»). Reemplaza al `title` del navegador (nunca los dos juntos) |
 | `Badge` | `components/ui/badge.tsx` | `{ tone, dot?, className? }` — forma ÚNICA cuadrada (`rounded-md`); no hay prop de forma. Colores por `lib/status.ts` |
 | `Dialog` | `components/ui/dialog.tsx` | `{ open, onClose, title, description?, footer?, size: md \| lg \| xl \| 2xl \| 3xl \| 4xl, formulario?, compacto? }` (`compacto` = encabezado bajo, título y descripción en una línea; lo usa Nueva venta) (anchos `max-w-md/2xl/3xl/4xl/5xl/6xl`; `formulario` = modo formulario: body centrado salvo el contenido de las casillas, ver "`Dialog`: …" abajo; **modal que se acerca a 100vh → ensancharlo y partirlo en columnas en `lg:`**, no alargarlo: Nuevo ticket, Entregar equipo, Nueva venta (`4xl`, 2 columnas), canje, Nueva compra, alta de equipo/repuesto/producto en `3xl`; detalles en `2xl`; `ChecklistEditor` acepta `gridClassName`) — **vidrio único** (plan 011): header oscuro `table-header` con texto blanco, panel traslúcido (`bg-white/80`; `xl`/`2xl` → `bg-white/90`), `border-accent/70`, overlay `bg-neutral-900/[0.07] backdrop-blur-[2px]` (anidado: sin segundo blur). Centrado vertical, scroll propio, `createPortal` a `<body>`, cierra con Esc (solo el de arriba si hay dialogs anidados: pila `pilaDialogs`) / click fuera, `role="dialog" aria-modal`. Los campos dentro del body se re-estilan a 42px/radio 14px/blanco 70% con borde gris fino `neutral-300` (para que la casilla se distinga del vidrio). Para resetear el estado interno al reabrir: `key={abierto ? "a" : "b"}` en el uso |
 | `Tabs` | `components/ui/tabs.tsx` | `{ value, onChange, options: [{ value, label, count? }], accent? }` + `accionActiva?`/`reservaAccion?` (acción chica dentro del tab activo, ej. «Editar categoría» de Inventario) — `accent` (hex) para teñir el estado activo con otro color; por defecto usa `accent` |
@@ -1359,8 +1369,9 @@ sección existente. Para una sección nueva:
    `<Section title="…">` con el fetch inicial vía `lib/db/<dominio>.ts`.
    **El header de sección NO lleva botones ni acciones — solo el título.**
    Las acciones de sección (alta, filtros, «Recuento», etc.) van en la
-   **fila de filtros** (`BarraFiltros.accion`), alineadas a la derecha con
-   `ml-auto` (o al lado de las `Tabs`). Acciones globales / destructivas (ej.
+   **fila de filtros** (`BarraFiltros.accion`), con `AccionIcono` dentro de
+   `AccionesSeccion`, alineadas a la derecha con `ml-auto` (o al lado de las
+   `Tabs`). Acciones globales / destructivas (ej.
    «Conciliar cajas») van **abajo** de la página. `Section` no acepta
    `actions`. Si la sección tiene tabla, **toda la página se arma con
    `SeccionTabla`** (ver "Layout estándar de sección con tabla") — no repetir
@@ -1609,7 +1620,7 @@ sección existente. Para una sección nueva:
   pura en `lib/variantes.ts` (clave normalizada, `buscarVariante` con
   preferencia de color, `skuSugerido` (condición en el SKU solo `NUEVO`/`USADO`,
   `condicionSku`; la clave sí lleva el grado), stock/rango de precio, `cruzoMinimo`;
-  con test). Inventario → Celulares abre en vista **Agrupada** (grupo ›
+  con test). Inventario → Celulares tiene la vista **Agrupada** (grupo ›
   variante › unidad, `components/inventario/variantes-tabla.tsx`, plan 031:
   **una sola tabla** con un solo encabezado —Grupo / variante / unidad ·
   Stock · Precio · Costo · Margen · Días— y los tres niveles como filas de
@@ -1617,7 +1628,14 @@ sección existente. Para una sección nueva:
   unidad van en chips clave/valor (`DatoChip`), con la lógica pura en
   `lib/inventario-agrupado.ts`, y la tabla genérica es
   `components/inventario/tabla-agrupada.tsx`; toggle
-  «Agrupado / Unidades», siempre abre en Agrupado — no se persiste; los grupos arrancan
+  «Agrupado / Unidades», siempre abre en **Unidades** (30/12) — no se persiste; los **vendidos no se
+  ven por defecto** (Celulares, Notebooks y Otros): «Ver vendidos (N)», el
+  filtro por estado o una búsqueda los muestra, siempre al final
+  (`vendidosAlFinal`, `lib/inventario.ts`) y no cuentan en la pestaña; vista, vendidos y
+  desactivadas son **íconos chicos** al final de la fila (`ControlesVista`), y
+  Recuento / Ingresar equipo también (en mobile, con texto); no sumar botones
+  con texto ahí. El nombre de un ícono sale con `ConNombre`
+  (`components/ui/con-nombre.tsx`), no con `title`; los grupos arrancan
   **plegados**, y abiertos si hay búsqueda/filtro; «Disponibles» del grupo
   y de cada variante se tiñen: rojo sin stock, ámbar si alguna variante
   activa está bajo su `stock_minimo`); herramientas:
@@ -1652,7 +1670,7 @@ sección existente. Para una sección nueva:
   variante (tabla de unidades, `item_type` de movimientos); `listVariantes`
   trae solo celulares salvo `categoria` (`"todas"` en Inventario, Ventas y
   Configuración). `SelectorVariante`/`VarianteDialog`/`VariantesTabla`
-  reciben `categoria`; Notebooks también abre **Agrupada** (toggle propio, no persistido), la importación pide la variante
+  reciben `categoria`; Notebooks tiene el mismo toggle (abre en Unidades, no persistido), la importación pide la variante
   por fila y Nueva venta avisa `low_stock` también por notebooks.
   **Estado por unidad en Otros (21/12)**: cada unidad serializada tiene los
   mismos estados que un celular (`OtroUnidadEstado = CelularStatus`, en el
@@ -1677,7 +1695,7 @@ sección existente. Para una sección nueva:
   producto son sus unidades iguales en color y condición.
   La **condición** se cambia desde la tabla (`setCondicionOtroAction`).
   **Otros y Repuestos · Agrupado (plan 031 fase 2)**: cada pestaña tiene su
-  toggle (Repuestos «Agrupado / Lista», Otros ver arriba; default Agrupado, no persistido; «Lista» es la
+  toggle (Repuestos «Agrupado / Lista», Otros ver arriba; default la tabla plana, no persistido; «Lista» es la
   tabla de siempre, con su Recuento y sus acciones intactas). **Otros**: en la
   pestaña «Otros» el grupo es la categoría; en una pestaña de una sola
   categoría (iPad, AirPods, `cat-<id>`) los productos van arriba de todo (sin
@@ -1942,7 +1960,8 @@ sección existente. Para una sección nueva:
   (`precioMayoristaDe`, `lib/precios.ts`, puro con test). Con modalidad
   «Mayorista», Nueva venta usa ese precio (`precioSegunModalidad`) y cambiar la
   modalidad re-precia lo que nadie tocó a mano. **Precio final por ítem
-  (21/12)**: cada ítem muestra su **precio del stock** (referencia) y un
+  (21/12; desde el 30/12 solo lo usan el conector y las ventas viejas, ver abajo
+  «El valor de venta sale de lo cobrado»)**: cada ítem muestra su **precio del stock** (referencia) y un
   **precio final** que **cualquier rol** edita, en **U$ o en $** (selector en
   la casilla; `DraftItem.precioArs`). En pesos, el U$ sigue a la cotización de
   la venta y `venta_items.precio_ars` guarda los pesos (snapshot,
@@ -1951,34 +1970,38 @@ sección existente. Para una sección nueva:
   que el ítem siga en el stock (`preciosDelStock`) y **reconvierte** el precio
   en pesos con `dolarVenta` (nunca confía en el U$ del modal). Ya no existe el
   gate de admin (`errorPrecioItem`/`preciosPermitidos` se borraron).
-  **Dos pasos y pago por ítem, sin «Saldar» (21/12)**: el modal tiene
-  **1 · Datos de la venta** (cliente, datos, ítems con su precio del stock,
-  regalos; validado con `motivoNoConfirmable` en modo regalo, `motivoDatos`) y
-  **2 · Cobro** (rediseño 21/12, maqueta en
-  `plans/032-cobro-venta-maqueta.html`): cotización de la venta arriba a la
-  derecha; una tabla con **una fila por ítem** (Ítem con «Stock U$ …» debajo,
-  al principio · Precio final U$/$ · Medio · Caja · Cobrado; regalos «no se
-  cobra») y, **en la misma tabla**, una fila por Seña / Vuelto / Canje
-  (`filaExtra`), que se suman con «Agregar» al pie. Debajo de `lg` cada fila es
-  una grilla (`FILA_COBRO`), sin scroll horizontal. Después: subtotales por
-  moneda del precio final, descuento en **U$, $ o %** (`descuentoEnUsd`; se
-  guarda solo el U$) y total; al lado, el panel Falta cobrar / Sobra / Pago
-  completo y la rentabilidad (sin ningún cobro cargado, «Ganancia estimada»).
-  Moneda dentro de una casilla = `CasillaMoneda` (botones, no un select).
-  **Un solo pago por ítem** (`DraftPago.itemK`; `irACobro` crea el
-  que falte y saca sobrantes): no hay «Agregar pago» ni «+ Agregar medio».
-  Se guardan en `Venta.pagos` con `Pago.item` = índice en `Venta.items` (el
-  detalle lo muestra al lado del pago). Los montos **no se precargan**; las
-  filas en 0 no se mandan («Cargá al menos un pago»). Las piezas de una fila
-  de pago (medio/caja/monto) salen de `partesPago`. El aviso de diferencia va
-  en la paleta (`bg-accent-soft text-accent`), no en ámbar.
+  **El valor de venta sale de lo cobrado (30/12, reemplaza a «Precio final»,
+  descuento y falta/sobra en Nueva venta)**: el modal tiene **1 · Datos de la
+  venta** (`motivoDatos`) y **2 · Cobro** (maqueta en
+  `plans/034-varios-pagos-por-item-maqueta.html`). En Cobro, con más de un
+  producto cobrable, se elige el `ModoCobro` (selector chico «Cobrar», `MODOS_COBRO`): **«Por
+  producto»** (`separado`: N pagos por ítem con «Agregar pago»;
+  Σ = su valor de venta) o **«Todo junto»** (`junto`: una lista de
+  pagos y el total se prorratea por **precio de lista × cantidad**, tabla
+  «Cómo se reparte»). La única cuenta es `preciosPorCobro` (`lib/ventas.ts`,
+  test en `lib/ventas-cobro.test.ts`), que usan el modal, `createVenta` y la
+  demo: pagos con `item` van a su ítem, los generales (seña, canje, vuelto en
+  negativo, seña de un turno) se reparten por lista, o van a un producto si se
+  eligió en su select (`paraK` → `Pago.item` / `VueltoVenta.item`); los regalos
+  no entran. Total = cobrado neto exacto. Lista − cobrado queda en
+  `ajuste_usd` (y, si se cobró de más, también en `diferencia_usd` < 0), así
+  lista, detalle, recibo y Analíticas siguen igual; menos de
+  `TOLERANCIA_LISTA_USD` (U$ 0,5) es redondeo de los pesos y no cuenta. El
+  recargo de la caja va aparte: suma a la ganancia, no al valor de venta.
+  **Barra del total** (los dos modos): cobrado contra la lista, «Falta cobrar» /
+  «Pago completo» / «Por encima de la lista»; es guía, no bloquea.
+  Bloquea solo un producto sin cobrar (`errorCobro`, lo repite el server); si
+  alguno queda distinto a la lista se avisa con «Revisá los precios». Cambiar
+  de modo no pierde lo cargado (`pagosParaModo`: junta pagos de la misma caja /
+  los parte por lista; si nadie tocó nada, vuelve lo anterior). `DraftPago`:
+  `itemK` = de un ítem, `junto` = de la venta junta, ninguno = seña/canje. En
+  la base, una venta junta es la que no tiene `Pago.item`. Debajo de `lg` cada
+  pago es una grilla (`FILA_COBRO`), sin scroll horizontal. **El conector de
+  Claude sigue con precio final + descuento** (`cobro` omitido →
+  `preciosConDiferencia`), y ahí valen `errorAjuste`/`errorDiferencia`: lo que
+  falta se rechaza, lo que sobra se acepta explícito. Las ventas viejas con
+  descuento o `diferencia_usd` > 0 se siguen mostrando igual.
   (`saldarUltimoPago` sigue en `lib/ventas.ts` porque lo usa Reparaciones.)
-  **Lo que falta bloquea, lo que sobra no (21/12)**: con plata por cobrar la
-  venta **no se confirma** (`motivoNoConfirmable` y, en el server,
-  `errorDiferencia`): se cobra o se toca «Pasar a descuento» (suma el faltante
-  al descuento, en U$). Si **sobra**, se confirma tras el cartel «¿Seguro…?»
-  (`permitirSobrante`) y queda en `ventas.diferencia_usd` (**firmada**: <0
-  sobró; >0 faltó, solo en ventas viejas), que `createVenta` revalida.
   **Observaciones** (`ventas.observaciones`, ≤ 1000,
   `20261221140000_ventas_observaciones.sql`): texto libre al final del Cobro,
   uso interno; se ve en `VentaDetalle` y no sale en el recibo.
@@ -2014,8 +2037,10 @@ sección existente. Para una sección nueva:
   todavía vínculo seña de un Pedido (Agenda) → venta: si la seña ya entró
   por un pedido, no volver a tildarla en la venta (se duplicaría en caja).
   **Carrito «Vender desde el stock» (26/11)**: botón 🛒 (`BotonCarrito`) en
-  cada celular/notebook `disponible` de Inventario (vista Agrupada y
-  Unidades, tabla y mobile); el carrito vive en `sessionStorage`
+  cada celular/notebook y producto de Otros vendible de Inventario (vista
+  Agrupada y Unidades, tabla y mobile), junto a 📋 en la columna «Acciones»
+  (en Otros, `AccionesOtro`: por unidad, `serial`, o por producto si va por
+  cantidad; repuestos no: no se venden sueltos); el carrito vive en `sessionStorage`
   (`tekly:carrito-venta:v1`, store `useSyncExternalStore` en
   `components/ventas/carrito-venta.tsx`; lógica pura en `lib/carrito-venta.ts`,
   con test) y se abre desde el botón 🛒 del `FabDock` (píldora flotante abajo
@@ -2410,7 +2435,8 @@ sección existente. Para una sección nueva:
 - **Configuración** (`app/(app)/configuracion/`, migrado): admin-only salvo
   la pestaña **«Cuenta y negocio»** (`?tab=cuenta-negocio`), que cualquier rol
   ve en su parte «Mi cuenta» (un vendedor/técnico ve la sección titulada «Mi
-  cuenta» con una sola tarjeta; el admin ve las dos, lado a lado en `lg`). Los
+  cuenta» con dos pestañas: su cuenta y «Conectar con Claude»; la pestaña sale
+  de la URL; el admin ve las dos, lado a lado en `lg`). Los
   valores viejos `?tab=negocio` y `?tab=cuenta` se siguen aceptando como alias
   (`tabDeParam`) por los links de la ayuda, el onboarding y los bookmarks.
   "Usuarios y roles" lista `profiles` reales de la org

@@ -21,7 +21,10 @@ import {
   errorItemsVenta,
   esVentaRegalo,
   preciosDeVenta,
+  errorCobro,
   preciosConDiferencia,
+  preciosPorCobro,
+  type ModoCobro,
   graficosDeVentas,
   rubroLabels,
   margenVenta,
@@ -755,6 +758,10 @@ export type CreateVentaInput = {
   items: VentaItem[];
   /** Diferencia total pedida, firmada (U$): >0 descuenta, <0 recarga. */
   ajusteUsd?: number;
+  /** Nueva venta (30/12): el valor de cada producto sale de lo cobrado
+   * (`preciosPorCobro`) y no hay descuento ni diferencia que validar. Omitido
+   * (conector de Claude) = precios puestos a mano + `ajusteUsd`. */
+  cobro?: ModoCobro;
   /** Diferencia de cobro que el usuario aceptó en el cartel de confirmación
    * (U$, solo puede sobrar: < 0). Se revalida contra el total
    * recalculado: tiene que coincidir con total − cobrado (`errorDiferencia`). */
@@ -771,7 +778,7 @@ export type CreateVentaInput = {
   pagos: (Pago & { canje?: CanjeEquipo })[];
   /** Vuelto entregado al cliente: solo `cajaId` + `montoUsd` cuentan, medio
    * y moneda se leen de la caja. Omitido = sin vuelto. */
-  vuelto?: Pick<VueltoVenta, "cajaId" | "montoUsd" | "medio">;
+  vuelto?: Pick<VueltoVenta, "cajaId" | "montoUsd" | "medio" | "item">;
   /** Seña del turno de origen («Pasar a venta»), armada por el server
    * (`pagoSenaTurno`): cuenta como cobrada y no genera movimiento. */
   senaTurno?: Pago;
@@ -855,6 +862,14 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   }
   // Sin pagos: ni movimientos de caja en 0 ni cargos en cuenta corriente.
   if (esRegalo) data = { ...data, pagos: [], vuelto: undefined };
+  // Todo junto: ningún pago es de un producto puntual.
+  if (data.cobro === "junto") {
+    data = {
+      ...data,
+      pagos: data.pagos.map((p) => ({ ...p, item: undefined })),
+      vuelto: data.vuelto && { ...data.vuelto, item: undefined },
+    };
+  }
   // La seña es un pago a una caja: nunca canje ni cuenta corriente.
   if (data.pagos.some((p) => p.sena && !pagoGeneraMovimientoCaja(p))) {
     throw new Error("La seña tiene que ir a una caja.");
@@ -864,7 +879,9 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
   const errVuelto = errorVuelto(data.vuelto, pagosConSenaTurno);
   if (errVuelto) throw new Error(errVuelto);
   // Medio y moneda del vuelto salen de la caja (activa, de la org).
-  const vuelto = data.vuelto ? await vueltoDeCaja(data.vuelto, data.dolarVenta) : undefined;
+  const vuelto = data.vuelto
+    ? { ...(await vueltoDeCaja(data.vuelto, data.dolarVenta)), item: data.vuelto.item }
+    : undefined;
   let itemsConPrecio: VentaItem[];
   let totalUsd: number;
   let ajusteUsd = 0;
@@ -882,6 +899,18 @@ export async function createVenta(data: CreateVentaInput): Promise<Venta> {
       precioListaUsd: undefined,
     }));
     totalUsd = 0;
+  } else if (data.cobro) {
+    const r = preciosPorCobro(
+      data.items,
+      [...pagosConSenaTurno, ...(vuelto ? [{ montoUsd: -vuelto.montoUsd, item: vuelto.item }] : [])],
+      data.cobro,
+    );
+    const error = errorCobro(data.items, r.valores, data.cobro);
+    if (error) throw new Error(error);
+    itemsConPrecio = r.items;
+    totalUsd = r.totalUsd;
+    ajusteUsd = r.ajusteUsd;
+    diferenciaUsd = r.diferenciaUsd;
   } else {
     // Regalos por ítem (precio 0, conservan el costo) + descuento ≥ 0
     // prorrateado en el resto. Nunca se confía en los precios del cliente

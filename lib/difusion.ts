@@ -1,4 +1,5 @@
 import { fmtUsd } from "@/lib/format";
+import { precioOtroLabel } from "@/lib/precios";
 import { otroCostoPromedio } from "@/lib/otros";
 import { CATEGORIAS_DEFAULT, resolverCategoria } from "@/lib/categorias";
 import type {
@@ -8,6 +9,7 @@ import type {
   ListaDifusion,
   Notebook,
   OtroItem,
+  OtroUnidad,
 } from "@/lib/types";
 
 /** Lógica pura de Difusión (armado del mensaje de WhatsApp) y de los textos
@@ -135,6 +137,19 @@ export function copyCelular(c: Celular): string {
   const partes = [`📱 ${titulo}${!nuevo && c.bateria > 0 ? ` 🔋${c.bateria}%` : ""}`];
   if (!nuevo && c.condicion.trim()) partes.push(`Estética: ${c.condicion.trim()}`);
   partes.push(fmtUsd(c.precioUsd).replace("U$ ", "U$"));
+  return partes.join(" - ");
+}
+
+/** Texto «para publicar» de un producto de Otros (iPad, AirPods, accesorios…)
+ *  o de una de sus unidades, con el mismo formato que un celular. Sin costo,
+ *  número de serie ni notas; el precio va en la moneda de su categoría. */
+export function copyOtro(o: OtroItem, unidad?: OtroUnidad): string {
+  const condicion = ((o.serializado ? unidad?.condicion : o.condicion) ?? "").trim();
+  const usado = condicion !== "" && condicion.toUpperCase() !== "NUEVO";
+  const titulo = [o.nombre, unidad?.color].filter(Boolean).join(" ");
+  const partes = [`📦 ${titulo}${usado && unidad?.bateria ? ` 🔋${unidad.bateria}%` : ""}`];
+  if (usado) partes.push(`Estética: ${condicion}`);
+  partes.push(precioOtroLabel(o).replace(/^(U?\$)\s/, "$1"));
   return partes.join(" - ");
 }
 

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Copy } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/button";
+import { ConNombre } from "@/components/ui/con-nombre";
 
 type Estado = "idle" | "ok" | "error";
 
@@ -56,14 +57,15 @@ export function CopiarTexto({
 
   if (!conTexto) {
     return (
-      <IconButton
-        icon={Icono}
-        size="sm"
-        shape="square"
-        onClick={copiar}
-        aria-label={label}
-        title={title}
-      />
+      <ConNombre nombre={estado === "ok" ? "¡Copiado!" : title} siempre>
+        <IconButton
+          icon={Icono}
+          size="sm"
+          shape="square"
+          onClick={copiar}
+          aria-label={label}
+        />
+      </ConNombre>
     );
   }
 

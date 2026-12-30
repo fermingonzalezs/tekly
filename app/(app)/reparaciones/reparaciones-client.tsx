@@ -1,5 +1,6 @@
 "use client";
 
+import { AccionIcono } from "@/components/ui/accion-icono";
 import { IconoCategoria } from "@/components/ui/icono-categoria";
 import { TiendaTag } from "@/components/ui/tienda-tag";
 import { SenaTurnoFields } from "@/components/agenda/agendar-dialog";
@@ -602,12 +603,7 @@ export function ReparacionesClient({
             }
             accion={
               vista === "tickets" ? (
-                <Button icon={Plus}
-                  onClick={() => setCreating(true)}
-                  variant="tonal" fullOnMobile
-                >
-                  Nuevo ticket
-                </Button>
+                <AccionIcono icon={Plus} nombre="Nuevo ticket" principal onClick={() => setCreating(true)} />
               ) : undefined
             }
           />

@@ -1,5 +1,6 @@
 "use client";
 
+import { AccionesSeccion, AccionIcono } from "@/components/ui/accion-icono";
 import { useCategorias } from "@/components/categorias-provider";
 import { categoriasOtros, nombreTipo, resolverCategoria } from "@/lib/categorias";
 import { Button } from "@/components/ui/button";
@@ -110,7 +111,7 @@ export function DifusionClient({
         />
       </div>
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <div className="relative w-full sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
           <Input
@@ -120,12 +121,9 @@ export function DifusionClient({
             className={cn("w-full pl-9", filterPill)}
           />
         </div>
-        <Button icon={Plus}
-          onClick={() => setCreatingNew(true)}
-          variant="tonal" fullOnMobile className="sm:ml-auto"
-        >
-          Nueva lista
-        </Button>
+        <AccionesSeccion className="md:ml-auto">
+          <AccionIcono icon={Plus} nombre="Nueva lista" principal onClick={() => setCreatingNew(true)} />
+        </AccionesSeccion>
       </div>
 
       <div className="space-y-2 md:hidden">

@@ -808,6 +808,104 @@ export function preciosDeVenta<T extends Pick<VentaItem, "cantidad" | "precioUsd
   };
 }
 
+/** Cómo se cobró una venta nueva (30/12): los pagos de cada producto por
+ * separado, o todos juntos repartidos según el precio de lista. */
+export type ModoCobro = "separado" | "junto";
+
+/** Desde cuánto (U$) se considera que un valor es distinto a la lista: menos
+ * que esto es el redondeo de cobrar en pesos. */
+export const TOLERANCIA_LISTA_USD = 0.5;
+
+/** Redondea a enteros sin perder la suma: el resto va a las partes con la
+ * fracción más grande. */
+export function redondearSuma(partes: number[]): number[] {
+  const base = partes.map(Math.floor);
+  let resto = Math.round(partes.reduce((a, n) => a + n, 0)) - base.reduce((a, n) => a + n, 0);
+  const orden = partes.map((n, k) => ({ k, f: n - base[k] })).sort((a, b) => b.f - a.f || a.k - b.k);
+  for (const { k } of orden) {
+    if (resto <= 0) break;
+    base[k] += 1;
+    resto -= 1;
+  }
+  return base;
+}
+
+/** Parte de cada ítem en un cobro general: según su precio de lista ×
+ * cantidad (regalos, 0). Si ninguno tiene precio, partes iguales. Suma 1. */
+export function partesSegunLista(items: Pick<VentaItem, "cantidad" | "precioUsd" | "regalo">[]): number[] {
+  let pesos = items.map((i) => (i.regalo ? 0 : Math.max(0, i.precioUsd) * i.cantidad));
+  if (!pesos.some((p) => p > 0)) pesos = items.map((i) => (i.regalo ? 0 : 1));
+  const base = pesos.reduce((a, p) => a + p, 0);
+  return pesos.map((p) => (base > 0 ? p / base : 0));
+}
+
+/**
+ * Valor de venta de cada producto a partir de lo que se cobró. `precioUsd` de
+ * entrada = precio de lista. En «separado» el valor es la suma de los pagos
+ * del ítem (`item`), más su parte de lo general (seña, canje o vuelto sin
+ * producto); en «junto» todo se reparte según la lista. El vuelto va como un
+ * cobro negativo. La usan `createVenta`, la demo y Nueva venta.
+ *
+ * El total es exactamente lo cobrado. Lo cobrado de menos queda como descuento
+ * (`ajusteUsd` > 0) y lo de más como `diferenciaUsd` (< 0), como siempre.
+ */
+export function preciosPorCobro<T extends Pick<VentaItem, "cantidad" | "precioUsd" | "regalo">>(
+  items: T[],
+  cobros: { montoUsd: number; item?: number }[],
+  modo: ModoCobro,
+): {
+  items: (T & { precioListaUsd?: number })[];
+  /** Valor de la línea completa (cantidad incluida), mismo orden. */
+  valores: number[];
+  totalUsd: number;
+  ajusteUsd: number;
+  diferenciaUsd: number;
+} {
+  const partes = partesSegunLista(items);
+  const propios = items.map(() => 0);
+  let general = 0;
+  for (const c of cobros) {
+    const k = modo === "separado" ? c.item : undefined;
+    if (k !== undefined && items[k] && !items[k].regalo) propios[k] += c.montoUsd;
+    else general += c.montoUsd;
+  }
+  const valores = redondearSuma(propios.map((n, k) => (n + general * partes[k]) * 100)).map((c) => c / 100);
+  const totalUsd = Math.round(valores.reduce((a, v) => a + v, 0) * 100) / 100;
+  const listas = items.map((i) => (i.regalo ? 0 : Math.max(0, i.precioUsd) * i.cantidad));
+  const dif = Math.round((listas.reduce((a, n) => a + n, 0) - totalUsd) * 100) / 100;
+  const ajusteUsd = Math.abs(dif) < TOLERANCIA_LISTA_USD ? 0 : dif;
+  return {
+    items: items.map((it, k) =>
+      it.regalo
+        ? { ...it, precioUsd: 0, precioListaUsd: undefined }
+        : {
+            ...it,
+            // Con cantidad > 1 el unitario puede no dar exacto en centavos.
+            precioUsd: Math.round((valores[k] / it.cantidad) * 1e6) / 1e6,
+            precioListaUsd:
+              Math.abs(valores[k] - listas[k]) >= TOLERANCIA_LISTA_USD ? it.precioUsd : undefined,
+          },
+    ),
+    valores,
+    totalUsd,
+    ajusteUsd,
+    diferenciaUsd: Math.min(0, ajusteUsd),
+  };
+}
+
+/** Todo producto que no es regalo tiene que quedar con un valor de venta. */
+export function errorCobro(
+  items: Pick<VentaItem, "detalle" | "regalo" | "precioUsd">[],
+  valores: number[],
+  modo: ModoCobro,
+): string | null {
+  const k = items.findIndex((i, idx) => !i.regalo && !(valores[idx] > 0));
+  if (k < 0) return null;
+  return modo === "junto" && !(items[k].precioUsd > 0)
+    ? `«${items[k].detalle}» no tiene precio de lista: cobralo por separado`
+    : `Falta cobrar «${items[k].detalle}»`;
+}
+
 /** Reglas de los ítems de una venta nueva que el server no delega a la UI:
  * solo se vende stock (celular, notebook, producto de «Otros») o servicios
  * del catálogo -- no hay ítems libres --, y los regalos son repuestos o

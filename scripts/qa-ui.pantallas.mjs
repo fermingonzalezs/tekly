@@ -40,7 +40,7 @@ export const PANTALLAS = [
   app("resumen"),
   app("plan"),
   app("plan-vencido", "?plan=vencido"),
-  ...["usuarios", "cuenta-negocio", "categorias", "recibos", "agenda"].map((t) => app(`configuracion-${t}`, `?tab=${t}`)),
+  ...["usuarios", "cuenta-negocio", "claude", "categorias", "recibos", "agenda"].map((t) => app(`configuracion-${t}`, `?tab=${t}`)),
 ];
 
 /** Fila de una tabla en escritorio, su tarjeta en mobile. */
@@ -85,6 +85,8 @@ export const ESCENARIOS = [
       await foto("cobro");
       for (const t of ["Seña", "Vuelto", "Canje"]) await boton(d, t).click().catch(() => {});
       await foto("cobro-extras");
+      await boton(d, "Todo junto").click();
+      await foto("cobro-junto");
     },
   },
   {
@@ -104,12 +106,13 @@ export const ESCENARIOS = [
   {
     id: "inventario-arbol", url: "app/inventario",
     pasos: async (p, foto) => {
+      const filtros = boton(p, /^Filtros/);
+      if (await filtros.isVisible()) await filtros.click(); // mobile
+      await boton(p, "Agrupado").click();
       await boton(p, "Expandir IPHONE 14").click();
       await p.waitForTimeout(200);
       await p.getByRole("button", { name: /^Expandir IPHONE 14/ }).first().click();
       await foto("abierto");
-      const filtros = boton(p, /^Filtros/);
-      if (await filtros.isVisible()) await filtros.click(); // mobile
       await boton(p, "Unidades").click();
       await foto("unidades");
       await fila(p, /^IPHONE/, 0).click();

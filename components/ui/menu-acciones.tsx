@@ -1,5 +1,6 @@
 "use client";
 
+import { ConNombre } from "@/components/ui/con-nombre";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, MoreHorizontal, type LucideIcon } from "lucide-react";
@@ -128,11 +129,11 @@ export function MenuAcciones({
             {texto}
           </Button>
         ) : (
+        <ConNombre nombre={label}>
         <IconButton
           aria-label={label}
           aria-haspopup="menu"
           aria-expanded={open}
-          title={label}
           icon={MoreHorizontal}
           variant={variant}
           size="sm"
@@ -141,6 +142,7 @@ export function MenuAcciones({
             open ? setPos(null) : abrir();
           }}
         />
+        </ConNombre>
         )}
       </span>
       {open &&

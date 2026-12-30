@@ -1,5 +1,6 @@
 "use client";
 
+import { ConNombre } from "@/components/ui/con-nombre";
 import { createContext, useContext } from "react";
 import { HelpCircle } from "lucide-react";
 import { SECCION_LABEL, type SeccionAyuda } from "@/lib/ayuda-secciones";
@@ -31,6 +32,7 @@ export function AyudaSeccion({ className }: { className?: string }) {
   const ayuda = useContext(AyudaContext);
   if (!ayuda) return null;
   return (
+    <ConNombre nombre="Ayuda" className={className}>
     <a
       href={`${AYUDA_BASE}/ayuda/${ayuda}`}
       target="_blank"
@@ -38,10 +40,10 @@ export function AyudaSeccion({ className }: { className?: string }) {
       aria-label={`Abrir ayuda de ${SECCION_LABEL[ayuda]}`}
       className={cn(
         "grid h-7 w-7 shrink-0 place-items-center rounded-full text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-1",
-        className,
       )}
     >
       <HelpCircle className="h-4 w-4" />
     </a>
+    </ConNombre>
   );
 }

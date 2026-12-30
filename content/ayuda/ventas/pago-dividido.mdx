@@ -4,17 +4,17 @@ resumen: "Cobrar una venta con varios medios a la vez, y cómo funciona vender �
 seccion: ventas
 roles: []
 orden: 3
-actualizado: 2026-12-21
+actualizado: 2026-12-30
 ---
 
 Una venta puede cobrarse con **varios medios** al mismo tiempo: un poco en efectivo, otro en transferencia, el resto a cuenta corriente.
 
-<Paso n={1} titulo="Un medio por ítem">
-En el paso **Cobro**, cada ítem es **una fila** con su **medio**, su **caja** (si el medio tiene cajas activas) y el **monto cobrado**: por ejemplo, el celular en transferencia y la funda en efectivo. Si además el cliente dejó una seña o entregó un equipo, sumalos con **Agregar**, al pie de la tabla.
+<Paso n={1} titulo="Elegí cómo se cobra">
+En el paso **Cobro**, si vendés más de un producto, elegí **Por producto** o **Todo junto** en el selector de arriba. Por producto, cada producto tiene sus propios pagos. Todo junto, cargás los pagos una sola vez y el total se reparte según el precio de lista de cada uno.
 </Paso>
 
-<Paso n={2} titulo="Fijate si falta o sobra">
-Los montos **no se completan solos**. Abajo un panel muestra cuánto va cobrado: «Pago completo», «Falta cobrar» o «Sobra», con el monto en dólares y en pesos. Si sobra, podés tocar **Agregar vuelto**. **Si falta, la venta no se puede confirmar**: cobrá el resto o tocá **Pasar a descuento** y lo que falta queda como descuento. Si sobra, se puede confirmar igual y suma a la ganancia (ver [Cómo cargar una venta](/ayuda/ventas/nueva-venta)).
+<Paso n={2} titulo="Sumá todos los pagos">
+Cada pago lleva su **medio**, su **caja** y el **monto cobrado**. Con **Agregar pago** sumás otro: por ejemplo, un celular con U$500 en efectivo y el resto por transferencia. Los pagos se juntan y dan el **valor de venta** de ese producto, que se compara con su precio de lista. Los montos no se completan solos.
 </Paso>
 
 <Paso n={3} titulo="Cobrá en pesos si hace falta">
@@ -22,15 +22,15 @@ Si la caja elegida es en **pesos**, escribís los pesos en «Cobrado» y debajo 
 </Paso>
 
 <Paso n={4} titulo="Seña y vuelto">
-La seña, el vuelto y el canje son de la venta entera: cada uno es una fila más de la tabla, que se suma con los botones **Seña**, **Vuelto** y **Canje** de **Agregar**. La seña y el vuelto solo aparecen si los agregás (y se quitan con el tachito). En **Seña** cargás lo que dejó el cliente (caja y monto): es un pago más, suma a lo cobrado y entra a la caja con el concepto «Seña · Venta V-…». Elegí un medio en **Vuelto** para indicar de qué caja salió la plata que le devolviste y cuánto (en pesos si la caja es en pesos). El vuelto **se resta** de lo cobrado: si el cliente pagó U$1.000 por una venta de U$850 y le diste U$150 de vuelto, el pago queda completo. Al confirmar, el vuelto genera un **egreso** en esa caja.
+La seña, el vuelto y el canje se suman con los botones **Seña**, **Vuelto** y **Canje** de **Agregar**. Si cobrás cada producto por separado, elegís si se reparten entre todos o van a uno solo. La seña y el vuelto solo aparecen si los agregás (y se quitan con el tachito). En **Seña** cargás lo que dejó el cliente (caja y monto): es un pago más, suma a lo cobrado y entra a la caja con el concepto «Seña · Venta V-…». Elegí un medio en **Vuelto** para indicar de qué caja salió la plata que le devolviste y cuánto (en pesos si la caja es en pesos). El vuelto **se resta** de lo cobrado: si el cliente pagó U$1.000 y le diste U$150 de vuelto, la venta queda en U$850. Al confirmar, el vuelto genera un **egreso** en esa caja.
 </Paso>
 
 <Aviso titulo="Cuenta corriente" tono="info">
 El medio **Cuenta corriente** no entra a ninguna caja: genera una **deuda** del cliente (un cargo). Se cobra después desde el módulo **Cuentas corrientes**.
 </Aviso>
 
-<Aviso titulo="Si el monto no coincide exacto" tono="warning">
-Si cobrás **de menos** (un redondeo o una rebaja de último momento), pasá la diferencia a descuento para poder confirmar. Si cobrás **de más**, Tekly te pide una confirmación aparte antes de guardar.
+<Aviso titulo="Si no coincide con la lista" tono="warning">
+Podés cobrar más o menos que el precio de lista: el valor de venta es lo que cobraste. Tekly te muestra qué productos quedaron distintos antes de guardar.
 </Aviso>
 
 ## Qué pasa después
@@ -43,7 +43,7 @@ Cada pago genera su movimiento al confirmar la venta:
 
 ## Qué no se puede
 
-- No podés confirmar si la suma de los pagos no cubre el total (el botón queda deshabilitado y el footer dice cuánto falta).
+- No podés confirmar si algún producto queda sin cobrar (el botón queda deshabilitado y abajo dice cuál).
 - Cada pago necesita un monto mayor a cero.
 - «Cuenta corriente» y «Mercadería» (canje) no son medios de una caja real: uno es una deuda, el otro es mercadería, no plata que entra.
 
