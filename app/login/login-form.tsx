@@ -34,6 +34,7 @@ export function LoginForm({ initialError, next }: { initialError?: string; next?
       <Field label="Contraseña">
         <InputPassword name="password" required autoComplete="current-password" />
       </Field>
+      <div className="flex items-center justify-between gap-3 text-sm">
       <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-neutral-600">
         <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
           <input
@@ -46,26 +47,19 @@ export function LoginForm({ initialError, next }: { initialError?: string; next?
         </span>
         Recordarme
       </label>
+        <Link href="/forgot-password" className="text-neutral-500 underline decoration-neutral-400 decoration-1 underline-offset-4 transition-colors hover:text-accent hover:decoration-accent">
+          Olvidé mi contraseña
+        </Link>
+      </div>
       <AuthError message={error} />
-      <SubmitButton />
-      <p className="text-center text-sm">
-        <Link href="/forgot-password" className="font-medium text-accent">
-          ¿Olvidaste tu contraseña?
-        </Link>
-      </p>
-      <p className="text-center text-sm text-neutral-500">
-        ¿No tenés cuenta?{" "}
-        <Link href="/signup" className="font-medium text-accent">
-          Creá tu organización
-        </Link>
-      </p>
-      <p className="text-center text-sm text-neutral-500">
-        ¿Solo querés ver cómo funciona?{" "}
-        <Link href="/demo/dashboard" className="font-medium text-accent">
-          Probá la demo sin registrarte
-        </Link>
-      </p>
+      {/* Arriba del botón: si Cloudflare pide algo, se ve antes de entrar. */}
       <TurnstileWidget size="flexible" resetKey={state} />
+      <SubmitButton />
+      <p className="flex items-center justify-center gap-4 pt-1 text-sm font-medium text-accent">
+        <Link href="/signup">Crear cuenta</Link>
+        <span aria-hidden="true" className="h-3.5 w-px bg-neutral-200" />
+        <Link href="/demo/dashboard">Ver demo</Link>
+      </p>
     </form>
   );
 }

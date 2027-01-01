@@ -13,7 +13,7 @@ export default async function LoginPage(
     <main className="relative grid min-h-screen place-items-center overflow-hidden bg-neutral-50 p-4">
       <AppPreviewBackdrop />
       <div className="absolute inset-0 bg-white/55" />
-      <div className="relative">
+      <div className="relative w-full max-w-sm">
         <AuthModal title="Iniciar sesión" description="Entrá a tu cuenta de Tekly">
           <LoginForm initialError={searchParams.error} next={searchParams.next} />
         </AuthModal>

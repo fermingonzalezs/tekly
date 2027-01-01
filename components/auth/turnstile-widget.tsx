@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import { cn } from "@/lib/utils";
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
@@ -17,6 +18,7 @@ declare global {
   }
 }
 
+const ESPERA_MAXIMA_MS = 8000;
 const READY_EVENT = "tekly:turnstile-ready";
 
 /** Widget de Cloudflare Turnstile, compartido por los 3 forms de auth que
@@ -37,7 +39,12 @@ const READY_EVENT = "tekly:turnstile-ready";
  * vacío -- "no captcha_token found" en los logs de Auth, nadie podía
  * registrarse. Además el token es de un solo uso: `resetKey` (el `state` de
  * `useFormState`) cambia con cada respuesta de la action y fuerza un token
- * nuevo, para que un reintento después de un error no mande uno ya gastado. */
+ * nuevo, para que un reintento después de un error no mande uno ya gastado.
+ *
+ * Trabaja **sin verse** (`interaction-only`): solo aparece si Cloudflare
+ * necesita que la persona haga algo. Como la espera no se ve, un envío que se
+ * adelanta al token queda retenido y sale solo cuando llega (o a los
+ * `ESPERA_MAXIMA_MS`, y ahí contesta el server). */
 export function TurnstileWidget({
   size = "normal",
   className,
@@ -49,6 +56,9 @@ export function TurnstileWidget({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string | null>(null);
+  const [visible, setVisible] = useState(false);
+  const [esperando, setEsperando] = useState(false);
+  const soltarEnvio = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY) return;
@@ -58,6 +68,14 @@ export function TurnstileWidget({
         sitekey: TURNSTILE_SITE_KEY,
         size,
         "refresh-expired": "auto",
+        appearance: "interaction-only",
+        language: "es",
+        callback: () => soltarEnvio.current?.(),
+        "before-interactive-callback": () => {
+          setVisible(true);
+          setEsperando(false);
+          soltarEnvio.current = null;
+        },
       });
     };
     render();
@@ -68,6 +86,39 @@ export function TurnstileWidget({
       widgetId.current = null;
     };
   }, [size]);
+
+  useEffect(() => {
+    const form = ref.current?.closest("form");
+    if (!TURNSTILE_SITE_KEY || !form || visible) return;
+    let tope: ReturnType<typeof setTimeout> | undefined;
+    let pasar = false;
+    const retener = (e: SubmitEvent) => {
+      const token = form.querySelector<HTMLInputElement>("[name=cf-turnstile-response]")?.value;
+      if (token || pasar) {
+        pasar = false;
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation(); // que React no dispare la action todavía
+      if (soltarEnvio.current) return;
+      setEsperando(true);
+      const soltar = () => {
+        clearTimeout(tope);
+        soltarEnvio.current = null;
+        setEsperando(false);
+        pasar = true;
+        form.requestSubmit();
+      };
+      soltarEnvio.current = soltar;
+      tope = setTimeout(soltar, ESPERA_MAXIMA_MS);
+    };
+    form.addEventListener("submit", retener, true);
+    return () => {
+      clearTimeout(tope);
+      soltarEnvio.current = null;
+      form.removeEventListener("submit", retener, true);
+    };
+  }, [visible]);
 
   const primerRender = useRef(true);
   useEffect(() => {
@@ -88,7 +139,12 @@ export function TurnstileWidget({
           window.dispatchEvent(new Event(READY_EVENT));
         }}
       />
-      <div ref={ref} className={className} />
+      <div ref={ref} className={cn(className, !visible && "!m-0 h-0 overflow-hidden")} />
+      {esperando && (
+        <p role="status" className="text-center text-xs text-neutral-500">
+          Verificando…
+        </p>
+      )}
     </>
   );
 }
