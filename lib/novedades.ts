@@ -42,9 +42,14 @@ export const NOVEDADES: Novedad[] = [
   {
     numero: 6,
     fecha: "2026-12-31",
-    titulo: "Reparaciones: nombres en mayúscula",
+    titulo: "Secciones a un clic y nombres en mayúscula",
     cartel: false,
     puntos: [
+      {
+        titulo: "Cambiá de sección con un solo clic",
+        texto:
+          "Cuando entrás a una categoría con varias secciones, como Ventas o Stock, las ves todas en una barra debajo del menú. Ya no hace falta abrir el desplegable cada vez.",
+      },
       {
         titulo: "Los clientes se ven en mayúscula",
         texto:

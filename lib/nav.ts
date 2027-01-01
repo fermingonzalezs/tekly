@@ -97,3 +97,14 @@ export function navCategoriesForRole(roles: readonly Rol[]): NavCategory[] {
       .filter((i): i is NavItem => Boolean(i)),
   })).filter((g) => g.children.length > 0);
 }
+
+/** ¿Está parado en esa sección (o en una página de adentro)? */
+export const enSeccion = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(href + "/");
+
+/** Subsecciones de la categoría donde está parado, para la segunda barra.
+ * Vacío si la categoría tiene una sola: no hay a dónde moverse. */
+export function subsecciones(categorias: NavCategory[], pathname: string): NavItem[] {
+  const c = categorias.find((x) => x.children.some((i) => enSeccion(pathname, i.href)));
+  return c && c.children.length > 1 ? c.children : [];
+}

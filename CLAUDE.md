@@ -877,7 +877,10 @@ modal de Nueva venta). Va en línea con `ChartTitle` y los headers de tabla.
   `sticky top-0 h-16`, categorías como pills redondeadas con dropdown para
   las que agrupan varias secciones; debajo de `md` colapsa a
   `MobileNavDrawer` (drawer lateral animado, `components/mobile-nav-drawer.tsx`)
-  detrás de un botón hamburguesa. El contenido de página nunca necesita
+  detrás de un botón hamburguesa. Debajo del header, **`SubNav`**
+  (`components/sub-nav.tsx`, 31/12): las subsecciones de la categoría abierta
+  (Ventas, Stock, Finanzas) a un click, filtradas por rol (`subsecciones` en
+  `lib/nav.ts`, con test). 40 px y no es fija. El contenido de página nunca necesita
   padding-left para una sidebar — ya no existe.
 - Radios: card `rounded-2xl` · inputs/botones/tabs `rounded-lg` ·
   chips/barras `rounded-md` · badges/avatares `rounded-full` ·

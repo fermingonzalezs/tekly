@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navForRole, navCategoriesForRole, NAV } from "@/lib/nav";
+import { navForRole, navCategoriesForRole, NAV, subsecciones } from "@/lib/nav";
 
 const SOLO_ADMIN_TECNICO = ["/compras", "/cuentas-corrientes", "/cajas"];
 const ADMIN = ["admin"] as const;
@@ -92,5 +92,24 @@ describe("navCategoriesForRole", () => {
   it("a un admin \"Finanzas\" es un dropdown de 5 (Cajas, Analíticas, Patrimonio, Resúmenes, Cuentas corrientes)", () => {
     const finanzas = navCategoriesForRole(ADMIN).find((c) => c.key === "/cajas");
     expect(finanzas?.children).toHaveLength(5);
+  });
+});
+
+describe("subsecciones", () => {
+  const de = (roles: Parameters<typeof navCategoriesForRole>[0], ruta: string) =>
+    subsecciones(navCategoriesForRole(roles), ruta).map((i) => i.href);
+
+  it("trae las hermanas de la sección abierta, también desde una página de adentro", () => {
+    expect(de(ADMIN, "/agenda")).toEqual(["/ventas", "/agenda", "/difusion"]);
+    expect(de(ADMIN, "/compras/importar")).toEqual(["/inventario", "/compras", "/recuentos"]);
+  });
+
+  it("respeta el rol", () => {
+    expect(de(VENDEDOR, "/inventario")).toEqual(["/inventario", "/recuentos"]);
+  });
+
+  it("no hay segunda barra si la categoría tiene una sola sección o la ruta no es de ninguna", () => {
+    expect(de(ADMIN, "/clientes")).toEqual([]);
+    expect(de(ADMIN, "/configuracion")).toEqual([]);
   });
 });

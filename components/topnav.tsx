@@ -6,13 +6,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Menu } from "lucide-react";
 import { TeklyLogo } from "@/components/brand/tekly-logo";
-import { navForRole, navCategoriesForRole } from "@/lib/nav";
+import { enSeccion, navForRole, navCategoriesForRole, subsecciones } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { useOutsideClick } from "@/components/ui/use-outside-click";
 import { NotificationsBell } from "@/components/notifications/bell";
 import type { ResolucionReporte } from "@/lib/types";
 import { DolarNavbar } from "@/components/dolar-navbar";
 import { UserMenu } from "@/components/auth/user-menu";
+import { SubNav } from "@/components/sub-nav";
 import { MobileNavDrawer } from "@/components/mobile-nav-drawer";
 import type { SessionUser } from "@/lib/auth/types";
 import { tieneRol } from "@/lib/roles";
@@ -38,7 +39,8 @@ export function TopNav({
   logoUrl?: string | null;
   nombre?: string;
 }) {
-  const pathname = usePathname();
+  // La galería de QA (`/qa/app/ventas`, solo dev) marca la sección como la app.
+  const pathname = usePathname().replace(/^\/qa\/app/, "");
   const items = navForRole(user.roles).filter((n) => n.href !== "/configuracion");
   const categories = navCategoriesForRole(user.roles);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -77,7 +79,7 @@ export function TopNav({
           {categories.map(({ key, label, icon: Icon, children }) => {
             if (children.length === 1) {
               const { href } = children[0];
-              const active = pathname === href || pathname.startsWith(href + "/");
+              const active = enSeccion(pathname, href);
               return (
                 <Link
                   key={key}
@@ -95,9 +97,7 @@ export function TopNav({
               );
             }
 
-            const active = children.some(
-              (c) => pathname === c.href || pathname.startsWith(c.href + "/"),
-            );
+            const active = children.some((c) => enSeccion(pathname, c.href));
             const open = openCategory === key;
             return (
               <div key={key} className="relative shrink-0">
@@ -128,8 +128,7 @@ export function TopNav({
                   <div className="absolute left-1/2 top-full z-50 mt-2 w-52 -translate-x-1/2">
                   <div className="animate-menu-in origin-top overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-xl">
                     {children.map((c) => {
-                      const childActive =
-                        pathname === c.href || pathname.startsWith(c.href + "/");
+                      const childActive = enSeccion(pathname, c.href);
                       return (
                         <Link
                           key={c.href}
@@ -161,6 +160,8 @@ export function TopNav({
           <UserMenu user={user} adminPlataforma={adminPlataforma} />
         </div>
       </header>
+
+      <SubNav items={subsecciones(categories, pathname)} pathname={pathname} />
 
       {/* Afuera del <header>: el backdrop-blur del header lo vuelve
           containing block de sus descendientes `fixed`, así que este
