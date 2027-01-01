@@ -110,3 +110,10 @@ describe("enRango", () => {
     expect(enRango("2020-01-01", { desde: "", hasta: "" })).toBe(true);
   });
 });
+
+describe("presets de Analíticas", () => {
+  it("3 y 12 meses son meses calendario hasta hoy", () => {
+    expect(presetRange("3meses", MEDIODIA_ART)).toEqual({ desde: "2026-08-01", hasta: "2026-10-04" });
+    expect(presetRange("12meses", MEDIODIA_ART)).toEqual({ desde: "2025-11-01", hasta: "2026-10-04" });
+  });
+});

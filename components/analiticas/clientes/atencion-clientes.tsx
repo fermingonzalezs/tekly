@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Card } from "@/components/ui/card";
-import { ChartTitle } from "@/components/ui/chart-title";
+import { GraficoAnalitica } from "../grafico-analitica";
 import { cn } from "@/lib/utils";
 import { fmtUsd, fmtDateSlash, fmtNum } from "@/lib/format";
 import {
@@ -37,10 +36,9 @@ export function AtencionClientes({ intel }: { intel: ClienteIntel[] }) {
     .slice(0, 5);
 
   return (
-    <Card className="p-5">
-      <ChartTitle align="left" divider sub="a quién contactar hoy · click abre la ficha">
-        Atención
-      </ChartTitle>
+    <GraficoAnalitica titulo="Clientes para contactar"
+      sub="Tocá uno para abrir su ficha"
+    >
       <div className="space-y-4">
         <Grupo titulo="Alto valor" count={altoValor.length}>
           {altoValor.length === 0 ? (
@@ -50,7 +48,7 @@ export function AtencionClientes({ intel }: { intel: ClienteIntel[] }) {
               <Fila
                 key={c.id}
                 cliente={c}
-                sub={`${c.operaciones} ops · ${canalDe(c) === SIN_PROCEDENCIA ? "sin dato de canal" : canalDe(c)}`}
+                sub={`${c.operaciones} op · ${canalDe(c) === SIN_PROCEDENCIA ? "sin dato de canal" : canalDe(c)}`}
                 valor={fmtUsd(c.gastadoUsd)}
                 extra={`últ. ${c.ultimaISO ? fmtDateSlash(c.ultimaISO) : "—"}`}
               />
@@ -70,7 +68,7 @@ export function AtencionClientes({ intel }: { intel: ClienteIntel[] }) {
               <Fila
                 key={c.id}
                 cliente={c}
-                sub={`${c.operaciones} ops · última ${c.ultimaISO ? fmtDateSlash(c.ultimaISO) : "—"}`}
+                sub={`${c.operaciones} op · última ${c.ultimaISO ? fmtDateSlash(c.ultimaISO) : "—"}`}
                 valor={fmtUsd(c.gastadoUsd)}
                 extra={`hace ${fmtNumDias(c.diasSinActividad)} ${c.diasSinActividad === 1 ? "día" : "días"}`}
                 extraClassName="text-red-600"
@@ -97,7 +95,7 @@ export function AtencionClientes({ intel }: { intel: ClienteIntel[] }) {
           )}
         </Grupo>
       </div>
-    </Card>
+    </GraficoAnalitica>
   );
 }
 
@@ -115,10 +113,10 @@ function Grupo({
   return (
     <div>
       <div className="flex items-baseline gap-2">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
           {titulo}
         </p>
-        <span className="rounded-full bg-neutral-100 px-1.5 text-[10px] font-semibold tabular-nums text-neutral-500">
+        <span className="rounded-full bg-neutral-100 px-1.5 text-[11px] font-semibold tabular-nums text-neutral-500">
           {count}
         </span>
         {sub && <span className="text-[11px] text-neutral-500">{sub}</span>}
@@ -147,14 +145,14 @@ function Fila({
       className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-neutral-50"
     >
       <div className="min-w-0">
-        <p className="truncate text-xs font-medium text-neutral-800">
+        <p className="truncate text-xs font-medium text-neutral-800" title={cliente.nombre}>
           {cliente.nombre}
         </p>
-        <p className="truncate text-[10px] text-neutral-500">{sub}</p>
+        <p className="truncate text-[11px] text-neutral-500">{sub}</p>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
         {extra && (
-          <span className={cn("text-[10px] tabular-nums text-neutral-500", extraClassName)}>
+          <span className={cn("text-[11px] tabular-nums text-neutral-500", extraClassName)}>
             {extra}
           </span>
         )}

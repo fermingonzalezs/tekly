@@ -4,51 +4,69 @@ resumen: "Ventas, Reparaciones, Finanzas, Inventario, Clientes y Turnos: qué mi
 seccion: analiticas
 roles: [admin]
 orden: 2
-actualizado: 2026-11-24
+actualizado: 2026-12-31
 ---
 
 ## Ventas
 
-- **KPIs**: Facturación, Ticket promedio, Operaciones y Margen promedio (con delta vs el período anterior).
-- **Facturación acumulada** — cómo crece la facturación dentro del período (con «Todas las fechas» se agrupa por mes).
-- **Ranking por vendedor**, **Ventas por canal** (procedencia), **Mix de rubros**, **Ganancia por categoría**.
-- **Minorista vs mayorista** — qué parte de la facturación fue de cada tipo de venta, con operaciones, ticket promedio y margen de cada una. El tipo se elige en el campo **Modalidad** al cargar la venta.
-- **Venta promedio por día de la semana** — promedio facturado por día, no el total.
-- **Tendencia por rubro** — últimos 3 meses.
+- **Tarjetas**: Facturación, Ticket promedio, Ventas y Margen promedio, con la variación contra el período anterior.
+- **Facturación acumulada**: cómo se fue sumando la venta, contra el mismo tramo del período anterior.
+- **Productos más vendidos**: los 6 primeros por unidades, sin regalos ni servicios.
+- **Rentabilidad por categoría**: cuánto se facturó, cuánta ganancia dejó y con qué margen.
+- **Ventas por vendedor** y **Ventas por canal**.
+- **Minorista y mayorista**: facturación, operaciones, ticket promedio y margen de cada tipo. Sale del campo **Modalidad** de la venta.
+- **Venta promedio por día**: lo que se factura en un día típico de la semana, no el total.
+- **Ventas por tienda**: aparece solo si usás más de una tienda.
+- **Facturación por mes y categoría**.
 
 ## Reparaciones
 
-- **KPIs**: Cobrado (incluye lo cobrado a cuenta corriente), Reparaciones ingresadas, Gasto en repuestos y Ganancia final.
-- **Antigüedad de tickets abiertos** (estado actual), **Aceptación de presupuestos**, **Reparaciones por tipo de falla**, **Actividad semanal** (heatmap) y **Embudo de reparaciones**.
+- **Tarjetas**: Cobrado, Reparaciones, Ganancia (después de repuestos) y Tiempo de entrega promedio.
+- **Embudo de reparaciones**: cuántas llegaron a cada etapa, cuántas están ahí ahora y cuántos presupuestos se aceptaron.
+- **Reparaciones abiertas**: hace cuánto ingresaron las que siguen sin entregar.
+- **Fallas más comunes**, por lo presupuestado.
+- **Tiempo de entrega**: cuántas se entregaron en el día, en 1 a 2 días, y así.
+- **Reparaciones por técnico**: ingresadas, entregadas y días promedio de cada uno.
+- **Cuándo entran los equipos**: por día de la semana y franja horaria.
 
 ## Finanzas
 
-- **KPIs**: Ingresos (cajas), Egresos (cajas), Neto (cajas) y Ganancia (ventas).
-- **Evolución de rentabilidad**, **Waterfall de resultado**, **Margen vs facturación** (scatter), **Ingresos por medio de pago**, **Flujo de caja por mes**, **Compras vs ventas** y **Gastos por categoría**.
+- **Tarjetas**: Ingresos, Egresos y Neto de caja, y Ganancia de ventas.
+- **Facturación y ganancia por mes**, con el margen de cada mes.
+- **De cada U$ 100 que vendés**: cuánto se lleva el costo de cada categoría y cuánto te queda.
+- **Flujo de caja**: ingresos y egresos por mes, y lo que quedó.
+- **Compras y ventas**: cuánto vendiste por cada U$ 100 comprados.
+- **Cómo te pagan** (por medio de pago) y **Gastos por categoría**.
 
 ## Inventario
 
-- **KPIs**: Valor a costo, Unidades, Días de inventario y Capital inmovilizado.
-- **Antigüedad del stock**, **Valor de inventario**, **Unidades por categoría**, **Rotación vs valor**, **Capital por antigüedad**, **Flujo del inventario** y **Stock que pide atención**.
-- La parte de stock es una **foto actual**; sólo el flujo respeta el período.
+- **Tarjetas**: Valor a costo, Unidades, Días hasta la venta y lo que lleva parado más de 90 días.
+- **Stock por categoría**: valor a costo y unidades de celulares, notebooks, repuestos y otros productos.
+- **Movimiento del stock**: unidades que entraron y salieron. Es el único gráfico de la pestaña que cambia con el período.
+- **Hace cuánto está el stock**: la plata a costo según los días desde que entró. En ámbar, lo de más de 90 días.
+- **Stock que pide atención**: lo que lleva más de 90 días, de mayor a menor valor.
 
-## Clientes (Customer Intelligence)
+## Clientes
 
-- **KPIs** (nunca filtrados por fecha): Clientes activos, Valor por cliente activo, Tasa de recurrencia y En riesgo.
-- **Mapa de valor de clientes**, **Compras vs reparaciones**, **Recorrido de los clientes**, **Cohortes M0–M6** (con drill-down), **Ingresos: nuevos vs existentes**, **Clientes por canal** y **Atención**.
-- Cada cliente linkea a su ficha en Clientes.
+- **Tarjetas**: Clientes activos, Gasto por cliente activo, Vuelven y En riesgo.
+- **Clientes para contactar**: los de más valor, los que están en riesgo y los nuevos.
+- **Clientes por canal**: por dónde llegó cada uno y cuánto gastaron en total.
+- **Cuánto gasta cada cliente**: cuántos hay en cada rango y qué parte de las ventas ponen los mejores (el 20% que más gasta).
+- **Compran, reparan o las dos**.
+- **Clientes nuevos y de antes**: ingresos por mes de cada grupo.
+- **Cuántos vuelven**: cuántos vinieron una vez, volvieron o vinieron 3 veces o más.
+- **Cuándo vuelven**: de los que empezaron cada mes, qué parte volvió en los meses siguientes. Tocá una celda para ver quiénes.
 
 ## Agenda
 
-- **KPIs**: Turnos del período, Confirmados, Cancelados y Sin confirmar (ya pasaron).
-- **Tasa de confirmación**, **Turnos por tipo**, **Estado de los turnos** y **Ocupación por franja horaria** (9 a 20 h).
-- Es el historial del período (hasta hoy), no la semana próxima.
+- **Tarjetas**: Turnos, Asistencia, Cancelados y Vencidos sin marcar.
+- **Estado de los turnos**, **Motivo de los turnos**, **Turnos por hora** y **Turnos por día de la semana**.
+- Es el historial del período hasta hoy, no los turnos que vienen.
 
 ## Qué no se puede
 
-- El período no aplica a Inventario (salvo el flujo) ni a la pestaña Clientes (ventanas fijas).
+- La pestaña Clientes no tiene período: usa ventanas fijas de 90 y 180 días.
 - Los turnos **no** cuentan como operación en Clientes.
-- «Sin confirmar (ya pasaron)» es un proxy honesto: el sistema no registra si el cliente vino.
 
 ## Relacionados
 

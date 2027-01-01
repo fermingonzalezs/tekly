@@ -268,6 +268,8 @@ export type Ticket = {
   /** Cuándo se entregó/retiró («10/12 18:05», hora AR; `tickets.entregado_at`).
    * `undefined` si no se entregó o no quedó registrado. */
   entregado?: string;
+  /** Día de la entrega (`YYYY-MM-DD`, hora AR): mide cuánto tardó. */
+  entregadoISO?: string;
   presupuestoUsd: number;
   servicios: TicketServicio[];
   nota?: string;

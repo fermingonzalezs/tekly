@@ -54,6 +54,25 @@ export const dashColor = chartColor;
 export const DASH_ACCENT = CHART_ACCENT;
 export const DASH_HEAT = HEAT_SCALE;
 
+// Analíticas: el dato que importa va en `CHART_ACCENT` y el resto en un tono
+// claro del mismo color. El segundo de un par usa `CHART_SUAVE`.
+export const CHART_SUAVE = "color-mix(in srgb, var(--chart-4) 62%, white)";
+/** Fondo de una fila de ranking: la primera y las demás. */
+export const FILA_FUERTE = "color-mix(in srgb, var(--chart-2) 36%, white)";
+export const FILA_SUAVE = "color-mix(in srgb, var(--chart-2) 15%, white)";
+/** Cinco categorías apiladas: tonos salteados, para que se distingan. */
+export const CHART_APILADO = [
+  "var(--chart-0)",
+  "var(--chart-2)",
+  "var(--chart-4)",
+  "color-mix(in srgb, var(--chart-4) 45%, white)",
+  "#a1a1aa",
+] as const;
+
+/** Celda de un mapa de calor claro: el texto siempre se lee en negro. */
+export const tinte = (v: number, max: number) =>
+  `color-mix(in srgb, var(--chart-2) ${Math.round(10 + 42 * Math.min(1, max > 0 ? v / max : 0))}%, white)`;
+
 /** Devuelve `{ bg, dark }` para un valor `v` dentro de `[min, max]`.
  *  `dark` = true si el texto encima debería ser oscuro (celda clara). */
 export function heatCell(

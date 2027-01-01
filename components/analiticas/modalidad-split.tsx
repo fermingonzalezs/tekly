@@ -1,21 +1,19 @@
-import { Card } from "@/components/ui/card";
-import { ChartTitle } from "@/components/ui/chart-title";
-import { CHART_COLORS } from "@/lib/chart";
+import { GraficoAnalitica } from "./grafico-analitica";
+import { CHART_ACCENT, CHART_SUAVE } from "@/lib/chart";
 import { fmtUsd, fmtPorc } from "@/lib/format";
 import type { ModalidadVenta } from "@/lib/types";
 import type { ResumenModalidad } from "@/lib/ventas";
 
 /** Color fijo por modalidad (identidad estable entre períodos). */
 const COLOR: Record<ModalidadVenta, string> = {
-  minorista: CHART_COLORS[0],
-  mayorista: CHART_COLORS[2],
+  minorista: CHART_ACCENT,
+  mayorista: CHART_SUAVE,
 };
 
 /** Minorista vs mayorista: barra 100 % apilada con la parte de cada una en la
  * facturación + comparación de facturación/operaciones/ticket/margen. */
 export function ModalidadSplit({ data }: { data: ResumenModalidad[] }) {
-  const total = data.reduce((a, r) => a + r.facturacion, 0);
-
+  const principal = data.reduce((a, r) => (r.pct > a.pct ? r : a));
   const filas: { label: string; valor: (r: ResumenModalidad) => string }[] = [
     { label: "Facturación", valor: (r) => fmtUsd(Math.round(r.facturacion)) },
     { label: "Operaciones", valor: (r) => String(r.operaciones) },
@@ -24,37 +22,24 @@ export function ModalidadSplit({ data }: { data: ResumenModalidad[] }) {
   ];
 
   return (
-    <Card className="p-5">
-      <ChartTitle align="left" divider sub="facturación del período por tipo de venta">
-        Minorista vs mayorista
-      </ChartTitle>
-
-      {total === 0 ? (
-        <p className="py-10 text-center text-sm text-neutral-500">Sin ventas en el período</p>
-      ) : (
-        <>
+    <GraficoAnalitica
+      id="modalidad"
+      titulo="Minorista y mayorista"
+      dato={
+        principal.pct > 0
+          ? { valor: fmtPorc(principal.pct), texto: `de lo facturado es ${principal.label.toLowerCase()}` }
+          : null
+      }
+    >
           <div
-            className="mt-2 flex h-9 w-full overflow-hidden rounded-md bg-neutral-100"
+            className="flex h-7 w-full gap-0.5 overflow-hidden rounded"
             role="img"
             aria-label={data.map((r) => `${r.label} ${fmtPorc(r.pct)}`).join(", ")}
           >
             {data
               .filter((r) => r.pct > 0)
-              .map((r, i) => (
-                <div
-                  key={r.modalidad}
-                  className={`flex h-full items-center justify-center ${i > 0 ? "border-l-2 border-white" : ""}`}
-                  style={{ width: `${r.pct}%`, background: COLOR[r.modalidad] }}
-                >
-                  {r.pct >= 12 && (
-                    <span
-                      className="rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white"
-                      style={{ background: "rgba(255,255,255,.25)" }}
-                    >
-                      {fmtPorc(r.pct)}
-                    </span>
-                  )}
-                </div>
+              .map((r) => (
+                <span key={r.modalidad} style={{ width: `${r.pct}%`, background: COLOR[r.modalidad] }} />
               ))}
           </div>
 
@@ -73,9 +58,7 @@ export function ModalidadSplit({ data }: { data: ResumenModalidad[] }) {
               <Fila key={f.label} label={f.label} valores={data.map(f.valor)} />
             ))}
           </div>
-        </>
-      )}
-    </Card>
+    </GraficoAnalitica>
   );
 }
 

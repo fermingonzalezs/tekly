@@ -3,6 +3,7 @@ import type {
   Celular,
   MovimientoCaja,
   MovimientoCC,
+  Notebook,
   OtroItem,
   Repuesto,
   Venta,
@@ -11,6 +12,7 @@ import type {
 } from "@/lib/types";
 import { RUBRO_LABEL, RUBRO_ORDEN, categoriaDe, ingresoItem, recargoDePagos, type Rubro, type RubroLabels } from "@/lib/ventas";
 import { diasEntre, enRango, hoyISO, sumarDias, type Rango } from "@/lib/date-presets";
+import { diasEnStock } from "@/lib/inventario";
 import { otroCantidad, otroValorStock } from "@/lib/otros";
 import type { MovimientoStockBulk } from "@/lib/db/inventario";
 
@@ -271,16 +273,18 @@ export type VentasPorFalla = { falla: string; totalUsd: number; tickets: number 
  * `presupuestoUsd` ya es la suma de los ítems cargados, no depende de haberse
  * entregado. */
 export function ventasBrutasPorFalla(tickets: Ticket[]): VentasPorFalla[] {
-  const totales = new Map<string, { totalUsd: number; tickets: number }>();
+  const totales = new Map<string, { falla: string; totalUsd: number; tickets: number }>();
   for (const t of tickets) {
-    const falla = t.falla.trim() || "Sin especificar";
-    const cur = totales.get(falla) ?? { totalUsd: 0, tickets: 0 };
+    const falla = t.falla.trim().replace(/\s+/g, " ") || "Sin especificar";
+    // Es texto libre: «No carga» y «NO CARGA» son la misma falla.
+    const clave = falla.toLocaleLowerCase("es-AR");
+    const cur = totales.get(clave) ?? { falla, totalUsd: 0, tickets: 0 };
     cur.totalUsd += t.presupuestoUsd;
     cur.tickets += 1;
-    totales.set(falla, cur);
+    totales.set(clave, cur);
   }
-  return Array.from(totales.entries())
-    .map(([falla, v]) => ({ falla, totalUsd: Math.round(v.totalUsd), tickets: v.tickets }))
+  return Array.from(totales.values())
+    .map((v) => ({ falla: v.falla, totalUsd: Math.round(v.totalUsd), tickets: v.tickets }))
     .sort((a, b) => b.totalUsd - a.totalUsd);
 }
 
@@ -314,6 +318,60 @@ export function antiguedadTicketsAbiertos(
     counts[idx]++;
   }
   return ANTIGUEDAD_RANGOS.map((r, i) => ({ rango: r.rango, tickets: counts[i] }));
+}
+
+export type TiempoEntrega = {
+  /** Días promedio entre el ingreso y la entrega; `null` sin entregas. */
+  promedioDias: number | null;
+  entregadas: number;
+  rangos: { rango: string; tickets: number }[];
+};
+
+const TIEMPO_RANGOS = [
+  { rango: "En el día", max: 0 },
+  { rango: "1 a 2 días", max: 2 },
+  { rango: "3 a 7 días", max: 7 },
+  { rango: "8 a 15 días", max: 15 },
+  { rango: "Más de 15 días", max: Infinity },
+];
+
+/** Cuánto tardó cada reparación **entregada en el rango** (ingreso →
+ * entrega). Los tickets sin fecha de entrega registrada quedan afuera. */
+export function tiemposDeEntrega(tickets: Ticket[], rango: Rango): TiempoEntrega {
+  const dias = tickets.flatMap((t) =>
+    t.estado === "entregado" && t.entregadoISO && enRango(t.entregadoISO, rango)
+      ? [Math.max(0, diasEntre(t.fechaISO.slice(0, 10), t.entregadoISO))]
+      : [],
+  );
+  const cuentas = TIEMPO_RANGOS.map(() => 0);
+  for (const d of dias) cuentas[TIEMPO_RANGOS.findIndex((r) => d <= r.max)] += 1;
+  return {
+    promedioDias: dias.length ? dias.reduce((a, d) => a + d, 0) / dias.length : null,
+    entregadas: dias.length,
+    rangos: TIEMPO_RANGOS.map((r, i) => ({ rango: r.rango, tickets: cuentas[i] })),
+  };
+}
+
+export type ProductoVendido = { detalle: string; unidades: number; facturacionUsd: number };
+
+/** Productos más vendidos por unidades (a igualdad, el que más facturó).
+ * Quedan afuera los regalos y los servicios: no son productos vendidos. */
+export function productosMasVendidos(ventas: Venta[]): ProductoVendido[] {
+  const por = new Map<string, ProductoVendido>();
+  for (const v of ventas) {
+    for (const i of v.items) {
+      if (i.regalo || categoriaDe(i) === "servicio") continue;
+      const detalle = i.detalle.trim().replace(/\s+/g, " ");
+      const clave = detalle.toLocaleUpperCase("es-AR");
+      const cur = por.get(clave) ?? { detalle, unidades: 0, facturacionUsd: 0 };
+      cur.unidades += i.cantidad;
+      cur.facturacionUsd += i.precioUsd * i.cantidad;
+      por.set(clave, cur);
+    }
+  }
+  return [...por.values()].sort(
+    (a, b) => b.unidades - a.unidades || b.facturacionUsd - a.facturacionUsd,
+  );
 }
 
 export type TicketsDia = { dia: string; tickets: number };
@@ -431,15 +489,16 @@ export function tasaAceptacion(tickets: Ticket[]): TasaAceptacion {
 // equipo es su venta (los movimientos "egreso" son de repuestos usados en
 // ventas), así que la rotación de celulares se mide ingreso → fecha de venta.
 
-export type StockCategoria = "celular" | "repuesto" | "otro";
+export type StockCategoria = "celular" | "notebook" | "repuesto" | "otro";
 
 /** Orden fijo de las categorías de inventario -- mismo rol que
  * `RUBRO_ORDEN` para ventas: mismo orden ⇒ mismo tono (`chartColor`) y
  * mismo label en toda la sección. */
-export const STOCK_CATS: StockCategoria[] = ["celular", "repuesto", "otro"];
+export const STOCK_CATS: StockCategoria[] = ["celular", "notebook", "repuesto", "otro"];
 
 export const CAT_STOCK_LABEL: Record<StockCategoria, string> = {
   celular: "Celulares",
+  notebook: "Notebooks",
   repuesto: "Repuestos",
   otro: "Otros productos",
 };
@@ -457,7 +516,8 @@ export type StockItem = {
   /** Margen de venta potencial. Repuestos: null -- no tienen precio de
    * venta propio (se carga a mano en cada ticket/venta). */
   margenPct: number | null;
-  /** Días desde el ingreso (celulares: primer ingreso, son unidades únicas;
+  /** Días desde el ingreso (celulares y notebooks: su fecha de alta, o el
+   * primer movimiento de ingreso si no la traen;
    * repuestos/otros: último ingreso, aproxima la antigüedad de la tanda
    * actual). Null si el ítem no tiene ningún registro de ingreso
    * (anteriores a los movimientos de stock). */
@@ -486,6 +546,7 @@ export function stockItems(
   otros: OtroItem[],
   movs: MovimientoStockBulk[],
   hoy = new Date(),
+  notebooks: Notebook[] = [],
 ): StockItem[] {
   // primer/último ingreso por ítem -- llegan ordenados por fecha, pero no
   // depender de eso: el último siempre gana
@@ -498,20 +559,23 @@ export function stockItems(
     ultimoIngreso.set(clave, m.fechaISO);
   }
   const items: StockItem[] = [];
-  for (const e of celulares) {
+  const agregarUnidad = (categoria: "celular" | "notebook", e: Celular | Notebook) => {
     // mismo criterio "en stock" que Inventario y Patrimonio: ni vendido ni extraviado
-    if (e.estado === "vendido" || e.estado === "extraviado") continue;
-    const fecha = primerIngreso.get(`celular:${e.id}`);
+    if (e.estado === "vendido" || e.estado === "extraviado") return;
+    const fecha = primerIngreso.get(`${categoria}:${e.id}`);
     items.push({
-      categoria: "celular",
+      categoria,
       id: e.id,
       nombre: `${e.modelo} ${e.almacenamiento}`.trim(),
       unidades: 1,
       valorUsd: e.costoUsd,
       margenPct: e.precioUsd > 0 ? ((e.precioUsd - e.costoUsd) / e.precioUsd) * 100 : null,
-      dias: fecha ? diasDesdeISO(fecha, hoy) : null,
+      // Los mismos «Días» que muestra Inventario.
+      dias: diasEnStock(e, hoyISO(hoy)) ?? (fecha ? diasDesdeISO(fecha, hoy) : null),
     });
-  }
+  };
+  for (const e of celulares) agregarUnidad("celular", e);
+  for (const n of notebooks) agregarUnidad("notebook", n);
   for (const r of repuestos) {
     if (r.stock <= 0) continue;
     const fecha = ultimoIngreso.get(`repuesto:${r.id}`);
@@ -568,7 +632,7 @@ export function agingBuckets(items: StockItem[]): {
   const buckets = AGING_RANGOS.map((r) => ({
     rango: r.rango as string,
     total: vacia(),
-    porCategoria: { celular: vacia(), repuesto: vacia(), otro: vacia() },
+    porCategoria: { celular: vacia(), notebook: vacia(), repuesto: vacia(), otro: vacia() },
   }));
   for (const it of items) {
     if (it.dias == null) continue;

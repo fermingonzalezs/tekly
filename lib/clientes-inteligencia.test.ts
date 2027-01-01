@@ -8,10 +8,12 @@ import {
   clientesDeCelda,
   cohortesClientes,
   flujoClientes,
+  gastoPorCliente,
   ingresosPorMesClientes,
   kpisClientes,
   mesCorto,
   procedenciaRanking,
+  segmentosClientes,
   sumaMeses,
 } from "@/lib/clientes-inteligencia";
 import type { Cliente, Ticket, Venta } from "@/lib/types";
@@ -477,5 +479,38 @@ describe("constantes de definición", () => {
     expect(DIAS_ACTIVO).toBe(90);
     expect(DIAS_RIESGO).toBe(180);
     expect(DIAS_RIESGO).toBeGreaterThanOrEqual(DIAS_ACTIVO);
+  });
+});
+
+describe("segmentosClientes", () => {
+  it("separa quién compra, quién repara y quién las dos", () => {
+    const intel = clientesIntel(
+      [cliente("a"), cliente("b"), cliente("c"), cliente("d")],
+      [venta("a", "2026-09-01", 100), venta("c", "2026-09-01", 100)],
+      [ticket("b", "2026-09-02"), ticket("c", "2026-09-03")],
+      HOY,
+    );
+    const r = segmentosClientes(intel);
+    expect(r.map((s) => s.clientes)).toEqual([1, 1, 1]); // "d" no operó
+    expect(r[2].opsPromedio).toBe(2);
+  });
+});
+
+describe("gastoPorCliente", () => {
+  const con = (gastadoUsd: number) => ({ gastadoUsd }) as Parameters<typeof gastoPorCliente>[0][number];
+
+  it("ubica cada cliente en su rango (el tope entra) y saltea a los que no compraron", () => {
+    const r = gastoPorCliente([0, 200, 201, 500, 1000, 5000].map(con));
+    expect(r.rangos.map((x) => x.clientes)).toEqual([1, 2, 1, 0, 1]);
+  });
+
+  it("mide cuánto pone el 20 % que más gasta", () => {
+    const r = gastoPorCliente([600, 100, 100, 100, 100].map(con));
+    expect(r.mejores).toBe(1);
+    expect(r.pctMejores).toBe(60);
+  });
+
+  it("sin compras no divide por cero", () => {
+    expect(gastoPorCliente([con(0)])).toMatchObject({ mejores: 0, pctMejores: 0 });
   });
 });

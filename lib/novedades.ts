@@ -40,6 +40,50 @@ export type LecturaNovedades = {
 /** Más nueva primero. */
 export const NOVEDADES: Novedad[] = [
   {
+    numero: 6,
+    fecha: "2026-12-31",
+    titulo: "Reparaciones: nombres en mayúscula",
+    cartel: false,
+    puntos: [
+      {
+        titulo: "Los clientes se ven en mayúscula",
+        texto:
+          "En Reparaciones, el nombre del cliente ahora aparece en mayúscula en la lista y en el detalle, igual que en Ventas.",
+      },
+    ],
+  },
+  {
+    numero: 5,
+    fecha: "2026-12-31",
+    titulo: "Analíticas renovadas",
+    cartel: false,
+    puntos: [
+      {
+        titulo: "Un aviso cuando faltan datos",
+        texto:
+          "Si un gráfico todavía tiene pocos datos aparece borroso, con un cartel que te dice cuántos faltan. Podés verlo igual con un botón.",
+        roles: ["admin"],
+      },
+      {
+        titulo: "Gráficos más claros",
+        texto:
+          "Cada gráfico te dice arriba su dato principal: tu mejor día, qué producto se vende más o cuánto te queda de cada U$ 100. También hay nuevos, como los productos más vendidos y el tiempo de entrega.",
+        roles: ["admin"],
+      },
+      {
+        titulo: "Más meses para comparar",
+        texto:
+          "Sumamos los últimos 3 y 12 meses, y la facturación se compara con el período anterior.",
+        roles: ["admin"],
+      },
+      {
+        titulo: "Las notebooks cuentan en el stock",
+        texto: "La pestaña Inventario ahora las suma en el valor, las unidades y la antigüedad.",
+        roles: ["admin"],
+      },
+    ],
+  },
+  {
     numero: 4,
     fecha: "2026-12-30",
     titulo: "Inventario más claro y conexión con Claude",

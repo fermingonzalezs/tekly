@@ -5,8 +5,10 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Section } from "@/components/section";
 import { Tabs } from "@/components/ui/tabs";
-import { Input, Select } from "@/components/ui/field";
-import { DATE_PRESETS, contextoPeriodo, type DatePreset } from "@/lib/date-presets";
+import { BarraFiltros } from "@/components/ui/barra-filtros";
+import { AyudaSeccion } from "@/components/ayuda-seccion";
+import { Select } from "@/components/ui/field";
+import { DATE_PRESETS_ANALITICAS, contextoPeriodo, type DatePreset } from "@/lib/date-presets";
 import { filterPill } from "@/lib/ui-styles";
 import {
   TABS_ANALITICAS,
@@ -69,72 +71,85 @@ export function AnaliticasClient({
     });
   }
 
-  const periodoDeshabilitado = filtros.tab === "inventario";
+  // Clientes mira ventanas fijas (90 y 180 días): el período no lo cambia.
+  const comparado = ["ventas", "reparaciones", "finanzas"].includes(filtros.tab);
+  const conPeriodo = filtros.tab !== "clientes";
+  const vs = filtros.preset === "mes" || filtros.preset === "mes_anterior" ? "vs mes anterior" : "vs período anterior";
+
+  const selector = conPeriodo && (
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <Select
+        value={filtros.preset}
+        onChange={(e) => {
+          const preset = e.target.value as DatePreset;
+          navegar({ ...filtros, preset, desde: "", hasta: "" });
+        }}
+        className={cn("w-full sm:w-44", filterPill)}
+        aria-label="Período"
+      >
+        {DATE_PRESETS_ANALITICAS.map((p) => (
+          <option key={p.value} value={p.value}>
+            {p.label}
+          </option>
+        ))}
+      </Select>
+      {filtros.preset === "personalizado" && (
+        <div className="flex items-center gap-2">
+          <InputFecha
+            value={filtros.desde}
+            onChange={(v) => navegar({ ...filtros, desde: v })}
+            className="w-full sm:w-36"
+            inputClassName={filterPill}
+            aria-label="Desde"
+          />
+          <span className="text-xs text-neutral-500">a</span>
+          <InputFecha
+            value={filtros.hasta}
+            onChange={(v) => navegar({ ...filtros, hasta: v })}
+            className="w-full sm:w-36"
+            inputClassName={filterPill}
+            aria-label="Hasta"
+          />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <Section title="Analíticas" ayuda="analiticas">
-      <div className="space-y-6">
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-          <Select
-            value={filtros.preset}
-            onChange={(e) => {
-              const preset = e.target.value as DatePreset;
-              navegar({ ...filtros, preset, desde: "", hasta: "" });
-            }}
-            disabled={periodoDeshabilitado}
-            title={
-              periodoDeshabilitado
-                ? "El stock es una foto del estado actual; solo el flujo de inventario respeta el período"
-                : undefined
-            }
-            className={cn("w-full sm:w-44", filterPill, periodoDeshabilitado && "opacity-60")}
-            aria-label="Período"
-          >
-            {DATE_PRESETS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </Select>
-          {filtros.preset === "personalizado" && !periodoDeshabilitado && (
-            <div className="flex items-center gap-2">
-              <InputFecha
-                value={filtros.desde}
-                onChange={(v) => navegar({ ...filtros, desde: v })}
-                className="w-full sm:w-36"
-                inputClassName={filterPill}
-                aria-label="Desde"
-              />
-              <span className="text-xs text-neutral-500">a</span>
-              <InputFecha
-                value={filtros.hasta}
-                onChange={(v) => navegar({ ...filtros, hasta: v })}
-                className="w-full sm:w-36"
-                inputClassName={filterPill}
-                aria-label="Hasta"
-              />
-            </div>
-          )}
-          <p className="text-xs text-neutral-500">
-            {contextoPeriodo(filtros.preset, rango)}
-            {rangoAnterior && filtros.preset !== "todos"
-              ? ` · vs ${contextoPeriodo(filtros.preset, rangoAnterior).toLowerCase()}`
-              : ""}
-          </p>
-        </div>
-
-        <Tabs
-          value={filtros.tab}
-          onChange={(tab) => navegar({ ...filtros, tab })}
-          options={TABS_ANALITICAS.map((c) => ({ value: c.value, label: c.label }))}
+      <div className="space-y-3">
+        <BarraFiltros
+          tabs={
+            <Tabs
+              value={filtros.tab}
+              onChange={(tab) => navegar({ ...filtros, tab })}
+              options={TABS_ANALITICAS.map((c) => ({ value: c.value, label: c.label }))}
+            />
+          }
+          accion={selector || undefined}
         />
 
-        <div className={cn(isPending && "opacity-60")}>
-          {filtros.tab === "ventas" && ventas && <VentasTab resumen={ventas} />}
+        <div data-ayuda-en-fila className="flex items-center justify-between gap-3">
+          <p className="text-xs text-neutral-500">
+            {!conPeriodo
+              ? "Toda la historia de tus clientes, al día de hoy"
+              : contextoPeriodo(filtros.preset, rango) +
+                (comparado && rangoAnterior && filtros.preset !== "todos"
+                  ? ` · vs ${contextoPeriodo(filtros.preset, rangoAnterior).toLowerCase()}`
+                  : "")}
+          </p>
+          <AyudaSeccion />
+        </div>
+
+        <div
+          key={`${filtros.tab}:${rango.desde}:${rango.hasta}`}
+          className={cn("transition-opacity", isPending && "opacity-60")}
+        >
+          {filtros.tab === "ventas" && ventas && <VentasTab resumen={ventas} vs={vs} />}
           {filtros.tab === "reparaciones" && reparaciones && (
-            <ReparacionesTab resumen={reparaciones} antiguedad={antiguedadTickets} />
+            <ReparacionesTab resumen={reparaciones} antiguedad={antiguedadTickets} vs={vs} />
           )}
-          {filtros.tab === "finanzas" && finanzas && <FinanzasTab resumen={finanzas} />}
+          {filtros.tab === "finanzas" && finanzas && <FinanzasTab resumen={finanzas} vs={vs} />}
           {filtros.tab === "inventario" && inventario && <InventarioTab resumen={inventario} />}
           {filtros.tab === "clientes" && clientes && <ClientesTab resumen={clientes} />}
           {filtros.tab === "turnos" && turnos && <TurnosTab resumen={turnos} />}

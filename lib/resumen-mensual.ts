@@ -118,7 +118,8 @@ export type ResumenMensual = {
     saldosAFavorUsd: number;
   };
   inventario: {
-    /** Foto al cierre (celulares + repuestos + otros, como Analíticas). */
+    /** Foto al cierre (celulares + repuestos + otros; sin notebooks, que
+     * Analíticas sí suma: agregarlas cambia lo congelado, va con `RESUMEN_VERSION`). */
     valorUsd: number;
     unidades: number;
     inmovilizadoUsd: number;
@@ -305,7 +306,9 @@ export function armarResumenMensual(i: InputResumenMensual): ResumenMensual {
       valorUsd: redondear(inv.valorInventario),
       unidades: inv.unidadesStock,
       inmovilizadoUsd: redondear(inv.inmovilizado),
-      porCategoria: Object.entries(inv.stockPorCat).map(([categoria, v]) => ({
+      // Notebooks quedan afuera del resumen (ver el comentario del tipo): no
+      // se le pasan a `resumenInventario`, así que su fila sería siempre 0.
+      porCategoria: Object.entries(inv.stockPorCat).filter(([c]) => c !== "notebook").map(([categoria, v]) => ({
         categoria,
         unidades: v.unidades,
         valorUsd: redondear(v.valor),

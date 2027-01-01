@@ -65,6 +65,7 @@ function toTicket(row: TicketRow): Ticket {
     entregado: row.entregado_at
       ? `${fmtDayMonth(row.entregado_at)} ${fmtTime(row.entregado_at)}`
       : undefined,
+    entregadoISO: row.entregado_at ? fechaISOAR(row.entregado_at) : undefined,
     presupuestoUsd: row.presupuesto_usd,
     servicios: row.servicios ?? [],
     pagos: row.pagos ?? undefined,

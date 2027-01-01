@@ -6,6 +6,7 @@ import {
   resumenReparaciones,
   resumenTurnos,
   resumenVentas,
+  serieDeMeses,
   type ContextoAnaliticas,
 } from "@/lib/analiticas-resumen";
 import type {
@@ -13,6 +14,7 @@ import type {
   Cliente,
   MovimientoCaja,
   MovimientoCC,
+  Notebook,
   Repuesto,
   Ticket,
   Turno,
@@ -289,5 +291,55 @@ describe("resumenTurnos", () => {
   });
   it("sin turnos marcados no hay tasa de asistencia", () => {
     expect(resumenTurnos([turno("confirmado", 1)]).tasaAsistencia).toBeNull();
+  });
+});
+
+describe("serieDeMeses", () => {
+  it("con un período corto muestra los últimos 6 meses y lo aclara", () => {
+    const s = serieDeMeses({ desde: "2026-10-01", hasta: "2026-10-04" }, HOY);
+    expect(s.meses).toEqual(["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"]);
+    expect(s.chip).toBe("Últimos 6 meses");
+  });
+  it("con 3 meses o más usa los del período, cruzando el año", () => {
+    const s = serieDeMeses({ desde: "2025-11-10", hasta: "2026-01-20" }, HOY);
+    expect(s).toEqual({ meses: ["2025-11", "2025-12", "2026-01"], chip: null });
+  });
+  it("sin período, 12 meses hasta hoy", () => {
+    const s = serieDeMeses({ desde: "", hasta: "" }, HOY);
+    expect(s.meses).toHaveLength(12);
+    expect(s.meses[11]).toBe("2026-10");
+  });
+});
+
+describe("muestras y comparación", () => {
+  it("cuenta los datos de cada gráfico, no todos los de la historia", () => {
+    const items: VentaItem[] = [{ detalle: "CABLE", cantidad: 1, precioUsd: 100, categoria: "otro" }];
+    const r = resumenVentas(
+      [venta("2026-10-01", 100, { items }), venta("2026-10-01", 50), venta("2026-08-01", 900, { items })],
+      ctx("2026-10-01", "2026-10-04"),
+    );
+    expect(r.muestras.acumulada?.tiene).toBe(1);
+    expect(r.muestras.vendedores?.tiene).toBe(2);
+    expect(r.muestras.tendencia?.tiene).toBe(2);
+    expect(r.muestras.tiendas).toBeUndefined();
+  });
+  it("la acumulada trae el mismo tramo del período anterior", () => {
+    const r = resumenVentas([venta("2026-10-02", 100), venta("2026-09-01", 40)], {
+      ...ctx("2026-10-01", "2026-10-04"),
+      rangoAnterior: { desde: "2026-09-01", hasta: "2026-09-04" },
+    });
+    expect(r.facturacionAcumulada.valores).toEqual([0, 100, 100, 100]);
+    expect(r.facturacionAcumulada.anterior).toEqual([40, 40, 40, 40]);
+  });
+  it("las notebooks cuentan solo si se pasan (el resumen mensual no las pasa)", () => {
+    const nb = {
+      id: "n1", modelo: "MACBOOK AIR", estado: "disponible", costoUsd: 700, precioUsd: 900,
+      ingresoEl: "2026-09-04",
+    } as unknown as Notebook;
+    const c = ctx("2026-10-01", "2026-10-04");
+    expect(resumenInventario([], [], [], [], [], [], c).valorInventario).toBe(0);
+    const con = resumenInventario([], [], [], [], [], [], c, [nb]);
+    expect(con.valorInventario).toBe(700);
+    expect(con.stockPorCat.notebook.unidades).toBe(1);
   });
 });

@@ -2,14 +2,19 @@ import { Card } from "@/components/ui/card";
 import { fmtPorc } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** Variación porcentual como pill verde/rojo (sin flecha). */
+/** Variación porcentual como pill verde/rojo (sin flecha). `inverso`: subir es
+ * malo (egresos). `puntos`: es una diferencia entre dos porcentajes. */
 export function Delta({
   value,
   decimales = 1,
+  inverso = false,
+  puntos = false,
   className,
 }: {
   value: number;
   decimales?: number;
+  inverso?: boolean;
+  puntos?: boolean;
   className?: string;
 }) {
   // Redondeado antes del signo: un −0,3 sin decimales no es «−0%».
@@ -18,12 +23,14 @@ export function Delta({
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2 py-1 text-xs font-semibold leading-none tabular-nums",
-        up ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600",
+        up !== inverso ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700",
         className,
       )}
     >
       {up ? "+" : "−"}
-      {fmtPorc(Math.abs(value), decimales)}
+      {puntos
+        ? fmtPorc(Math.abs(value), decimales).replace("%", " pts")
+        : fmtPorc(Math.abs(value), decimales)}
     </span>
   );
 }
@@ -40,6 +47,8 @@ export function StatCard({
   value,
   delta,
   deltaDecimales,
+  deltaInverso,
+  deltaPuntos,
   deltaHint = "vs mes previo",
   hint,
   align = "center",
@@ -54,6 +63,10 @@ export function StatCard({
   delta?: number;
   /** Decimales del `delta` (1 por defecto; Ventas usa 0). */
   deltaDecimales?: number;
+  /** Subir es malo (egresos): invierte verde y rojo. */
+  deltaInverso?: boolean;
+  /** `delta` es una diferencia en puntos, no un % (margen). */
+  deltaPuntos?: boolean;
   deltaHint?: string;
   /** Nota secundaria cuando no hay `delta`. */
   hint?: string;
@@ -96,7 +109,12 @@ export function StatCard({
             center && "justify-center",
           )}
         >
-          <Delta value={delta} decimales={deltaDecimales} />
+          <Delta
+            value={delta}
+            decimales={deltaDecimales}
+            inverso={deltaInverso}
+            puntos={deltaPuntos}
+          />
           <span className="text-[11px] text-neutral-500">{deltaHint}</span>
         </div>
       ) : hint ? (

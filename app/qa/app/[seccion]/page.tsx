@@ -51,7 +51,7 @@ import { rubroLabels } from "@/lib/ventas";
 
 const DOLAR = 1465;
 
-/** `/qa/app/<seccion>?rol=admin|vendedor|tecnico&plan=vencido&vacio=1` + los
+/** `/qa/app/<seccion>?rol=admin|vendedor|tecnico&plan=vencido&vacio=1&pocos=1` + los
  * mismos params que la pantalla real (`tab`, `open`, `accion`, `vista`…). */
 export default async function QaSeccion(props: {
   params: Promise<{ seccion: string }>;
@@ -66,7 +66,12 @@ export default async function QaSeccion(props: {
     ? (Object.fromEntries(
         Object.entries(completos).map(([k, v]) => [k, Array.isArray(v) ? [] : v]),
       ) as unknown as typeof completos)
-    : completos;
+    : sp.pocos
+      ? // Un negocio recién empezado: dos o tres filas de cada cosa.
+        (Object.fromEntries(
+          Object.entries(completos).map(([k, v]) => [k, Array.isArray(v) ? v.slice(0, 3) : v]),
+        ) as unknown as typeof completos)
+      : completos;
   const user: SessionUser = {
     ...USUARIO_DEMO,
     id: rol === "admin" ? "demo-user" : rol === "vendedor" ? "demo-vendedor-1" : "demo-tecnico-1",
@@ -387,9 +392,9 @@ function armar(
           ventas={t === "ventas" ? an.resumenVentas(d.ventas, ctx) : null}
           reparaciones={t === "reparaciones" ? an.resumenReparaciones(d.tickets, d.movimientos, d.movimientosCC, d.cajas, d.repuestos, ctx, antiguedad) : null}
           finanzas={t === "finanzas" ? an.resumenFinanzas(d.ventas, d.movimientos, d.cajas, d.compras, ctx) : null}
-          inventario={t === "inventario" ? an.resumenInventario(d.celulares, d.repuestos, d.otros, d.movimientosStock, d.ventas, d.tickets, ctx) : null}
+          inventario={t === "inventario" ? an.resumenInventario(d.celulares, d.repuestos, d.otros, d.movimientosStock, d.ventas, d.tickets, ctx, d.notebooks) : null}
           clientes={t === "clientes" ? an.resumenClientes(d.clientes, d.ventas, d.tickets, ctx) : null}
-          turnos={t === "turnos" ? an.resumenTurnos(d.turnos) : null}
+          turnos={t === "turnos" ? an.resumenTurnos(d.turnos.filter((x) => x.dayOffset <= 0)) : null}
           antiguedadTickets={antiguedad}
         />
       );

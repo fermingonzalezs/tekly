@@ -4,7 +4,7 @@ resumen: "El tablero de análisis (solo admin): ventas, reparaciones, finanzas, 
 seccion: analiticas
 roles: [admin]
 orden: 1
-actualizado: 2026-10-17
+actualizado: 2026-12-31
 ---
 
 Analíticas es **solo para el admin**. Tiene 6 pestañas y un selector de período. El **tab y el período viven en la URL**: podés compartir un link exacto como `/analiticas?tab=finanzas&preset=mes_anterior`.
@@ -16,13 +16,25 @@ Analíticas es **solo para el admin**. Tiene 6 pestañas y un selector de perío
 
 ## El período
 
-Las opciones son «Todas las fechas», «Este mes», «Mes anterior», «Últimos 15 días» y «Rango personalizado». Debajo del selector ves el rango exacto y contra qué período se compara. En la pestaña **Inventario** el selector está deshabilitado (el stock es una foto del estado actual).
+Podés elegir desde «Este mes» hasta «Últimos 12 meses», todas las fechas o un rango personalizado. Debajo ves las fechas exactas y contra qué se compara.
+
+Los gráficos **por mes** necesitan varios meses para decir algo: si elegís un período corto muestran los últimos 6 meses y lo aclaran al lado del título.
+
+## Cómo leer los gráficos
+
+Arriba de cada gráfico está escrito su dato principal, por ejemplo «Viernes es tu mejor día». La barra más alta va en el color fuerte. Si hay un empate, no se destaca ninguna.
+
+## Cuando hay pocos datos
+
+Cada gráfico tiene un mínimo de datos para leerse bien. Si no llega, se ve borroso y encima aparece **«Todavía hay pocos datos»** con cuántos hay y cuántos hacen falta. Tocá **«Ver igual»** para verlo, o **«Ver todos igual»** arriba para ver todos los de la pestaña.
+
+Las tarjetas de arriba se muestran siempre. Si faltan datos, probá con un período más largo.
 
 ## Qué no se puede
 
 - Un **no-admin** no entra: aunque escriba la URL, se lo redirige.
-- Al Inventario no se le aplica período (salvo el gráfico de flujo).
-- Los gráficos marcados con el chip **«Estado actual»** no dependen del período.
+- Los gráficos marcados con **«Estado actual»** no cambian con el período.
+- La pestaña Clientes no tiene selector de período.
 
 ## Preguntas frecuentes
 

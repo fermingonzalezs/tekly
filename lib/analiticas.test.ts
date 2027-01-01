@@ -10,7 +10,9 @@ import {
   antiguedadTicketsAbiertos,
   ticketsPorDiaSemana,
   funnelTickets,
+  productosMasVendidos,
   tasaAceptacion,
+  tiemposDeEntrega,
   stockItems,
   agingBuckets,
   diasInventarioCelulares,
@@ -647,5 +649,38 @@ describe("margen: un solo criterio en toda la app", () => {
   it("sin ningún costo cargado no hay margen (null), no 100 %", () => {
     const ventas = [venta("2026-09-01", 50, [{ detalle: "x", cantidad: 1, precioUsd: 50, categoria: "otro" }])];
     expect(margenPonderado(ventas)).toBeNull();
+  });
+});
+
+describe("tiemposDeEntrega", () => {
+  const t = (fechaISO: string, entregadoISO?: string) =>
+    ({ estado: entregadoISO ? "entregado" : "listo", fechaISO, entregadoISO }) as Ticket;
+  it("cuenta por fecha de entrega y agrupa por días", () => {
+    const r = tiemposDeEntrega(
+      [t("2026-09-28", "2026-10-02"), t("2026-10-02", "2026-10-02"), t("2026-10-01"), t("2026-08-01", "2026-08-03")],
+      { desde: "2026-10-01", hasta: "2026-10-31" },
+    );
+    expect(r.entregadas).toBe(2);
+    expect(r.promedioDias).toBe(2);
+    expect(r.rangos.map((x) => x.tickets)).toEqual([1, 0, 1, 0, 0]);
+  });
+  it("sin entregas no inventa un promedio", () => {
+    expect(tiemposDeEntrega([], { desde: "", hasta: "" }).promedioDias).toBeNull();
+  });
+});
+
+describe("productosMasVendidos", () => {
+  it("junta el mismo producto y deja afuera regalos y servicios", () => {
+    const item = (detalle: string, extra: Partial<VentaItem> = {}): VentaItem => ({
+      detalle, cantidad: 1, precioUsd: 10, categoria: "otro", ...extra,
+    });
+    const r = productosMasVendidos([
+      venta("2026-10-01", 40, [item("CABLE USB"), item("cable  usb", { cantidad: 2 })]),
+      venta("2026-10-02", 10, [item("FUNDA"), item("VIDRIO", { regalo: true }), item("CAMBIO", { categoria: "servicio" })]),
+    ]);
+    expect(r).toEqual([
+      { detalle: "CABLE USB", unidades: 3, facturacionUsd: 30 },
+      { detalle: "FUNDA", unidades: 1, facturacionUsd: 10 },
+    ]);
   });
 });

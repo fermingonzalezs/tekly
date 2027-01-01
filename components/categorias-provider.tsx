@@ -27,7 +27,11 @@ export function useCategorias(): CategoriaInventario[] {
  * nombre de Celulares de la tienda. */
 export function useCatStockLabel(): Record<StockCategoria, string> {
   const cats = useCategorias();
-  return { ...CAT_STOCK_LABEL, celular: nombreTipo(cats, "celular") };
+  return {
+    ...CAT_STOCK_LABEL,
+    celular: nombreTipo(cats, "celular"),
+    notebook: nombreTipo(cats, "notebook"),
+  };
 }
 
 /** Nombre en singular de cada tipo de ítem de stock (chips y selectores de

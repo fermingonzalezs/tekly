@@ -4,24 +4,24 @@ resumen: "Qué significan margen ponderado, cobrado, activo/en riesgo, recurrenc
 seccion: analiticas
 roles: [admin]
 orden: 3
-actualizado: 2026-10-17
+actualizado: 2026-12-31
 ---
 
 Varias métricas de Analíticas tienen una definición precisa. Vale la pena tenerlas claras.
 
 <Aviso titulo="Margen promedio = margen ponderado" tono="info">
-Es Σ ganancia / Σ precio (los dos con los recargos cobrados), **ponderado por facturación** (una venta grande pesa más), y sólo cuenta los ítems **con costo cargado** (mismo criterio que «Ganancia por categoría»). Si ningún ítem tiene costo, muestra «—» con la leyenda «sin costos cargados».
+Es Σ ganancia / Σ precio (los dos con los recargos cobrados), **ponderado por facturación** (una venta grande pesa más), y sólo cuenta los ítems **con costo cargado** (mismo criterio que «Rentabilidad por categoría»). Si ningún ítem tiene costo, muestra «—» con la leyenda «sin costos cargados».
 </Aviso>
 
 <Aviso titulo="Cobrado (Reparaciones)" tono="info">
-Es la plata que **entró** por reparaciones (ingresos de caja con ticket + cargos de cuenta corriente con ticket), fechada **al cobrar**, no cuando se creó el ticket ni por su presupuesto. «Ganancia final» = cobrado − gasto de repuestos de los tickets cobrados.
+Es la plata que **entró** por reparaciones (ingresos de caja con ticket + cargos de cuenta corriente con ticket), fechada **al cobrar**, no cuando se creó el ticket ni por su presupuesto. «Ganancia» = cobrado − gasto de repuestos de los tickets cobrados.
 </Aviso>
 
 <Aviso titulo="Cliente activo / en riesgo" tono="info">
 **Activo** = al menos una operación en los últimos 90 días. **En riesgo** = tiene historial y nada en los últimos 180 días. Los **turnos no cuentan** como operación; una operación es una venta o un ticket.
 </Aviso>
 
-<Aviso titulo="Tasa de recurrencia" tono="info">
+<Aviso titulo="Vuelven" tono="info">
 Porcentaje de clientes con **2 o más operaciones** sobre los que tienen **al menos una**. Los que nunca operaron no entran en el denominador.
 </Aviso>
 
@@ -29,10 +29,14 @@ Porcentaje de clientes con **2 o más operaciones** sobre los que tienen **al me
 Los movimientos en pesos se convierten con la **cotización guardada** en cada movimiento, nunca con la de hoy. Los movimientos viejos sin cotización **no se suman** y se informan aparte (en Finanzas y en Reparaciones).
 </Aviso>
 
+<Aviso titulo="Tiempo de entrega" tono="info">
+Días entre el **ingreso** y la **entrega** de cada reparación entregada en el período. Una entregada el mismo día cuenta como 0.
+</Aviso>
+
 ## Por qué un dato aparece como «—»
 
 - **Margen** — no hay ningún ítem con costo cargado.
-- **Días de inventario** — no hay celulares con recorrido completo ingreso→venta.
+- **Días hasta la venta** — no hay celulares con recorrido completo ingreso→venta.
 - **Sin cotización** — un movimiento en pesos anterior al registro de cotización.
 
 ## Glosario rápido

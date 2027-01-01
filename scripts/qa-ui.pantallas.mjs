@@ -35,6 +35,7 @@ export const PANTALLAS = [
   app("difusion"),
   app("recuentos"),
   ...["ventas", "reparaciones", "finanzas", "inventario", "clientes", "turnos"].map((t) => app(`analiticas-${t}`, `?tab=${t}`)),
+  app("analiticas-pocos", "?pocos=1"),
   app("patrimonio"),
   app("resumenes"),
   app("resumen"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fechaISOAR, fmtDayMonth, fmtFechaHora, fmtMonthYear, fmtTime, fmtUsd1, nombrePropio } from "./format";
+import { fechaISOAR, fmtDayMonth, fmtFechaHora, fmtMonthYear, fmtTime, fmtUsd1 } from "./format";
 
 // Timestamps como los devuelve Supabase (UTC). Argentina = UTC-3.
 describe("fechas en hora argentina", () => {
@@ -21,15 +21,6 @@ describe("fechas en hora argentina", () => {
   it("una fecha sola (columna date) se toma tal cual", () => {
     expect(fechaISOAR("2026-12-02")).toBe("2026-12-02");
     expect(fmtDayMonth("2026-12-02")).toBe("02 dic");
-  });
-});
-
-describe("nombrePropio", () => {
-  it("pasa de MAYÚSCULA a nombre propio", () => {
-    expect(nombrePropio("MARIA PAZ LOPEZ")).toBe("Maria Paz Lopez");
-    expect(nombrePropio("JUAN DE LA TORRE")).toBe("Juan de la Torre");
-    expect(nombrePropio("ÑANDÚ GARCÍA-RUIZ")).toBe("Ñandú García-Ruiz");
-    expect(nombrePropio("DEL VALLE")).toBe("Del Valle");
   });
 });
 

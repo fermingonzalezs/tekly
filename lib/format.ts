@@ -28,21 +28,6 @@ export const fmtUsd1 = (n: number) => `U$ ${num1Fijo.format(n)}`;
 
 export const fmtArs = (n: number) => ars.format(n);
 
-const PARTICULAS = new Set(["de", "del", "la", "las", "los", "y", "da", "di"]);
-/** Nombre para mostrar sin gritar: los nombres se guardan en MAYÚSCULA (trigger
- * `zz_mayusculas`), en tablas se muestran «Maria Paz de la Torre». Solo
- * presentación: nunca para guardar ni comparar. */
-export function nombrePropio(s: string): string {
-  return s
-    .toLocaleLowerCase("es-AR")
-    .split(/(\s+|-)/)
-    .map((p, i) =>
-      i > 0 && PARTICULAS.has(p)
-        ? p
-        : p.charAt(0).toLocaleUpperCase("es-AR") + p.slice(1),
-    )
-    .join("");
-}
 export const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1).replace(".", ",")}%`;
 /** Porcentaje en formato argentino: "31,7%" (coma, sin espacio). Único formato
  * de porcentajes de la app; `decimales` fijos (0 por defecto). */

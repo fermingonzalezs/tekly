@@ -542,13 +542,9 @@ costos/margen de notebooks por modelo en Analíticas.
 lógica pura con test) — un cliente sin esa fecha cargada simplemente no
 entra en el cálculo.
 
-Sigue en `lib/mock-data.ts` un puñado de datasets puntuales porque falta
-trackear el dato que los sustenta, no por falta de migrar la sección: en
-Analíticas `tiempoPorFalla` (no hay timestamp de "listo/entregado" en
-`tickets`) y `rendimientoTecnicos` (no hay reingresos ni calificación en
-ningún lado). Cada caso tiene un comentario en el código explicando por qué
-sigue en mock — agregar esas columnas es una decisión de producto, no algo a
-resolver de paso en una migración. La meta del mes (`target`) ya tiene owner
+Analíticas ya no usa datos de `lib/mock-data.ts`: el tiempo de entrega y el
+trabajo por técnico salen de `tickets` (`entregado_at`). Reingresos y
+calificación no se registran. La meta del mes (`target`) ya tiene owner
 y es 100% real: `organizations.objetivo_mes_usd`, editable en Configuración
 → Datos del negocio (`getNegocio()`/`updateNegocio()` en
 `lib/db/configuracion.ts`). `margenPorTipo` pasó a real (`lib/analiticas.ts`,
@@ -1714,8 +1710,7 @@ sección existente. Para una sección nueva:
   catálogo editable; cada servicio tiene `descripcion` opcional, columna
   `servicios.descripcion`, que se ve bajo el nombre, alineado al principio).
   **No hay sección `/servicios`**, vive acá. Tabla de tickets (10/12):
-  cliente con `nombrePropio` (`lib/format.ts`: se guarda en MAYÚSCULA, se
-  muestra «Maria Paz de la Torre»), Equipo + falla al principio y en 13/12 px,
+  cliente en MAYÚSCULA, como se guarda (31/12, pedido de un usuario), Equipo + falla al principio y en 13/12 px,
   y el estado con **fondo de su color** (`chipTonoClass` de `lib/status.ts`,
   excepción al chip gris: cada estado se distingue; «Recibido» pasó a violeta
   para no confundirse con «Entregado», que mantiene el chip gris con el
@@ -2171,7 +2166,7 @@ sección existente. Para una sección nueva:
   el cliente, Nueva venta arranca con esa modalidad (`modalidadDeCliente`,
   `lib/clientes.ts`, con test) salvo que ya se haya elegido a mano. Soporta
   deep link `/clientes?open=<id>` (`useSearchParams`, mismo patrón que
-  Compras) — es a donde linkean el mapa de valor, las cohortes y las listas
+  Compras) — es a donde linkean las cohortes y las listas
   de atención del tab Clientes de Analíticas. Fila →
   ficha con historial cruzado real (ventas/tickets/turnos vía
   `lib/db/clientes.ts`); toolbar «Nuevo cliente». `compras`/`reparaciones`/
@@ -2374,15 +2369,38 @@ sección existente. Para una sección nueva:
   turnos" + **asistencia real** (`atendido` vs `no_vino`, plan 023) y
   "Vencidos sin marcar" = `pendiente|confirmado` con `dayOffset < 0`.
   Gráficos que **no** dependen del período llevan un chip
-  `components/analiticas/periodo-chip.tsx` ("Estado actual") en el `sub` del
-  `ChartTitle`; Inventario deshabilita el selector de período (solo el
-  "Flujo de inventario" filtra). Duplicados quitados: "Ingresos por medio de
-  pago" queda **solo en Finanzas**, el treemap de rubros **solo en Ventas**.
-  **Minorista vs mayorista** (`ModalidadSplit`, `components/analiticas/modalidad-split.tsx`) sale de `resumenPorModalidad` (`lib/ventas.ts`, con test) sobre `Venta.modalidad` (columna `ventas.modalidad`, se elige en Nueva venta; `MODALIDAD_LABEL`/`MODALIDADES` también viven ahí). "Facturación por vendedor" es ranking `BarRows` (sin límite de colores).
-  Colores: rojo/verde solo como estado/signo (`flujo-caja`,
-  `waterfall-resultado`, ratio de compras/ventas ≥1×/<1×); series
-  categóricas usan `CHART_COLORS`/`CHART_ACCENT` ("Compras vs ventas",
-  "Gastos por categoría"). Tab **Clientes** = Customer Intelligence: la
+  `components/analiticas/periodo-chip.tsx` ("Estado actual") en el `sub`.
+  **Mínimo de datos por gráfico (31/12)**: todo gráfico va en
+  `GraficoAnalitica` (`components/analiticas/grafico-analitica.tsx`) con su
+  `id` de `REGLAS` (`lib/analiticas-muestra.ts`, puro con test): cuántos datos
+  necesita y qué se cuenta. El conteo sale del server (`muestras` de cada
+  `resumen*`). Por debajo del mínimo el gráfico se dibuja **borroso** (`inert`) con un
+  cartel centrado encima, «Todavía hay pocos datos» + «Ver igual»; con 0, solo
+  el aviso de vacío. `PestanaAnalitica` pone las 4
+  tarjetas, la línea «N de M gráficos tienen pocos datos · Ver todos igual» y
+  la grilla de a dos. **Un gráfico nuevo = su regla + su conteo en
+  `muestras`**; no armar una `Card` a mano ni un empty state propio.
+  **Cada gráfico dice su conclusión** en `dato` (`{ valor, texto, tono? }`,
+  arriba del dibujo; `null` si no hay ganador: `mayor()` devuelve `null` en un
+  empate). Formas de Analíticas, en `components/analiticas/barras.tsx`:
+  `ListaBarras` (ranking, la barra es el fondo de la fila) y `Columnas` (una
+  serie); la más alta en `CHART_ACCENT`, el resto en `CHART_SUAVE`. No volver a
+  donas, sankey, treemaps, waterfall ni nubes de puntos: el dueño pidió
+  gráficos que se entiendan de una (31/12).
+  **Gráficos por mes** en U$: siempre `BarrasMes`; la ventana sale de
+  `serieDeMeses` (período de menos de 3 meses → últimos 6, con chip; tope 12).
+  Presets propios `DATE_PRESETS_ANALITICAS` (suma 3 y 12 meses). El período
+  se oculta en Clientes (ventanas fijas) y en Inventario solo cambia el
+  «Movimiento del stock». Inventario cuenta **notebooks**
+  (`resumenInventario(..., ctx, notebooks)`); el resumen mensual no las pasa a
+  propósito (sus números están congelados; sumarlas va con `RESUMEN_VERSION`).
+  «Tiempo de entrega» = `tiemposDeEntrega` sobre `Ticket.entregadoISO`
+  (`tickets.entregado_at`). `StatCard` acepta `deltaInverso` (egresos) y
+  `deltaPuntos` (margen). QA: `/qa/app/analiticas?pocos=1`.
+  **Minorista vs mayorista** (`ModalidadSplit`) sale de `resumenPorModalidad` (`lib/ventas.ts`, con test) sobre `Venta.modalidad`.
+  Colores: rojo/verde solo como estado/signo (flujo de caja,
+  «Te queda» de `de-cada-cien`, ventas ÷ compras ≥1×/<1×); series con
+  `CHART_COLORS`/`CHART_ACCENT`. Tab **Clientes** = Customer Intelligence: la
   lógica vive en `lib/clientes-inteligencia.ts` (puro, con test — fuente de
   verdad de las definiciones: operación = venta o ticket, los turnos NO
   cuentan; gasto = `ventas.totalUsd`; procedencia del cliente = la de su
@@ -2390,10 +2408,10 @@ sección existente. Para una sección nueva:
   historial y nada en 180; tasa de recurrencia = ≥2 ops sobre ≥1; recurrente
   del lifecycle = ≥3). Foto del estado actual (el filtro de fecha NO aplica
   al tab); `hoy: Date` se pasa del server al client para que SSR e
-  hidratación computen lo mismo. Contenido: 4 KPIs (nunca filtrados) + mapa
-  de valor + compras vs reparaciones + lifecycle Sankey + cohortes M0-M6 con
-  drill-down + ingresos nuevos vs existentes + ranking de canales (click
-  filtra los scatters; "Sin dato" gris, nunca un tono de la paleta) + listas
+  hidratación computen lo mismo. Contenido: 4 KPIs (nunca filtrados) + clientes
+  por canal + gasto por cliente (`gastoPorCliente`) + compran/reparan/las dos
+  (`segmentosClientes`) + nuevos vs de antes + cuántos vuelven
+  (`RecorridoClientes`) + cohortes (sin el mes 0, con drill-down) + listas
   de atención. Componentes en `components/analiticas/clientes/`; linkeos a
   `/clientes?open=<id>`. `margenPorTipo` (`lib/analiticas.ts`, con test) es
   real desde que `VentaItem` tiene tabla propia (`venta_items`). Helper

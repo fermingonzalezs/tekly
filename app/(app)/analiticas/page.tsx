@@ -8,6 +8,8 @@ import {
   listOtros,
   listMovimientosStockBulk,
 } from "@/lib/db/inventario";
+import { listNotebooks } from "@/lib/db/notebooks";
+import { getNegocio } from "@/lib/db/configuracion";
 import { listClientes } from "@/lib/db/clientes";
 import { listTurnosRango } from "@/lib/db/turnos";
 import { listCajas, listMovimientos } from "@/lib/db/cajas";
@@ -57,12 +59,14 @@ export default async function AnaliticasPage(
   const rango = rangoDe(filtros, ahora);
   const rangoAnterior = periodoAnterior(filtros.preset, rango);
 
+  const [categorias, negocio] = await Promise.all([listCategorias(), getNegocio()]);
   const ctx: ContextoAnaliticas = {
     rango,
     rangoAnterior,
     preset: filtros.preset,
     hoy: ahora,
-    rubros: rubroLabels(await listCategorias()),
+    rubros: rubroLabels(categorias),
+    tiendaPrincipal: negocio.nombre,
   };
 
   // Solo se traen y calculan los datos del tab activo.
@@ -98,15 +102,16 @@ export default async function AnaliticasPage(
     ]);
     finanzas = resumenFinanzas(data, movs, cajas, compras, ctx);
   } else if (filtros.tab === "inventario") {
-    const [celulares, repuestos, otros, movsStock, data, tickets] = await Promise.all([
+    const [celulares, repuestos, otros, movsStock, data, tickets, notebooks] = await Promise.all([
       listCelulares(),
       listRepuestos(),
       listOtros(),
       listMovimientosStockBulk(),
       listVentas(),
       listTickets(),
+      listNotebooks(),
     ]);
-    inventario = resumenInventario(celulares, repuestos, otros, movsStock, data, tickets, ctx);
+    inventario = resumenInventario(celulares, repuestos, otros, movsStock, data, tickets, ctx, notebooks);
   } else if (filtros.tab === "clientes") {
     const [dataClientes, dataVentas, dataTickets] = await Promise.all([
       listClientes(),

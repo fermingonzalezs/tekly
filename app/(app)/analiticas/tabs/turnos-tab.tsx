@@ -1,72 +1,73 @@
 "use client";
 
-import { fmtPorc } from "@/lib/format";
-import { Card } from "@/components/ui/card";
-import { ChartTitle } from "@/components/ui/chart-title";
+import { Columnas, ListaBarras, enLargo, mayor } from "@/components/analiticas/barras";
+import { GraficoAnalitica, PestanaAnalitica } from "@/components/analiticas/grafico-analitica";
 import { StatCard } from "@/components/ui/stat-card";
-import { BarRows, BarColumns } from "../bar-rows";
+import { fmtPorc, plural } from "@/lib/format";
 import type { ResumenTurnos } from "@/lib/analiticas-resumen";
 
 export function TurnosTab({ resumen }: { resumen: ResumenTurnos }) {
+  const parte = (n: number) => fmtPorc(resumen.total > 0 ? (n / resumen.total) * 100 : 0);
+  const conParte = (filas: { label: string; value: number }[]) =>
+    filas.map((f) => ({ ...f, extra: f.value > 0 ? parte(f.value) : undefined }));
+  const estado = mayor(resumen.porEstado);
+  const motivo = mayor(resumen.porTipo);
+  const hora = mayor(resumen.porHora);
+  const dia = mayor(resumen.porDia);
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <StatCard label="Turnos" value={resumen.total} hint="del período" />
-        <StatCard label="Confirmados" value={resumen.confirmados} />
-        <StatCard
-          label="Cancelados"
-          value={resumen.cancelados}
-          valueClassName={resumen.cancelados > 0 ? "text-red-600" : undefined}
-        />
-        <StatCard
-          label="Asistencia"
-          value={resumen.tasaAsistencia === null ? "—" : fmtPorc(resumen.tasaAsistencia)}
-          hint={`${resumen.atendidos} atendidos · ${resumen.noVino} no vinieron`}
-        />
-        <StatCard
-          label="Vencidos sin marcar"
-          value={resumen.sinConfirmarPasados}
-          hint="ya pasaron y nadie marcó atendido / no vino"
-        />
-      </div>
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <Card className="p-5">
-          <ChartTitle align="left" divider>Tasa de confirmación</ChartTitle>
-          <div className="mt-4">
-            <span className="font-grotesk text-3xl font-semibold tabular-nums">
-              {fmtPorc(resumen.tasaConfirmacion)}
-            </span>
-          </div>
-          <BarRows
-            rows={[
-              { label: "Confirmados", value: resumen.confirmados },
-              { label: "Sin confirmar", value: resumen.pendientes },
-              { label: "Atendidos", value: resumen.atendidos },
-              { label: "No vino", value: resumen.noVino },
-              { label: "Cancelados", value: resumen.cancelados },
-            ]}
+    <PestanaAnalitica
+      muestras={resumen.muestras}
+      tarjetas={
+        <>
+          <StatCard label="Turnos" value={resumen.total} hint="en el período, hasta hoy" />
+          <StatCard
+            label="Asistencia"
+            value={resumen.tasaAsistencia === null ? "—" : fmtPorc(resumen.tasaAsistencia)}
+            hint={`${resumen.atendidos} vinieron · ${resumen.noVino} no`}
           />
-        </Card>
-        <Card className="p-5">
-          <ChartTitle align="left" divider>Turnos por tipo</ChartTitle>
-          <BarRows rows={resumen.porTipo} />
-        </Card>
-      </div>
-
-      <Card className="p-5">
-        <ChartTitle align="left" divider sub="estado de los turnos del período">
-          Estado de los turnos
-        </ChartTitle>
-        <BarRows rows={resumen.porEstado} />
-      </Card>
-
-      <Card className="p-5">
-        <ChartTitle align="left" divider sub="09 a 20 h, del período">
-          Ocupación por franja horaria
-        </ChartTitle>
-        <BarColumns rows={resumen.porHora} />
-      </Card>
-    </div>
+          <StatCard
+            label="Cancelados"
+            value={resumen.cancelados}
+            hint={resumen.total > 0 ? `${fmtPorc((resumen.cancelados / resumen.total) * 100)} de los turnos` : "en el período"}
+          />
+          <StatCard
+            label="Vencidos sin marcar"
+            value={resumen.sinConfirmarPasados}
+            valueClassName={resumen.sinConfirmarPasados > 0 ? "text-amber-700" : undefined}
+            hint="falta marcar si vinieron"
+          />
+        </>
+      }
+    >
+      <GraficoAnalitica
+        id="estadoTurnos"
+        titulo="Estado de los turnos"
+        dato={estado && { valor: parte(estado.value), texto: `en estado «${estado.label.toLowerCase()}»` }}
+      >
+        <ListaBarras filas={conParte(resumen.porEstado)} />
+      </GraficoAnalitica>
+      <GraficoAnalitica
+        id="motivoTurnos"
+        titulo="Motivo de los turnos"
+        dato={motivo && { valor: motivo.label, texto: `es el motivo más común: ${parte(motivo.value)}` }}
+      >
+        <ListaBarras filas={conParte(resumen.porTipo)} />
+      </GraficoAnalitica>
+      <GraficoAnalitica
+        id="horaTurnos"
+        titulo="Turnos por hora"
+        dato={hora && { valor: `${hora.label} h`, texto: `es la hora más pedida: ${plural(hora.value, "turno")}` }}
+      >
+        <Columnas filas={resumen.porHora} />
+      </GraficoAnalitica>
+      <GraficoAnalitica
+        id="diaTurnos"
+        titulo="Turnos por día de la semana"
+        dato={dia && { valor: enLargo(dia.label), texto: `es el día más cargado: ${plural(dia.value, "turno")}` }}
+      >
+        <Columnas filas={resumen.porDia} />
+      </GraficoAnalitica>
+    </PestanaAnalitica>
   );
 }

@@ -472,6 +472,70 @@ export function procedenciaRanking(intel: ClienteIntel[]): ProcedenciaRow[] {
     .sort((a, b) => b.clientes - a.clientes);
 }
 
+// ── Segmentos: compran, reparan o las dos ─────────────────────────────────────
+
+export type SegmentoClientes = {
+  label: string;
+  clientes: number;
+  /** % sobre los clientes con alguna operación. */
+  pct: number;
+  /** Operaciones por cliente del segmento. */
+  opsPromedio: number;
+};
+
+/** El cruce venta + taller en tres grupos. Reemplaza al mapa de puntos: compras
+ * y reparaciones son enteros chicos y los clientes caían uno arriba del otro. */
+export function segmentosClientes(intel: ClienteIntel[]): SegmentoClientes[] {
+  const conOps = intel.filter((c) => c.operaciones > 0);
+  const grupos: [string, (c: ClienteIntel) => boolean][] = [
+    ["Solo compran", (c) => c.reparaciones === 0],
+    ["Solo reparan", (c) => c.compras === 0],
+    ["Compran y reparan", (c) => c.compras > 0 && c.reparaciones > 0],
+  ];
+  return grupos.map(([label, es]) => {
+    const g = conOps.filter(es);
+    return {
+      label,
+      clientes: g.length,
+      pct: conOps.length ? (g.length / conOps.length) * 100 : 0,
+      opsPromedio: g.length ? g.reduce((a, c) => a + c.operaciones, 0) / g.length : 0,
+    };
+  });
+}
+
+/** Topes de cada rango de gasto, en U$. */
+const GASTO_RANGOS: { label: string; max: number }[] = [
+  { label: "Hasta 200", max: 200 },
+  { label: "200 a 500", max: 500 },
+  { label: "500 a 1.000", max: 1000 },
+  { label: "1.000 a 2.000", max: 2000 },
+  { label: "Más de 2.000", max: Infinity },
+];
+
+/** Clientes por rango de gasto (el tope entra en el rango; los que nunca
+ * compraron quedan afuera) y qué parte de las ventas pone el 20 % que más
+ * gasta. */
+export function gastoPorCliente(intel: ClienteIntel[]): {
+  rangos: { label: string; clientes: number }[];
+  mejores: number;
+  pctMejores: number;
+} {
+  const gastos = intel
+    .map((c) => c.gastadoUsd)
+    .filter((g) => g > 0)
+    .sort((a, b) => b - a);
+  const total = gastos.reduce((a, g) => a + g, 0);
+  const mejores = Math.ceil(gastos.length * 0.2);
+  return {
+    rangos: GASTO_RANGOS.map((r, i) => ({
+      label: r.label,
+      clientes: gastos.filter((g) => g <= r.max && g > (GASTO_RANGOS[i - 1]?.max ?? 0)).length,
+    })),
+    mejores,
+    pctMejores: total > 0 ? (gastos.slice(0, mejores).reduce((a, g) => a + g, 0) / total) * 100 : 0,
+  };
+}
+
 // ── Ingresos por mes: nuevos vs existentes ───────────────────────────────────
 
 export type IngresoMes = {

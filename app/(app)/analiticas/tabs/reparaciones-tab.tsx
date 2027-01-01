@@ -1,151 +1,143 @@
 "use client";
 
-import { Card } from "@/components/ui/card";
-import { ChartTitle } from "@/components/ui/chart-title";
-import { StatCard } from "@/components/ui/stat-card";
-import { fmtUsd, plural } from "@/lib/format";
+import { Columnas, ListaBarras, mayor } from "@/components/analiticas/barras";
 import { FunnelReparaciones } from "@/components/analiticas/funnel-reparaciones";
-import { GaugeAceptacion } from "@/components/analiticas/gauge-aceptacion";
+import { PestanaAnalitica, GraficoAnalitica } from "@/components/analiticas/grafico-analitica";
 import { HeatmapActividad } from "@/components/analiticas/heatmap-actividad";
 import { PeriodoChip } from "@/components/analiticas/periodo-chip";
-import type {
-  ResumenReparaciones,
-} from "@/lib/analiticas-resumen";
+import { StatCard } from "@/components/ui/stat-card";
+import { fmtNum1, fmtPorc, fmtUsd, plural } from "@/lib/format";
 import type { AntiguedadTickets } from "@/lib/analiticas";
+import type { ResumenReparaciones } from "@/lib/analiticas-resumen";
+
+const dias = (n: number) => `${fmtNum1(n)} ${n === 1 ? "día" : "días"}`;
 
 export function ReparacionesTab({
   resumen,
   antiguedad,
+  vs,
 }: {
   resumen: ResumenReparaciones;
   antiguedad: AntiguedadTickets[];
+  vs: string;
 }) {
-  const maxAntiguedad = Math.max(1, ...antiguedad.map((r) => r.tickets));
-  const maxPorFalla = Math.max(1, ...resumen.porFalla.map((f) => f.totalUsd));
-  const maxCantidadPorFalla = Math.max(1, ...resumen.porFalla.map((f) => f.tickets));
-  const { cobrado } = resumen;
+  const { cobrado, tiempos, sinCotizacionReparaciones: sinCot } = resumen;
+  const abiertas = antiguedad.reduce((a, r) => a + r.tickets, 0);
+  const rapidas = tiempos.rangos.slice(0, 2).reduce((a, r) => a + r.tickets, 0);
+  const falla = mayor(resumen.porFalla.map((f) => ({ label: f.falla, value: f.totalUsd })));
+  const tecnico = mayor(resumen.porTecnico.map((t) => ({ label: t.label, value: t.tickets })));
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          label="Cobrado"
-          value={fmtUsd(cobrado.totalUsd)}
-          delta={resumen.cobradoDelta}
-          hint={
-            cobrado.ccUsd > 0
-              ? `incl. ${fmtUsd(cobrado.ccUsd)} a cuenta corriente`
-              : undefined
-          }
-        />
-        <StatCard
-          label="Reparaciones"
-          value={resumen.cantidad}
-          hint="ingresadas en el período"
-        />
-        <StatCard label="Gasto en repuestos" value={fmtUsd(resumen.gastoRepuestos)} />
-        <StatCard label="Ganancia final" value={fmtUsd(resumen.gananciaFinal)} />
-      </div>
-
-      {resumen.sinCotizacionReparaciones.cantidad > 0 && (
-        <p className="text-xs text-neutral-500">
-          {resumen.sinCotizacionReparaciones.cantidad} cobro
-          {resumen.sinCotizacionReparaciones.cantidad === 1 ? "" : "s"} en pesos anteriores
-          al registro de cotización no están incluidos.
-        </p>
-      )}
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <Card className="p-5">
-          <ChartTitle
-            align="left"
-            divider
-            sub={
-              <>
-                tickets sin entregar, ahora mismo <PeriodoChip>Estado actual</PeriodoChip>
-              </>
+    <PestanaAnalitica
+      muestras={resumen.muestras}
+      tarjetas={
+        <>
+          <StatCard
+            label="Cobrado"
+            value={fmtUsd(cobrado.totalUsd)}
+            delta={resumen.cobradoDelta}
+            deltaHint={vs}
+            hint={cobrado.ccUsd > 0 ? `${fmtUsd(cobrado.ccUsd)} a cuenta corriente` : "en el período"}
+          />
+          <StatCard label="Reparaciones" value={resumen.cantidad} hint="ingresaron en el período" />
+          <StatCard
+            label="Ganancia"
+            value={fmtUsd(resumen.gananciaFinal)}
+            hint={`después de ${fmtUsd(resumen.gastoRepuestos)} en repuestos`}
+          />
+          <StatCard
+            label="Tiempo de entrega"
+            value={tiempos.promedioDias === null ? "—" : dias(tiempos.promedioDias)}
+            hint={
+              tiempos.entregadas > 0
+                ? `promedio de ${plural(tiempos.entregadas, "entrega")}`
+                : "sin entregas en el período"
             }
-          >
-            Antigüedad de tickets abiertos
-          </ChartTitle>
-          <ul className="mt-4 space-y-3">
-            {antiguedad.map((r) => (
-              <li key={r.rango}>
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="text-neutral-600">{r.rango}</span>
-                  <span className="font-semibold tabular-nums">{plural(r.tickets, "ticket")}</span>
-                </div>
-                <div className="mt-1 h-2 rounded-full bg-neutral-100">
-                  <div
-                    className="h-2 rounded-full bg-accent"
-                    style={{ width: `${(r.tickets / maxAntiguedad) * 100}%` }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
+          />
+        </>
+      }
+      nota={
+        sinCot.cantidad > 0 && (
+          <p className="text-xs text-neutral-500">
+            No se {sinCot.cantidad === 1 ? "incluye" : "incluyen"}{" "}
+            {plural(sinCot.cantidad, "cobro en pesos", "cobros en pesos")} de antes de guardar la cotización.
+          </p>
+        )
+      }
+    >
+      <FunnelReparaciones etapas={resumen.funnel} aceptacion={resumen.aceptacion} />
 
-        <GaugeAceptacion
-          presupuestadas={resumen.aceptacion.presupuestadas}
-          aceptadas={resumen.aceptacion.aceptadas}
-          pct={resumen.aceptacion.pct}
+      <GraficoAnalitica
+        id="antiguedad"
+        titulo="Reparaciones abiertas"
+        sub={
+          <>
+            Por los días desde que ingresaron <PeriodoChip>Estado actual</PeriodoChip>
+          </>
+        }
+        dato={{ valor: abiertas, texto: abiertas === 1 ? "sigue sin entregar" : "siguen sin entregar" }}
+      >
+        <Columnas
+          filas={antiguedad.map((r, i) => ({
+            label: r.rango,
+            value: r.tickets,
+            alerta: i === antiguedad.length - 1,
+          }))}
         />
-      </div>
+      </GraficoAnalitica>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <Card className="p-5">
-          <ChartTitle align="left" divider sub="por fecha de ingreso del ticket">
-            Reparaciones por tipo de falla
-          </ChartTitle>
-          {resumen.porFalla.length === 0 ? (
-            <p className="mt-4 text-center text-[13px] text-neutral-500">
-              Sin tickets en el período.
-            </p>
-          ) : (
-            <>
-              <div className="mt-3 flex items-center gap-4 text-[11px] text-neutral-500">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-accent" /> Facturado
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-neutral-400" /> Reparaciones
-                </span>
-              </div>
-              <ul className="mt-3 space-y-2.5">
-                {resumen.porFalla.map((f) => (
-                  <li key={f.falla}>
-                    <div className="flex items-center justify-between gap-3 text-[13px]">
-                      <span className="truncate text-neutral-600">
-                        {f.falla}
-                        <span className="ml-1.5 text-[11px] text-neutral-500">
-                          {f.tickets} rep
-                        </span>
-                      </span>
-                      <span className="font-semibold tabular-nums">{fmtUsd(f.totalUsd)}</span>
-                    </div>
-                    <div className="mt-1 h-2 rounded-full bg-neutral-100">
-                      <div
-                        className="h-2 rounded-full bg-accent"
-                        style={{ width: `${(f.totalUsd / maxPorFalla) * 100}%` }}
-                      />
-                    </div>
-                    <div className="mt-0.5 h-1.5 rounded-full bg-neutral-100">
-                      <div
-                        className="h-1.5 rounded-full bg-neutral-400"
-                        style={{ width: `${(f.tickets / maxCantidadPorFalla) * 100}%` }}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Card>
-        <HeatmapActividad grid={resumen.actividadGrid} />
-      </div>
+      <GraficoAnalitica
+        id="fallas"
+        titulo="Fallas más comunes"
+        sub="Por lo presupuestado en el período"
+        dato={
+          falla && { valor: falla.label, texto: `es la que más plata mueve: ${fmtUsd(falla.value)}` }
+        }
+      >
+        <ListaBarras
+          filas={resumen.porFalla.slice(0, 8).map((f) => ({
+            label: f.falla,
+            value: f.totalUsd,
+            extra: plural(f.tickets, "equipo"),
+          }))}
+          fmt={fmtUsd}
+        />
+      </GraficoAnalitica>
 
-      <FunnelReparaciones etapas={resumen.funnel} />
-    </div>
+      <GraficoAnalitica
+        id="tiempos"
+        titulo="Tiempo de entrega"
+        sub="Del ingreso a la entrega"
+        dato={
+          tiempos.entregadas > 0
+            ? { valor: fmtPorc((rapidas / tiempos.entregadas) * 100), texto: "se entregó en 2 días o menos" }
+            : null
+        }
+      >
+        <Columnas filas={tiempos.rangos.map((r) => ({ label: r.rango, value: r.tickets }))} />
+      </GraficoAnalitica>
+
+      <GraficoAnalitica
+        id="tecnicos"
+        titulo="Reparaciones por técnico"
+        sub="Ingresadas en el período"
+        dato={
+          tecnico && {
+            valor: tecnico.label,
+            texto: `es quien más tiene: ${plural(tecnico.value, "reparación", "reparaciones")}`,
+          }
+        }
+      >
+        <ListaBarras
+          filas={resumen.porTecnico.map((t) => ({
+            label: t.label,
+            value: t.tickets,
+            extra: `${plural(t.entregados, "entregada")}${t.diasPromedio !== null ? ` · ${dias(t.diasPromedio)}` : ""}`,
+          }))}
+        />
+      </GraficoAnalitica>
+
+      <HeatmapActividad grid={resumen.actividadGrid} />
+    </PestanaAnalitica>
   );
 }

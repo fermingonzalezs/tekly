@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Card } from "@/components/ui/card";
-import { ChartTitle } from "@/components/ui/chart-title";
+import { GraficoAnalitica } from "../grafico-analitica";
 import { cn } from "@/lib/utils";
-import { fmtUsd, fmtDateSlash } from "@/lib/format";
-import { CHART_TRACK, heatCell } from "@/lib/chart";
+import { fmtUsd, fmtDateSlash, fmtPorc } from "@/lib/format";
+import { tinte } from "@/lib/chart";
 import {
   COHORTE_MESES,
   clientesDeCelda,
@@ -20,10 +19,8 @@ import { TooltipBox } from "./tooltip";
 type Sel = { fila: CohorteFila; m: number };
 type HoverCelda = { fila: CohorteFila; m: number } | null;
 
-/** Cohort retention: cada fila es el mes en que un grupo empezó (primera
- *  operación), cada celda el % de ese grupo que operó de nuevo ese mes (una
- *  reparación también es "volver"). M0 = 100% por definición (la primera
- *  operación define la cohorte). Click en una celda → quiénes son. */
+/** Cada fila es el mes en que un grupo hizo su primera operación y cada celda,
+ * qué parte volvió ese mes. Tocar una celda muestra quiénes. */
 export function CohortHeatmap({
   cohortes,
   intel,
@@ -34,65 +31,61 @@ export function CohortHeatmap({
   const [sel, setSel] = useState<Sel | null>(null);
   const [hoverCelda, setHoverCelda] = useState<HoverCelda>(null);
 
-  if (cohortes.length === 0) {
-    return (
-      <Card className="p-5">
-        <ChartTitle align="left" divider sub="% de cada cohorte que volvió a operar cada mes">
-          Cohortes de clientes
-        </ChartTitle>
-        <p className="mt-5 rounded-2xl border border-dashed border-neutral-200 px-4 py-10 text-center text-sm text-neutral-500">
-          Sin clientes con operaciones todavía — no hay cohortes que seguir.
-        </p>
-      </Card>
-    );
-  }
-
   const delSel =
     sel != null ? clientesDeCelda(intel, sel.fila.key, sel.m) : [];
 
+  const alMes = cohortes.filter((f) => f.iniciales > 0 && f.celdas[1]?.pct != null);
+  const base = alMes.reduce((a, f) => a + f.iniciales, 0);
+  const vuelven = alMes.reduce((a, f) => a + f.celdas[1].retornaron, 0);
+  const max = Math.max(1, ...cohortes.flatMap((f) => f.celdas.slice(1).map((c) => c.pct ?? 0)));
+
   return (
-    <Card className="p-5">
-      <ChartTitle
-        align="left"
-        divider
-        sub="filas: mes de la primera operación · celdas: % que volvió a operar · click para ver quiénes"
-      >
-        Cohortes de clientes
-      </ChartTitle>
+    <GraficoAnalitica
+      id="cohortes"
+      titulo="Cuándo vuelven"
+      sub="Cada fila son los que vinieron por primera vez ese mes. Tocá una celda para ver quiénes"
+      dato={
+        base > 0
+          ? { valor: fmtPorc((vuelven / base) * 100), texto: "vuelve al mes siguiente" }
+          : null
+      }
+      ancho
+    >
       <div className="overflow-x-auto">
-        <div className="min-w-[560px]">
+        <div className="min-w-[440px]">
           {/* header */}
-          <div className="grid grid-cols-[64px_repeat(8,1fr)] gap-1.5 text-center text-[10px] font-medium text-neutral-500">
+          <div className="grid grid-cols-[52px_repeat(7,1fr)] gap-1.5 text-center text-[11px] font-medium text-neutral-500">
             <span />
-            {Array.from({ length: COHORTE_MESES + 1 }, (_, m) => (
-              <span key={m}>M{m}</span>
+            <span>Nuevos</span>
+            {Array.from({ length: COHORTE_MESES }, (_, i) => (
+              <span key={i}>{i === 0 ? "Al mes" : `A los ${i + 1}`}</span>
             ))}
-            <span className="text-right">tamaño</span>
           </div>
           {/* filas: cohortes viejas arriba, la actual abajo */}
           {cohortes.map((fila) => (
             <div
               key={fila.key}
-              className="mt-1.5 grid grid-cols-[64px_repeat(8,1fr)] items-center gap-1.5"
+              className="mt-1.5 grid grid-cols-[52px_repeat(7,1fr)] items-center gap-1.5"
             >
               <span className="text-[11px] tabular-nums text-neutral-500">
                 {fila.label}
               </span>
+              <span className="text-center text-[13px] font-semibold tabular-nums text-neutral-900">
+                {fila.iniciales}
+              </span>
               {fila.celdas.map((c, m) => {
+                if (m === 0) return null; // el mes en que empezaron: siempre 100 %
                 if (c.pct == null) {
                   return (
                     <div
                       key={m}
-                      className="h-8 rounded-md border border-dashed border-neutral-100"
+                      className="h-10 rounded-md border border-dashed border-neutral-100"
                     />
                   );
                 }
-                // M0 no se colorea: es 100% por definición, no retención
-                const cell =
-                  m === 0 ? { bg: CHART_TRACK, dark: true } : heatCell(c.pct, 0, 100);
                 const esSel = sel?.fila.key === fila.key && sel?.m === m;
                 return (
-                  <div key={m} className="relative h-8">
+                  <div key={m} className="relative h-10">
                     <button
                       onClick={() =>
                         setSel(esSel ? null : { fila, m })
@@ -100,25 +93,25 @@ export function CohortHeatmap({
                       onMouseEnter={() => setHoverCelda({ fila, m })}
                       onMouseLeave={() => setHoverCelda(null)}
                       className={cn(
-                        "h-full w-full rounded-md text-[11px] font-semibold tabular-nums transition-transform [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.04]",
-                        cell.dark ? "text-neutral-700" : "text-white",
+                        "h-full w-full rounded-md text-[13px] font-semibold tabular-nums transition-transform [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[1.04]",
+                        "text-neutral-900",
                         esSel && "ring-2 ring-accent ring-offset-1",
                       )}
-                      style={{ background: cell.bg }}
+                      style={{ background: c.pct > 0 ? tinte(c.pct, max) : "#fafafa" }}
                     >
                       {Math.round(c.pct)}%
                     </button>
                     {hoverCelda?.fila.key === fila.key && hoverCelda.m === m && (
                       <TooltipBox
-                        title={`Cohorte ${fila.label}`}
+                        title={`Empezaron en ${fila.label}`}
                         rows={[
                           [
-                            "Período",
-                            `M${m} · ${mesCorto(sumaMeses(fila.key, m))}`,
+                            "Mes",
+                            `${mesCorto(sumaMeses(fila.key, m))}`,
                           ],
-                          ["Tamaño de cohorte", String(fila.iniciales)],
-                          ["Volvieron a operar", String(c.retornaron)],
-                          ["Retención", `${Math.round(c.pct)}%`],
+                          ["Eran", String(fila.iniciales)],
+                          ["Volvieron", String(c.retornaron)],
+                          ["Parte", `${Math.round(c.pct)}%`],
                         ]}
                         className={cn(
                           "bottom-full mb-2",
@@ -131,23 +124,19 @@ export function CohortHeatmap({
                   </div>
                 );
               })}
-              <span className="text-right text-[11px] font-semibold tabular-nums text-neutral-600">
-                {fila.iniciales}
-              </span>
             </div>
           ))}
         </div>
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-neutral-500">
-        Retención por actividad (una reparación también es volver) · el mes en
-        curso está a medias — las cohortes recientes ganan contexto con el tiempo.
+        Una reparación también cuenta como volver. El mes en curso está a medias.
       </p>
 
       {/* drill-down: quiénes son la celda clickeada */}
       {sel && (
         <div className="mt-3 rounded-xl border border-neutral-100 bg-neutral-50/60 p-3">
           <p className="text-[11px] font-medium text-neutral-500">
-            Cohorte {sel.fila.label} · M{sel.m} ({mesCorto(sumaMeses(sel.fila.key, sel.m))}) —{" "}
+            Empezaron en {sel.fila.label} y volvieron en {mesCorto(sumaMeses(sel.fila.key, sel.m))}:{" "}
             {delSel.length} {delSel.length === 1 ? "cliente" : "clientes"}
           </p>
           {delSel.length === 0 ? (
@@ -178,6 +167,6 @@ export function CohortHeatmap({
           )}
         </div>
       )}
-    </Card>
+    </GraficoAnalitica>
   );
 }

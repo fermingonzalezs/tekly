@@ -1,10 +1,22 @@
-export type DatePreset = "todos" | "mes" | "mes_anterior" | "15dias" | "personalizado";
+export type DatePreset =
+  | "todos" | "mes" | "mes_anterior" | "15dias" | "3meses" | "12meses" | "personalizado";
 
 export const DATE_PRESETS: { value: DatePreset; label: string }[] = [
   { value: "todos", label: "Todas las fechas" },
   { value: "mes", label: "Este mes" },
   { value: "mes_anterior", label: "Mes anterior" },
   { value: "15dias", label: "Últimos 15 días" },
+  { value: "personalizado", label: "Rango personalizado" },
+];
+
+/** Analíticas suma ventanas largas: con un solo mes no hay tendencia. */
+export const DATE_PRESETS_ANALITICAS: { value: DatePreset; label: string }[] = [
+  { value: "mes", label: "Este mes" },
+  { value: "mes_anterior", label: "Mes anterior" },
+  { value: "15dias", label: "Últimos 15 días" },
+  { value: "3meses", label: "Últimos 3 meses" },
+  { value: "12meses", label: "Últimos 12 meses" },
+  { value: "todos", label: "Todas las fechas" },
   { value: "personalizado", label: "Rango personalizado" },
 ];
 
@@ -75,6 +87,9 @@ export function presetRange(preset: DatePreset, now = new Date()): Rango | null 
   if (preset === "15dias") {
     return { desde: sumarDias(hoy, -15), hasta: hoy };
   }
+  // Meses de calendario completos + el actual a la fecha.
+  if (preset === "3meses") return { desde: fmt(y, m0 - 2, 1), hasta: hoy };
+  if (preset === "12meses") return { desde: fmt(y, m0 - 11, 1), hasta: hoy };
   return null;
 }
 
@@ -120,7 +135,8 @@ export function contextoPeriodo(preset: DatePreset, rango: Rango): string {
       ? `${etiqueta} · del ${d.d} al ${h.d}`
       : `del ${d.d} al ${h.d} de ${mes} ${d.y}`;
   }
-  return `del ${corto(d)} al ${corto(h)} de ${h.y}`;
+  const anioDesde = d.y !== h.y ? ` de ${d.y}` : "";
+  return `del ${corto(d)}${anioDesde} al ${corto(h)} de ${h.y}`;
 }
 
 /** `iso` cae dentro del rango; un lado vacío es abierto. */

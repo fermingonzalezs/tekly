@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  DATE_PRESETS,
+  DATE_PRESETS_ANALITICAS,
   presetRange,
   type DatePreset,
   type Rango,
@@ -27,7 +27,7 @@ const TAB_VALUES = TABS_ANALITICAS.map((t) => t.value) as [
   TabAnaliticas,
   ...TabAnaliticas[],
 ];
-const PRESETS = DATE_PRESETS.map((p) => p.value) as [DatePreset, ...DatePreset[]];
+const PRESETS = DATE_PRESETS_ANALITICAS.map((p) => p.value) as [DatePreset, ...DatePreset[]];
 
 export type FiltrosAnaliticas = {
   tab: TabAnaliticas;

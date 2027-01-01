@@ -35,3 +35,11 @@ export function TooltipBox({
     </div>
   );
 }
+
+/** Al lado de la columna `i` de `n`, del lado que tiene lugar y sin pasarse del
+ * borde (en el celular el cartelito es casi tan ancho como el gráfico). */
+export function posicionTooltip(i: number, n: number): React.CSSProperties {
+  const derecha = i >= n / 2;
+  const pct = derecha ? 100 - (i / n) * 100 : ((i + 1) / n) * 100;
+  return { top: 0, [derecha ? "right" : "left"]: `max(0px, min(${pct}% + 4px, 100% - 12rem))` };
+}

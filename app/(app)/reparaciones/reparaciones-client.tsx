@@ -50,7 +50,7 @@ import {
   ReciboFirmas,
 } from "@/components/recibos/recibo";
 import { TICKET_FLOW, nextTicketStatus, ticketStatus, dotClass, chipTonoClass, medioPago as medioPagoCfg, MEDIOS_CAJA } from "@/lib/status";
-import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, nombrePropio, fmtPorc } from "@/lib/format";
+import { fmtUsd, fmtArs, fmtNum, fmtDateSlash, fmtPorc } from "@/lib/format";
 import { GHOST_STRIPES } from "@/lib/chart";
 import { calcularRestante, saldarUltimoPago, montoConRecargo, montoDoblePago } from "@/lib/ventas";
 import { MontoDoble } from "@/components/ui/monto-doble";
@@ -631,7 +631,7 @@ export function ReparacionesClient({
 
               <div className="flex items-stretch gap-3 p-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-neutral-900">{nombrePropio(t.cliente)}</p>
+                  <p className="truncate text-sm font-medium text-neutral-900">{t.cliente}</p>
                   {tiendas.length > 0 && (
                     <TiendaTag nombre={t.tienda ?? negocio.nombre ?? "Principal"} chica className="mt-0.5" />
                   )}
@@ -711,7 +711,7 @@ export function ReparacionesClient({
                   <td className="w-[170px] max-w-[170px] px-3 py-2">
                     <span className="flex min-w-0 flex-col items-center gap-0.5">
                       <span className="block max-w-full truncate" title={t.cliente}>
-                        {nombrePropio(t.cliente)}
+                        {t.cliente}
                       </span>
                       {tiendas.length > 0 && (
                         <TiendaTag nombre={t.tienda ?? negocio.nombre ?? "Principal"} chica />
@@ -884,7 +884,7 @@ export function ReparacionesClient({
               </p>
               {/* De a dos por fila; si queda uno solo al final, ocupa la fila entera. */}
               <div className="grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
-                <DatoTicket label="Cliente">{nombrePropio(open.cliente)}</DatoTicket>
+                <DatoTicket label="Cliente">{open.cliente}</DatoTicket>
                 <DatoTicket label="Estado"><ChipEstadoTicket estado={open.estado} /></DatoTicket>
                 <DatoTicket label="IMEI"><span className="break-all">{open.imei || "—"}</span></DatoTicket>
                 {open.claveCodigo && (<DatoTicket label="Clave / código">{open.claveCodigo}</DatoTicket>)}
@@ -1602,7 +1602,7 @@ function SenaTicketDialog({
       open={!!ticket}
       onClose={onClose}
       title="Registrar seña"
-      description={ticket ? `Ticket #${ticket.id} · ${nombrePropio(ticket.cliente)}` : ""}
+      description={ticket ? `Ticket #${ticket.id} · ${ticket.cliente}` : ""}
       formulario
       footer={
         <>
@@ -1935,7 +1935,7 @@ function NuevoTicketDialog({
       formulario
       description={
         turno
-          ? `Turno de ${nombrePropio(turno.cliente)} · se crea en «Recibido» y el turno queda atendido.`
+          ? `Turno de ${turno.cliente} · se crea en «Recibido» y el turno queda atendido.`
           : "Se crea en estado «Recibido»."
       }
       footer={

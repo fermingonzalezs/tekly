@@ -113,8 +113,9 @@ export function crearDatosQa(hoy: Date) {
     marca: "APPLE",
     contabilizado: i === 5,
     ...(i % 2 ? { tiendaId: "tienda-2", tienda: "TEKLY MAYORISTA" } : {}),
+    ...(t.estado === "entregado" && i !== 5 ? { entregadoISO: t.fechaISO.slice(0, 10) } : {}),
     ...(i === 5
-      ? { entregado: `${dia(2).fechaISO}T18:00:00-03:00`, pagos: [{ medio: "pesos" as const, montoUsd: t.presupuestoUsd, caja: "ars" as const, cajaId: "demo-caja-1", montoArs: t.presupuestoUsd * DOLAR, cotizacion: DOLAR }] }
+      ? { entregado: `${dia(2).fechaISO}T18:00:00-03:00`, entregadoISO: dia(2).fechaISO, pagos: [{ medio: "pesos" as const, montoUsd: t.presupuestoUsd, caja: "ars" as const, cajaId: "demo-caja-1", montoArs: t.presupuestoUsd * DOLAR, cotizacion: DOLAR }] }
       : {}),
     servicios: [
       ...t.servicios,

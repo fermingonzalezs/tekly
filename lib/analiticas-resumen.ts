@@ -12,6 +12,7 @@ import type {
   Celular,
   MovimientoCaja,
   MovimientoCC,
+  Notebook,
   OtroItem,
   Repuesto,
   Ticket,
@@ -21,7 +22,6 @@ import type {
 import type { MovimientoStockBulk } from "@/lib/db/inventario";
 import {
   AGING_RANGOS,
-  CAT_STOCK_LABEL,
   STOCK_CATS,
   actividadTickets,
   agingBuckets,
@@ -30,10 +30,12 @@ import {
   funnelTickets,
   margenPorTipo,
   movimientoEnUsd,
+  productosMasVendidos,
   rentabilidadPorMes,
   sinCotizacion,
   stockItems,
   tasaAceptacion,
+  tiemposDeEntrega,
   unidadesDeMovimiento,
   ventasBrutasPorFalla,
   ventasPorDiaSemana,
@@ -42,14 +44,17 @@ import {
   type CobradoReparaciones,
   type FunnelEtapa,
   type MargenPorTipo,
+  type ProductoVendido,
   type RentabilidadMes,
   type RubroMes,
   type SinCotizacion,
   type StockCategoria,
   type StockItem,
   type TasaAceptacion,
+  type TiempoEntrega,
   type VentaDia,
 } from "@/lib/analiticas";
+import { muestras, type Muestras } from "@/lib/analiticas-muestra";
 import { enRango, hoyISO, sumarDias, type Rango } from "@/lib/date-presets";
 import {
   RUBRO_LABEL,
@@ -73,12 +78,15 @@ import {
   ingresosPorMesClientes,
   kpisClientes,
   procedenciaRanking,
+  segmentosClientes,
+  sumaMeses,
   type ClienteIntel,
   type CohorteFila,
   type FlujoClientes,
   type IngresoMes,
   type KpisClientes,
   type ProcedenciaRow,
+  type SegmentoClientes,
 } from "@/lib/clientes-inteligencia";
 
 export type ContextoAnaliticas = {
@@ -89,9 +97,43 @@ export type ContextoAnaliticas = {
   /** Nombres de los rubros con los de Celulares/Notebooks de la tienda
    * (`rubroLabels`). Sin él, los de siempre. */
   rubros?: RubroLabels;
+  /** Nombre de la tienda principal (el del negocio). */
+  tiendaPrincipal?: string;
 };
 
 export type Row = { label: string; value: number };
+
+/** Meses de los gráficos «por mes». Con un período corto (un mes, 15 días) un
+ * gráfico mensual sería una sola barra: ahí se muestran los últimos 6 meses
+ * hasta el final del período y `chip` lo aclara. Tope: 12 meses. */
+export function serieDeMeses(rango: Rango, hoy: Date): { meses: string[]; chip: string | null } {
+  const hoyIso = hoyISO(hoy);
+  const fin = (rango.hasta && rango.hasta < hoyIso ? rango.hasta : hoyIso).slice(0, 7);
+  let n = 12;
+  let chip: string | null = "Últimos 12 meses";
+  if (rango.desde) {
+    const [yd, md] = rango.desde.split("-").map(Number);
+    const [yh, mh] = fin.split("-").map(Number);
+    n = (yh - yd) * 12 + (mh - md) + 1;
+    chip = null;
+    if (n < 3) [n, chip] = [6, "Últimos 6 meses"];
+    else if (n > 12) [n, chip] = [12, "Últimos 12 meses"];
+  }
+  return { meses: Array.from({ length: n }, (_, i) => sumaMeses(fin, i - n + 1)), chip };
+}
+
+/** Último día posible de esa serie, para las funciones que cuentan hacia atrás. */
+function finDeSerie(meses: string[]): Date {
+  const [y, m] = meses[meses.length - 1].split("-").map(Number);
+  return new Date(y, m - 1, 1);
+}
+
+/** Saca los meses vacíos del principio: antes de empezar a usar el sistema no
+ * hay nada que contar. Los vacíos del medio quedan. */
+function sinMesesPrevios<T>(filas: T[], vacia: (f: T) => boolean): T[] {
+  const i = filas.findIndex((f) => !vacia(f));
+  return i < 0 ? [] : filas.slice(i);
+}
 
 function agrupar(pares: [string, number][]): Row[] {
   return pares
@@ -128,9 +170,28 @@ export type ResumenVentasAnaliticas = {
   rubroTreemap: { label: string; value: number; color: string }[];
   margenPorTipo: MargenPorTipo[];
   porDiaSemana: VentaDia[];
-  facturacionAcumulada: { valores: number[]; total: number; etiquetas: string[] };
+  facturacionAcumulada: {
+    valores: number[];
+    total: number;
+    /** Día (`YYYY-MM-DD`) o mes (`YYYY-MM`) de cada punto. */
+    etiquetas: string[];
+    /** Mismo tramo del período anterior, punto a punto (vacío si no hay). */
+    anterior: number[];
+  };
   rubroMes: RubroMes[];
   rubroMesChip: string | null;
+  productos: ProductoVendido[];
+  /** Facturación de cada rubro con su ganancia (`null` = sin costos cargados). */
+  rentabilidadRubros: {
+    label: string;
+    facturacion: number;
+    ganancia: number | null;
+    margenPct: number | null;
+    pct: number;
+  }[];
+  /** Vacío si el negocio maneja una sola tienda. */
+  porTienda: { label: string; value: number; operaciones: number; pct: number }[];
+  muestras: Muestras;
 };
 
 function acumuladoDelRango(ventas: Venta[], rango: Rango, hoy: Date): {
@@ -243,25 +304,51 @@ export function resumenVentas(
   const porDiaSemana = ventasPorDiaSemana(filtradas, ctx.rango, ctx.hoy);
   const acumulada = acumuladoDelRango(filtradas, ctx.rango, ctx.hoy);
 
-  // Tendencia por rubro: meses dentro del rango; si el rango es menor a 3
-  // meses, los 3 que terminan en `hasta` (con chip que lo aclara).
-  const hoyIso = hoyISO(ctx.hoy);
-  const hasta = ctx.rango.hasta && ctx.rango.hasta < hoyIso ? ctx.rango.hasta : hoyIso;
-  const desde = ctx.rango.desde;
-  let meses = 6;
-  let chip: string | null = null;
-  if (desde && hasta) {
-    const [yd, md] = desde.split("-").map(Number);
-    const [yh, mh] = hasta.split("-").map(Number);
-    const n = (yh - yd) * 12 + (mh - md) + 1;
-    if (n < 3) {
-      meses = 3;
-      chip = "Últimos 3 meses";
-    } else {
-      meses = Math.min(12, n);
-    }
+  const anteriorAcum = ctx.rangoAnterior
+    ? acumuladoDelRango(anterior, ctx.rangoAnterior, ctx.hoy).valores
+    : [];
+
+  const serie = serieDeMeses(ctx.rango, ctx.hoy);
+  const rubroMesData = sinMesesPrevios(
+    ventasPorRubroMes(ventas, serie.meses.length, finDeSerie(serie.meses)),
+    (m) => RUBRO_ORDEN.every((k) => m[k] === 0),
+  );
+
+  const totalRubros = rubroTreemap.reduce((a, x) => a + x.value, 0) || 1;
+  const rentabilidadRubros = rubroTreemap
+    .map((x, i) => {
+      const m = margenTipo[i]; // los dos siguen `RUBRO_ORDEN`
+      const conCosto = m.facturacionUsd > 0 || m.gananciaUsd !== 0;
+      return {
+        label: x.label,
+        facturacion: x.value,
+        ganancia: conCosto ? m.gananciaUsd : null,
+        margenPct: m.facturacionUsd > 0 ? m.margenPct : null,
+        pct: (x.value / totalRubros) * 100,
+      };
+    })
+    .filter((x) => x.facturacion > 0 || x.ganancia !== null)
+    .sort((a, b) => b.facturacion - a.facturacion);
+
+  const tiendasMap = new Map<string, { value: number; operaciones: number }>();
+  for (const v of filtradas) {
+    const label = v.tienda ?? ctx.tiendaPrincipal ?? "Tienda principal";
+    const f = tiendasMap.get(label) ?? { value: 0, operaciones: 0 };
+    f.value += v.totalUsd;
+    f.operaciones += 1;
+    tiendasMap.set(label, f);
   }
-  const rubroMesData = ventasPorRubroMes(ventas, meses, new Date(Number(hasta.slice(0, 4)), Number(hasta.slice(5, 7)) - 1, 1));
+  const porTienda = ventas.some((v) => v.tiendaId)
+    ? [...tiendasMap]
+        .map(([label, f]) => ({
+          label,
+          value: Math.round(f.value),
+          operaciones: f.operaciones,
+          pct: facturacion > 0 ? (f.value / facturacion) * 100 : 0,
+        }))
+        .sort((a, b) => b.value - a.value)
+    : [];
+  const productos = productosMasVendidos(filtradas);
 
   return {
     facturacion,
@@ -275,9 +362,23 @@ export function resumenVentas(
     rubroTreemap,
     margenPorTipo: margenTipo,
     porDiaSemana,
-    facturacionAcumulada: acumulada,
+    facturacionAcumulada: { ...acumulada, anterior: anteriorAcum },
     rubroMes: rubroMesData,
-    rubroMesChip: chip,
+    rubroMesChip: serie.chip,
+    productos: productos.slice(0, 8),
+    rentabilidadRubros,
+    porTienda,
+    muestras: muestras({
+      acumulada: new Set(filtradas.map((v) => v.fechaISO.slice(0, 10))).size,
+      productos: productos.reduce((a, p) => a + p.unidades, 0),
+      rubros: operaciones,
+      vendedores: operaciones,
+      canales: filtradas.filter((v) => v.procedencia).length,
+      modalidad: operaciones,
+      diaSemana: operaciones,
+      tendencia: rubroMesData.filter((m) => RUBRO_ORDEN.some((k) => m[k] !== 0)).length,
+      ...(porTienda.length ? { tiendas: operaciones } : {}),
+    }),
   };
 }
 
@@ -296,6 +397,9 @@ export type ResumenReparaciones = {
   funnel: FunnelEtapa[];
   porFalla: { falla: string; totalUsd: number; tickets: number }[];
   actividadGrid: number[][];
+  tiempos: TiempoEntrega;
+  porTecnico: { label: string; tickets: number; entregados: number; diasPromedio: number | null }[];
+  muestras: Muestras;
 };
 
 export function resumenReparaciones(
@@ -323,6 +427,24 @@ export function resumenReparaciones(
     0,
   );
 
+  const tecnicos = new Map<string, Ticket[]>();
+  for (const t of filtrados) {
+    const k = t.tecnico ?? "Sin asignar";
+    tecnicos.set(k, [...(tecnicos.get(k) ?? []), t]);
+  }
+  const porTecnico = [...tecnicos]
+    .map(([label, ts]) => {
+      const t = tiemposDeEntrega(ts, { desde: "", hasta: "" });
+      return {
+        label,
+        tickets: ts.length,
+        entregados: ts.filter((x) => x.estado === "entregado").length,
+        diasPromedio: t.promedioDias,
+      };
+    })
+    .sort((a, b) => b.tickets - a.tickets);
+  const tiempos = tiemposDeEntrega(tickets, ctx.rango);
+
   return {
     cantidad: filtrados.length,
     cobrado,
@@ -337,6 +459,16 @@ export function resumenReparaciones(
     funnel: funnelTickets(filtrados),
     porFalla: ventasBrutasPorFalla(filtrados).slice(0, 8),
     actividadGrid: actividadTickets(filtrados),
+    tiempos,
+    porTecnico,
+    muestras: muestras({
+      embudo: filtrados.length,
+      antiguedad: tickets.filter((t) => t.estado !== "entregado").length,
+      fallas: filtrados.length,
+      tiempos: tiempos.entregadas,
+      tecnicos: filtrados.length,
+      actividad: filtrados.length,
+    }),
   };
 }
 
@@ -349,7 +481,6 @@ export type FlujoMes = {
   ingresos: number;
   egresos: number;
   neto: number;
-  acumulado: number;
 };
 export type ComprasVentaMes = { key: string; label: string; ventas: number; compras: number };
 
@@ -373,6 +504,9 @@ export type ResumenFinanzas = {
   gastosPorCategoria: { total: number; filas: GastoCategoria[] };
   comprasVentasMes: ComprasVentaMes[];
   cobertura: number | null;
+  /** Aclara la ventana de los gráficos por mes cuando no es la del período. */
+  mesesChip: string | null;
+  muestras: Muestras;
 };
 
 function finanzasDe(
@@ -441,27 +575,24 @@ export function resumenFinanzas(
   }));
 
   const porId = new Map(cajas.map((c) => [c.id, c]));
+  const serie = serieDeMeses(ctx.rango, ctx.hoy);
   const flujoMes = (() => {
-    const meses = new Map<string, { ingresos: number; egresos: number }>();
-    for (const m of actual.movs) {
+    const filas = new Map(serie.meses.map((k) => [k, { ingresos: 0, egresos: 0 }]));
+    for (const m of movs) {
+      const fila = filas.get(m.fechaISO.slice(0, 7));
       const caja = porId.get(m.cajaId);
-      if (!caja) continue;
+      if (!fila || !caja) continue;
       const usd = movimientoEnUsd(m, caja);
       if (usd === null) continue;
-      const key = m.fechaISO.slice(0, 7);
-      const fila = meses.get(key) ?? { ingresos: 0, egresos: 0 };
       if (m.tipo === "ingreso") fila.ingresos += usd;
       else fila.egresos += usd;
-      meses.set(key, fila);
     }
-    let acumulado = 0;
-    return [...meses.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, v]) => {
-        const neto = v.ingresos - v.egresos;
-        acumulado += neto;
-        return { key, label: mesCorto(key), ...v, neto, acumulado };
-      });
+    return sinMesesPrevios(
+      [...filas].map(([key, v]) => ({
+        key, label: mesCorto(key), ...v, neto: v.ingresos - v.egresos,
+      })),
+      (f) => f.ingresos === 0 && f.egresos === 0,
+    );
   })();
 
   const gastosPorCategoria = (() => {
@@ -486,24 +617,31 @@ export function resumenFinanzas(
     return { total, filas };
   })();
 
-  const comprasFiltradas = compras.filter((c) => enRango(c.fechaISO, ctx.rango));
   const comprasVentasMes = (() => {
-    const meses = new Map<string, { ventas: number; compras: number }>();
-    const acum = (iso: string, campo: "ventas" | "compras", monto: number) => {
-      const key = iso.slice(0, 7);
-      const fila = meses.get(key) ?? { ventas: 0, compras: 0 };
-      fila[campo] += monto;
-      meses.set(key, fila);
-    };
-    for (const v of ventasFiltradas) acum(v.fechaISO, "ventas", v.totalUsd);
-    for (const c of comprasFiltradas) acum(c.fechaISO, "compras", c.totalUsd);
-    return [...meses.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, v]) => ({ key, label: mesCorto(key), ...v }));
+    const filas = new Map(serie.meses.map((k) => [k, { ventas: 0, compras: 0 }]));
+    for (const v of ventas) {
+      const f = filas.get(v.fechaISO.slice(0, 7));
+      if (f) f.ventas += v.totalUsd;
+    }
+    for (const c of compras) {
+      const f = filas.get(c.fechaISO.slice(0, 7));
+      if (f) f.compras += c.totalUsd;
+    }
+    return sinMesesPrevios(
+      [...filas].map(([key, v]) => ({ key, label: mesCorto(key), ...v })),
+      (f) => f.ventas === 0 && f.compras === 0,
+    );
   })();
-  const totalVentasMes = comprasVentasMes.reduce((a, m) => a + m.ventas, 0);
-  const totalComprasMes = comprasVentasMes.reduce((a, m) => a + m.compras, 0);
-  const cobertura = totalComprasMes > 0 ? totalVentasMes / totalComprasMes : null;
+  // La cobertura sí es la del período elegido, no la de los meses dibujados.
+  const totalCompras = compras
+    .filter((c) => enRango(c.fechaISO, ctx.rango))
+    .reduce((a, c) => a + c.totalUsd, 0);
+  const totalVentas = ventasFiltradas.reduce((a, v) => a + v.totalUsd, 0);
+  const cobertura = totalCompras > 0 ? totalVentas / totalCompras : null;
+  const rentabilidadMes = sinMesesPrevios(
+    rentabilidadPorMes(ventas, serie.meses.length, finDeSerie(serie.meses)),
+    (m) => m.facturacion === 0 && m.ganancia === 0,
+  );
 
   return {
     ingresosUsd,
@@ -518,12 +656,21 @@ export function resumenFinanzas(
     },
     sinCotizacion: sinCotizacion(actual.movs, cajas),
     porMedio: porMedioSlices,
-    rentabilidadMes: rentabilidadPorMes(ventas, 6, ctx.hoy),
+    rentabilidadMes,
     margenPorTipo: margenTipo,
     flujoMes,
     gastosPorCategoria,
     comprasVentasMes,
     cobertura,
+    mesesChip: serie.chip,
+    muestras: muestras({
+      rentabilidad: rentabilidadMes.filter((m) => m.facturacion !== 0).length,
+      puente: ventasFiltradas.filter((v) => v.items.some((i) => i.costoUsd !== undefined)).length,
+      flujo: flujoMes.filter((m) => m.ingresos !== 0 || m.egresos !== 0).length,
+      comprasVentas: comprasVentasMes.filter((m) => m.ventas !== 0 || m.compras !== 0).length,
+      medios: ventasFiltradas.reduce((a, v) => a + v.pagos.length, 0),
+      gastos: actual.movs.filter((m) => m.tipo === "egreso").length,
+    }),
   };
 }
 
@@ -531,10 +678,6 @@ export function resumenFinanzas(
 
 export type ResumenInventario = {
   stockTodos: StockItem[];
-  /** Foto cruda -- acotada al stock actual, la necesita `InventarioValor`. */
-  celulares: Celular[];
-  repuestos: Repuesto[];
-  otros: OtroItem[];
   valorInventario: number;
   unidadesStock: number;
   diasInventario: number | null;
@@ -542,10 +685,10 @@ export type ResumenInventario = {
   pctInmovilizado: number;
   aging: ReturnType<typeof agingBuckets>;
   stockPorCat: Record<StockCategoria, { unidades: number; valor: number }>;
-  unidadesSlices: { label: string; pct: number; color: string; valueLabel: string }[];
   entradas: Record<StockCategoria, number>;
   salidas: Record<StockCategoria, number>;
   bajas: number;
+  muestras: Muestras;
 };
 
 export function resumenInventario(
@@ -556,8 +699,10 @@ export function resumenInventario(
   ventas: Venta[],
   tickets: Ticket[],
   ctx: ContextoAnaliticas,
+  /** Sin pasarlas (resumen mensual) no cuentan ni en el stock ni en el flujo. */
+  notebooks?: Notebook[],
 ): ResumenInventario {
-  const stockTodos = stockItems(celulares, repuestos, otros, movs, ctx.hoy);
+  const stockTodos = stockItems(celulares, repuestos, otros, movs, ctx.hoy, notebooks);
   const aging = agingBuckets(stockTodos);
   const valorInventario = stockTodos.reduce((a, i) => a + i.valorUsd, 0);
   const unidadesStock = stockTodos.reduce((a, i) => a + i.unidades, 0);
@@ -568,19 +713,20 @@ export function resumenInventario(
   const pctInmovilizado = valorInventario > 0 ? (inmovilizado / valorInventario) * 100 : 0;
 
   const movsRango = movs.filter((m) => enRango(m.fechaISO, ctx.rango));
-  const entradas: Record<StockCategoria, number> = { celular: 0, repuesto: 0, otro: 0 };
+  const entradas: Record<StockCategoria, number> = { celular: 0, notebook: 0, repuesto: 0, otro: 0 };
   for (const m of movsRango) {
     if (m.tipo !== "ingreso") continue;
-    if (m.itemTipo === "notebook") continue;
-    if (m.itemTipo === "celular") entradas.celular += 1;
+    if (m.itemTipo === "notebook" && !notebooks) continue;
+    if (m.itemTipo === "celular" || m.itemTipo === "notebook") entradas[m.itemTipo] += 1;
     else entradas[m.itemTipo] += unidadesDeMovimiento(m.detalle) ?? 0;
   }
   const ventasFiltradas = ventas.filter((v) => enRango(v.fechaISO, ctx.rango));
   const ticketsFiltrados = tickets.filter((t) => enRango(t.fechaISO, ctx.rango));
-  const salidas: Record<StockCategoria, number> = { celular: 0, repuesto: 0, otro: 0 };
+  const salidas: Record<StockCategoria, number> = { celular: 0, notebook: 0, repuesto: 0, otro: 0 };
   for (const v of ventasFiltradas) {
     for (const i of v.items) {
       if (i.categoria === "celular") salidas.celular += i.cantidad;
+      if (i.categoria === "notebook" && notebooks) salidas.notebook += i.cantidad;
       if (i.categoria === "otro") salidas.otro += i.cantidad;
       for (const r of i.repuestos ?? []) salidas.repuesto += r.cantidad;
     }
@@ -602,22 +748,11 @@ export function resumenInventario(
     ]),
   ) as Record<StockCategoria, { unidades: number; valor: number }>;
 
-  const totalUnidadesStock =
-    STOCK_CATS.reduce((a, c) => a + stockPorCat[c].unidades, 0) || 1;
-  // Celulares con el nombre de la tienda (plan 030).
-  const stockLabel = { ...CAT_STOCK_LABEL, celular: (ctx.rubros ?? RUBRO_LABEL).celular };
-  const unidadesSlices = STOCK_CATS.map((c, i) => ({
-    label: stockLabel[c],
-    pct: Math.round((stockPorCat[c].unidades / totalUnidadesStock) * 100),
-    color: chartColor(i),
-    valueLabel: `${stockPorCat[c].unidades} u`,
-  }));
+  const conFecha = stockTodos.filter((i) => i.dias != null);
+  const movidas = STOCK_CATS.reduce((a, c) => a + entradas[c] + salidas[c], 0) + bajas;
 
   return {
     stockTodos,
-    celulares,
-    repuestos,
-    otros,
     valorInventario,
     unidadesStock,
     diasInventario,
@@ -625,31 +760,23 @@ export function resumenInventario(
     pctInmovilizado,
     aging,
     stockPorCat,
-    unidadesSlices,
     entradas,
     salidas,
     bajas,
+    muestras: muestras({
+      stock: unidadesStock,
+      antiguedadStock: conFecha.length,
+      flujoStock: movidas,
+    }),
   };
 }
 
-/** Ítems de stock que "piden atención" (>90 días), opcionalmente filtrados
- * por una celda del heatmap (rango de antigüedad × categoría). Se calcula en
- * el cliente porque depende de `celdaStock`, estado local de la pestaña. */
-export function atencionInventario(
-  stockTodos: StockItem[],
-  celda: { rango: string; categoria: StockCategoria } | null,
-): StockItem[] {
+/** Lo que lleva más de 90 días en stock, de mayor a menor valor. */
+export function atencionInventario(stockTodos: StockItem[]): StockItem[] {
   return stockTodos
     .filter((i) => i.dias != null && i.dias > 90)
-    .filter(
-      (i) =>
-        !celda ||
-        (i.categoria === celda.categoria &&
-          AGING_RANGOS.findIndex((r) => (i.dias as number) <= r.max) ===
-            AGING_RANGOS.findIndex((r) => r.rango === celda.rango)),
-    )
     .sort((a, b) => b.valorUsd - a.valorUsd)
-    .slice(0, 8);
+    .slice(0, 6);
 }
 
 // ─────────────────────────── Clientes ───────────────────────────
@@ -661,7 +788,8 @@ export type ResumenClientes = {
   flujo: FlujoClientes;
   ranking: ProcedenciaRow[];
   ingresos: IngresoMes[];
-  colores: { procedencia: string; color: string }[];
+  segmentos: SegmentoClientes[];
+  muestras: Muestras;
 };
 
 export function resumenClientes(
@@ -672,18 +800,25 @@ export function resumenClientes(
 ): ResumenClientes {
   const intel = clientesIntel(clientes, ventas, tickets, ctx.hoy);
   const ranking = procedenciaRanking(intel);
-  let i = 0;
-  const colores = ranking
-    .filter((f) => f.label !== SIN_PROCEDENCIA)
-    .map((f) => ({ procedencia: f.label, color: chartColor(i++) }));
+  const cohortes = cohortesClientes(intel, ctx.hoy);
+  const ingresos = ingresosPorMesClientes(ventas, tickets, intel, ctx.hoy);
+  const conOps = intel.filter((c) => c.operaciones > 0).length;
   return {
     intel,
     kpis: kpisClientes(intel, ctx.hoy),
-    cohortes: cohortesClientes(intel, ctx.hoy),
+    cohortes,
     flujo: flujoClientes(intel),
     ranking,
-    ingresos: ingresosPorMesClientes(ventas, tickets, intel, ctx.hoy),
-    colores,
+    ingresos,
+    segmentos: segmentosClientes(intel),
+    muestras: muestras({
+      valorClientes: intel.filter((c) => c.gastadoUsd > 0).length,
+      segmentos: conOps,
+      recorrido: conOps,
+      cohortes: cohortes.filter((c) => c.iniciales > 0).length,
+      ingresosClientes: ingresos.filter((m) => m.total > 0).length,
+      canalClientes: intel.filter((c) => c.procedencia).length,
+    }),
   };
 }
 
@@ -700,10 +835,11 @@ export type ResumenTurnos = {
   tasaAsistencia: number | null;
   /** Pasados que siguen pendientes/confirmados (nadie los marcó). */
   sinConfirmarPasados: number;
-  tasaConfirmacion: number;
   porTipo: Row[];
   porEstado: Row[];
   porHora: Row[];
+  porDia: Row[];
+  muestras: Muestras;
 };
 
 export function resumenTurnos(turnos: Turno[]): ResumenTurnos {
@@ -736,9 +872,16 @@ export function resumenTurnos(turnos: Turno[]): ResumenTurnos {
   };
 
   const porHora: Row[] = Array.from({ length: 12 }, (_, i) => {
-    const h = `${String(i + 9).padStart(2, "0")}:00`;
-    return { label: h, value: turnos.filter((t) => t.hora.slice(0, 2) === h.slice(0, 2)).length };
+    const h = i + 9;
+    return { label: String(h), value: turnos.filter((t) => Number(t.hora.slice(0, 2)) === h).length };
   });
+  const porDia: Row[] = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map((label, i) => ({
+    label,
+    value: turnos.filter((t) => {
+      const [y, m, d] = t.fecha.split("-").map(Number);
+      return (new Date(y, m - 1, d).getDay() + 6) % 7 === i;
+    }).length,
+  }));
 
   return {
     total: turnos.length,
@@ -749,7 +892,6 @@ export function resumenTurnos(turnos: Turno[]): ResumenTurnos {
     noVino,
     tasaAsistencia: atendidos + noVino > 0 ? (atendidos / (atendidos + noVino)) * 100 : null,
     sinConfirmarPasados,
-    tasaConfirmacion: turnos.length > 0 ? (confirmados / turnos.length) * 100 : 0,
     porTipo: tipos.map((t) => ({
       label: TIPO_LABEL[t],
       value: turnos.filter((x) => x.tipo === t).length,
@@ -759,5 +901,12 @@ export function resumenTurnos(turnos: Turno[]): ResumenTurnos {
       value: turnos.filter((x) => x.estado === e).length,
     })),
     porHora,
+    porDia,
+    muestras: muestras({
+      estadoTurnos: turnos.length,
+      motivoTurnos: turnos.length,
+      horaTurnos: turnos.length,
+      diaTurnos: turnos.length,
+    }),
   };
 }

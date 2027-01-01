@@ -73,12 +73,12 @@ export function BarColumns({
   const denso = rows.length > 8;
   const cadaCuanto = denso ? Math.ceil(rows.length / 8) : 1;
   return (
-    <div className={cn("mt-5 flex items-end", denso ? "gap-1.5" : "gap-1.5 sm:gap-3", height)}>
+    <div className={cn("mt-4 flex", denso ? "gap-1.5" : "gap-1.5 sm:gap-3", height)}>
       {rows.map((r, i) => (
         <div
           key={r.label}
           title={`${r.label}: ${fmt ? fmt(r.value) : r.value}`}
-          className="flex h-full min-w-0 flex-1 flex-col items-center gap-1.5"
+          className="flex min-w-0 flex-1 flex-col items-center gap-1.5"
         >
           {/* La barra mide contra este bloque (alto parejo para todas), con
               lugar arriba para el valor: así comparten base y escala. */}
@@ -94,7 +94,7 @@ export function BarColumns({
           <span
             className={cn(
               "min-h-7 w-full min-w-0 text-center leading-tight text-neutral-500",
-              denso ? "whitespace-nowrap text-[10px]" : "hyphens-auto break-words text-[10px] sm:text-xs",
+              denso ? "whitespace-nowrap text-[11px]" : "hyphens-auto break-words text-[11px] sm:text-xs",
             )}
           >
             {i % cadaCuanto === 0 ? r.label : ""}

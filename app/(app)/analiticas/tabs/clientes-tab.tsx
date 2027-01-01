@@ -1,84 +1,80 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { StatCard } from "@/components/ui/stat-card";
-import { fmtUsd, fmtPorc } from "@/lib/format";
-import { ValueMap } from "@/components/analiticas/clientes/value-map";
-import { ComprasReparacionesMap } from "@/components/analiticas/clientes/compras-reparaciones-map";
-import { LifecycleSankey } from "@/components/analiticas/clientes/lifecycle-sankey";
-import { CohortHeatmap } from "@/components/analiticas/clientes/cohort-heatmap";
-import { RevenueTimeline } from "@/components/analiticas/clientes/revenue-timeline";
-import { ProcedenciaRanking } from "@/components/analiticas/clientes/procedencia-ranking";
+import { ListaBarras, mayor } from "@/components/analiticas/barras";
 import { AtencionClientes } from "@/components/analiticas/clientes/atencion-clientes";
+import { CohortHeatmap } from "@/components/analiticas/clientes/cohort-heatmap";
+import { GastoClientes } from "@/components/analiticas/clientes/gasto-clientes";
+import { ProcedenciaRanking } from "@/components/analiticas/clientes/procedencia-ranking";
+import { RecorridoClientes } from "@/components/analiticas/clientes/recorrido-clientes";
+import { RevenueTimeline } from "@/components/analiticas/clientes/revenue-timeline";
+import { GraficoAnalitica, PestanaAnalitica } from "@/components/analiticas/grafico-analitica";
+import { StatCard } from "@/components/ui/stat-card";
 import { DIAS_ACTIVO, DIAS_RIESGO } from "@/lib/clientes-inteligencia";
+import { fmtNum1, fmtPorc, fmtUsd } from "@/lib/format";
 import type { ResumenClientes } from "@/lib/analiticas-resumen";
 
-export function ClientesTab({ resumen }: { resumen: ResumenClientes }) {
-  const [procedenciaFiltro, setProcedenciaFiltro] = useState<string | null>(null);
-  const { kpis, intel, cohortes, flujo, ranking, ingresos, colores } = resumen;
+const SEGMENTO_TEXTO: Record<string, string> = {
+  "Solo compran": "de los clientes solo compra",
+  "Solo reparan": "de los clientes solo repara",
+  "Compran y reparan": "de los clientes compra y repara",
+};
 
-  // Color por canal: el orden del ranking fija el tono de cada canal en TODOS
-  // los gráficos del tab. "Sin dato" no entra a la paleta (gris neutro).
-  const colorDe = useMemo(() => {
-    const mapa = new Map(colores.map((c) => [c.procedencia, c.color]));
-    return (procedencia: string | null) =>
-      procedencia == null ? "#d4d4d8" : (mapa.get(procedencia) ?? "#d4d4d8");
-  }, [colores]);
+export function ClientesTab({ resumen }: { resumen: ResumenClientes }) {
+  const { kpis, intel } = resumen;
+  const segmentos = resumen.segmentos.map((s) => ({
+    label: s.label,
+    value: s.clientes,
+    pct: s.pct,
+    extra: s.clientes > 0 ? `${fmtNum1(s.opsPromedio)} op. cada uno · ${fmtPorc(s.pct)}` : undefined,
+  }));
+  const segmento = mayor(segmentos);
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          label="Clientes activos"
-          value={kpis.activos}
-          delta={kpis.deltaActivos ?? undefined}
-          deltaHint={`vs ventana previa (${DIAS_ACTIVO} días)`}
-          hint={`con operaciones en los últimos ${DIAS_ACTIVO} días`}
-        />
-        <StatCard
-          label="Valor por cliente activo"
-          value={fmtUsd(Math.round(kpis.valorPromedio))}
-          delta={kpis.deltaValorPromedio ?? undefined}
-          deltaHint={`vs ventana previa (${DIAS_ACTIVO} días)`}
-          hint={`gasto en los últimos ${DIAS_ACTIVO} días ÷ activos`}
-        />
-        <StatCard
-          label="Tasa de recurrencia"
-          value={fmtPorc(kpis.tasaRecurrencia)}
-          hint="con 2+ operaciones sobre los que tienen alguna"
-        />
-        <StatCard
-          label="En riesgo"
-          value={kpis.enRiesgo}
-          valueClassName={kpis.enRiesgo > 0 ? "text-red-600" : undefined}
-          hint={
-            kpis.enRiesgo > 0
-              ? `sin actividad hace ${DIAS_RIESGO}+ días · valen ${fmtUsd(kpis.riesgoValorUsd)}`
-              : "nadie superó la ventana de riesgo"
-          }
-        />
-      </div>
-
-      <ValueMap intel={intel} filtro={procedenciaFiltro} colorDe={colorDe} />
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <ComprasReparacionesMap intel={intel} filtro={procedenciaFiltro} colorDe={colorDe} />
-        <LifecycleSankey flujo={flujo} />
-      </div>
-
-      <CohortHeatmap cohortes={cohortes} intel={intel} />
-
-      <RevenueTimeline ingresos={ingresos} />
-
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2">
-        <ProcedenciaRanking
-          ranking={ranking}
-          filtro={procedenciaFiltro}
-          onFiltro={setProcedenciaFiltro}
-          colorDe={colorDe}
-        />
-        <AtencionClientes intel={intel} />
-      </div>
-    </div>
+    <PestanaAnalitica
+      muestras={resumen.muestras}
+      tarjetas={
+        <>
+          <StatCard
+            label="Clientes activos"
+            value={kpis.activos}
+            delta={kpis.deltaActivos ?? undefined}
+            deltaHint={`vs ${DIAS_ACTIVO} días previos`}
+            hint={`en los últimos ${DIAS_ACTIVO} días`}
+          />
+          <StatCard
+            label="Gasto por cliente activo"
+            value={fmtUsd(Math.round(kpis.valorPromedio))}
+            delta={kpis.deltaValorPromedio ?? undefined}
+            deltaHint={`vs ${DIAS_ACTIVO} días previos`}
+            hint={`en los últimos ${DIAS_ACTIVO} días`}
+          />
+          <StatCard label="Vuelven" value={fmtPorc(kpis.tasaRecurrencia)} hint="tienen 2 operaciones o más" />
+          <StatCard
+            label="En riesgo"
+            value={kpis.enRiesgo}
+            valueClassName={kpis.enRiesgo > 0 ? "text-red-600" : undefined}
+            hint={
+              kpis.enRiesgo > 0
+                ? `${DIAS_RIESGO} días sin volver · gastaron ${fmtUsd(kpis.riesgoValorUsd)}`
+                : `nadie lleva ${DIAS_RIESGO} días sin volver`
+            }
+          />
+        </>
+      }
+    >
+      <AtencionClientes intel={intel} />
+      <ProcedenciaRanking ranking={resumen.ranking} />
+      <GastoClientes intel={intel} />
+      <GraficoAnalitica
+        id="segmentos"
+        titulo="Compran, reparan o las dos"
+        dato={segmento && { valor: fmtPorc(segmento.pct), texto: SEGMENTO_TEXTO[segmento.label] ?? segmento.label }}
+      >
+        <ListaBarras filas={segmentos} />
+      </GraficoAnalitica>
+      <RevenueTimeline ingresos={resumen.ingresos} />
+      <RecorridoClientes flujo={resumen.flujo} />
+      <CohortHeatmap cohortes={resumen.cohortes} intel={intel} />
+    </PestanaAnalitica>
   );
 }
